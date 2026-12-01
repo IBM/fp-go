@@ -79,15 +79,7 @@ func MakeIORef[A any](a A) IO[IORef[A]] {
 //
 //go:inline
 func Write[A any](a A) io.Kleisli[IORef[A], A] {
-	return func(ref IORef[A]) IO[A] {
-		return func() A {
-			ref.mu.Lock()
-			defer ref.mu.Unlock()
-
-			ref.a = a
-			return a
-		}
-	}
+	return Modify(function.Constant1[A](a))
 }
 
 // Read atomically reads the current value from an IORef.
@@ -196,15 +188,7 @@ func Modify[A any](f Endomorphism[A]) io.Kleisli[IORef[A], A] {
 //	    })),
 //	)()
 func ModifyIOK[A any](f io.Kleisli[A, A]) io.Kleisli[IORef[A], A] {
-	return func(ref IORef[A]) IO[A] {
-		return func() A {
-			ref.mu.Lock()
-			defer ref.mu.Unlock()
-
-			ref.a = f(ref.a)()
-			return ref.a
-		}
-	}
+	return ModifyIOKWithResult(function.Flow2(f, io.Map(pair.Of[A])))
 }
 
 // ModifyReaderIOK atomically modifies the value in an IORef using a ReaderIO-based transformation.
@@ -245,17 +229,7 @@ func ModifyIOK[A any](f io.Kleisli[A, A]) io.Kleisli[IORef[A], A] {
 //	config := Config{multiplier: 5}
 //	newValue := modifyWithConfig(ref)(config)()  // Returns 50, ref now contains 50
 func ModifyReaderIOK[R, A any](f readerio.Kleisli[R, A, A]) readerio.Kleisli[R, IORef[A], A] {
-	return func(ref IORef[A]) ReaderIO[R, A] {
-		return func(r R) readerio.IO[A] {
-			return func() A {
-				ref.mu.Lock()
-				defer ref.mu.Unlock()
-
-				ref.a = f(ref.a)(r)()
-				return ref.a
-			}
-		}
-	}
+	return ModifyReaderIOKWithResult(function.Flow2(f, readerio.Map[R](pair.Of[A])))
 }
 
 // ModifyWithResult atomically modifies the value in an IORef and returns both
