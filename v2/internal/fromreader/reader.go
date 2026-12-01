@@ -22,9 +22,7 @@ import (
 )
 
 func Ask[GR ~func(R) R, R, HKTRA any](fromReader func(GR) HKTRA) func() HKTRA {
-	return func() HKTRA {
-		return fromReader(G.Ask[GR]())
-	}
+	return F.Nullary2(G.Ask[GR], fromReader)
 }
 
 func Asks[GA ~func(R) A, R, A, HKTRA any](fromReader func(GA) HKTRA) func(GA) HKTRA {

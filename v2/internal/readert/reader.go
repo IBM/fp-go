@@ -97,9 +97,7 @@ func ChainFirst[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any](
 }
 
 func MonadOf[GEA ~func(E) HKTA, E, A, HKTA any](fof pointed.OfType[A, HKTA], a A) GEA {
-	return R.MakeReader(func(_ E) HKTA {
-		return fof(a)
-	})
+	return R.MakeReader(F.Ignore1of1[E](F.Bind1of1(fof)(a)))
 }
 
 // HKTFAB = HKT[func(A)B]
