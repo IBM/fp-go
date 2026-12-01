@@ -421,9 +421,7 @@ func ChainOptionK[A, B any](f option.Kleisli[A, []B]) Operator[A, B] {
 //
 //   - A function that filters and transforms an array
 func FilterMapRef[A, B any](pred func(a *A) bool, f func(*A) B) Operator[A, B] {
-	return func(fa []A) []B {
-		return filterMapRef(fa, pred, f)
-	}
+	return F.Bind23of3(filterMapRef[A, B])(pred, f)
 }
 
 func reduceRef[A, B any](fa []A, f func(B, *A) B, initial B) B {
@@ -533,9 +531,7 @@ func ReduceRightWithIndex[A, B any](f func(int, A, B) B, initial B) func([]A) B 
 //
 //   - A function that reduces an array to a single value
 func ReduceRef[A, B any](f func(B, *A) B, initial B) func([]A) B {
-	return func(as []A) B {
-		return reduceRef(as, f, initial)
-	}
+	return F.Bind23of3(reduceRef[A, B])(f, initial)
 }
 
 // Append adds an element to the end of an array, returning a new array.
