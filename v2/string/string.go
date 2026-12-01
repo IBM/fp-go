@@ -119,9 +119,7 @@ func Intersperse(middle string) func(string, string) string {
 //	addHello := Prepend("Hello, ")
 //	result := addHello("World") // "Hello, World"
 func Prepend(prefix string) func(string) string {
-	return func(suffix string) string {
-		return prefix + suffix
-	}
+	return F.Bind1st(concat, prefix)
 }
 
 // Append returns a function that appends a suffix to a string.
@@ -133,7 +131,5 @@ func Prepend(prefix string) func(string) string {
 //	addExclamation := Append("!")
 //	result := addExclamation("Hello") // "Hello!"
 func Append(suffix string) func(string) string {
-	return func(prefix string) string {
-		return prefix + suffix
-	}
+	return F.Bind2nd(concat, suffix)
 }
