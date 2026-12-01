@@ -20,6 +20,7 @@ import (
 	"github.com/IBM/fp-go/v2/eq"
 	F "github.com/IBM/fp-go/v2/function"
 	C "github.com/IBM/fp-go/v2/internal/chain"
+	FC "github.com/IBM/fp-go/v2/internal/functor"
 	P "github.com/IBM/fp-go/v2/predicate"
 )
 
@@ -503,12 +504,7 @@ func OptionSequence2[T1, T2, R any](f func(T1, T2) Option[R]) func(Option[T1], O
 //	result := sum(OptionSome(5)) // 5
 //	result := sum(OptionNone[int]()) // 0
 func OptionReduce[A, B any](f func(B, A) B, initial B) func(Option[A]) B {
-	return func(ma Option[A]) B {
-		if ma.s {
-			return f(initial, ma.a)
-		}
-		return initial
-	}
+	return OptionFold(F.Constant(initial), F.Bind1st(f, initial))
 }
 
 // OptionFilter keeps the Option if it's Some and the predicate is satisfied, otherwise returns None.
@@ -550,12 +546,7 @@ func OptionMonadFlap[B, A any](fab Option[func(A) B], a A) Option[B] {
 //	fab := OptionSome(N.Mul(2))
 //	result := applyFive(fab) // OptionSome(10)
 func OptionFlap[B, A any](a A) OptionOperator[func(A) B, B] {
-	return func(fab Option[func(A) B]) Option[B] {
-		if fab.s {
-			return OptionSome(fab.a(a))
-		}
-		return OptionNone[B]()
-	}
+	return FC.Flap(OptionMap[func(A) B, B], a)
 }
 
 // OptionZero returns the zero value of an [Option], which is None.

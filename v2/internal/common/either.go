@@ -117,9 +117,7 @@ func EitherMonadBiMap[E1, E2, A, B any](fa Either[E1, A], f func(E1) E2, g func(
 // EitherBiMap is the curried version of [EitherMonadBiMap].
 // Maps a pair of functions over the two type arguments of the bifunctor.
 func EitherBiMap[E1, E2, A, B any](f func(E1) E2, g func(a A) B) func(Either[E1, A]) Either[E2, B] {
-	return func(fa Either[E1, A]) Either[E2, B] {
-		return EitherMonadBiMap(fa, f, g)
-	}
+	return EitherFold(F.Flow2(f, EitherLeft[B, E2]), F.Flow2(g, EitherRight[E2, B]))
 }
 
 // EitherMonadMapTo replaces the Right value with a constant value.
@@ -506,12 +504,7 @@ func EitherGetOrElse[E, A any](onLeft func(E) A) func(Either[E, A]) A {
 // EitherReduce folds an Either into a single value using a reducer function.
 // Returns the initial value for Left, or applies the reducer to the Right value.
 func EitherReduce[E, A, B any](f func(B, A) B, initial B) func(Either[E, A]) B {
-	return func(fa Either[E, A]) B {
-		if fa.l {
-			return initial
-		}
-		return f(initial, fa.a)
-	}
+	return EitherFold(F.Constant1[E](initial), F.Bind1st(f, initial))
 }
 
 // EitherAltW provides an alternative Either if the first is Left, allowing different error types.
