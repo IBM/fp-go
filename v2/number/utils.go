@@ -20,6 +20,7 @@ package number
 
 import (
 	C "github.com/IBM/fp-go/v2/constraints"
+	F "github.com/IBM/fp-go/v2/function"
 )
 
 // Number is a constraint that represents all numeric types including integers, floats, and complex numbers.
@@ -98,9 +99,7 @@ func Prod[T Number](left, right T) T {
 //	add5 := Add(5)
 //	result := add5(10) // returns 15
 func Add[T Number | ~string](right T) func(T) T {
-	return func(left T) T {
-		return Sum(left, right)
-	}
+	return F.Bind2nd(Sum[T], right)
 }
 
 // Sub is a curried function that subtracts two numbers.
@@ -130,9 +129,7 @@ func Sub[T Number](right T) func(T) T {
 //	double := Mul(2)
 //	result := double(10) // returns 20
 func Mul[T Number](right T) func(T) T {
-	return func(left T) T {
-		return Prod(left, right)
-	}
+	return F.Bind2nd(Prod[T], right)
 }
 
 // Div is a curried function that divides two numbers.
