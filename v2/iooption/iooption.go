@@ -126,48 +126,24 @@ func Flatten[A any](mma IOOption[IOOption[A]]) IOOption[A] {
 }
 
 func Optionize0[A any](f func() (A, bool)) Lazy[IOOption[A]] {
-	ef := option.Optionize0(f)
-	return func() IOOption[A] {
-		return ef
-	}
+	return function.Constant(option.Optionize0(f))
 }
 
 func Optionize1[T1, A any](f func(t1 T1) (A, bool)) Kleisli[T1, A] {
-	ef := option.Optionize1(f)
-	return func(t1 T1) IOOption[A] {
-		return func() Option[A] {
-			return ef(t1)
-		}
-	}
+	return function.Bind1of1(option.Optionize1(f))
 }
 
 func Optionize2[T1, T2, A any](f func(t1 T1, t2 T2) (A, bool)) func(T1, T2) IOOption[A] {
-	ef := option.Optionize2(f)
-	return func(t1 T1, t2 T2) IOOption[A] {
-		return func() Option[A] {
-			return ef(t1, t2)
-		}
-	}
+	return function.Bind12of2(option.Optionize2(f))
 }
 
 func Optionize3[T1, T2, T3, A any](f func(t1 T1, t2 T2, t3 T3) (A, bool)) func(T1, T2, T3) IOOption[A] {
-	ef := option.Optionize3(f)
-	return func(t1 T1, t2 T2, t3 T3) IOOption[A] {
-		return func() Option[A] {
-			return ef(t1, t2, t3)
-		}
-	}
+	return function.Bind123of3(option.Optionize3(f))
 }
 
 func Optionize4[T1, T2, T3, T4, A any](f func(t1 T1, t2 T2, t3 T3, t4 T4) (A, bool)) func(T1, T2, T3, T4) IOOption[A] {
-	ef := option.Optionize4(f)
-	return func(t1 T1, t2 T2, t3 T3, t4 T4) IOOption[A] {
-		return func() Option[A] {
-			return ef(t1, t2, t3, t4)
-		}
-	}
+	return function.Bind1234of4(option.Optionize4(f))
 }
-
 func Memoize[A any](ma IOOption[A]) IOOption[A] {
 	return io.Memoize(ma)
 }
