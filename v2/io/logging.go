@@ -40,11 +40,16 @@ import (
 func Logger[A any](loggers ...*log.Logger) func(string) Kleisli[A, A] {
 	_, right := L.LoggingCallbacks(loggers...)
 	return func(prefix string) Kleisli[A, A] {
-		return func(a A) IO[A] {
-			return func() A {
-				right("%s: %v", prefix, a)
-				return a
-			}
+		return sideEffect(func(a A) { right("%s: %v", prefix, a) })
+	}
+}
+
+// sideEffect lifts an impure function into a Kleisli arrow that returns its input unchanged.
+func sideEffect[A any](f func(A)) Kleisli[A, A] {
+	return func(a A) IO[A] {
+		return func() A {
+			f(a)
+			return a
 		}
 	}
 }
@@ -60,12 +65,7 @@ func Logger[A any](loggers ...*log.Logger) func(string) Kleisli[A, A] {
 //	    processUser,
 //	)
 func Logf[A any](prefix string) Kleisli[A, A] {
-	return func(a A) IO[A] {
-		return func() A {
-			log.Printf(prefix, a)
-			return a
-		}
-	}
+	return sideEffect(func(a A) { log.Printf(prefix, a) })
 }
 
 // Printf constructs a printer function that can be used with ChainFirst or similar operations.
@@ -80,12 +80,7 @@ func Logf[A any](prefix string) Kleisli[A, A] {
 //	    processUser,
 //	)
 func Printf[A any](prefix string) Kleisli[A, A] {
-	return func(a A) IO[A] {
-		return func() A {
-			fmt.Printf(prefix, a)
-			return a
-		}
-	}
+	return sideEffect(func(a A) { fmt.Printf(prefix, a) })
 }
 
 // handleLogging is a helper function that creates a Kleisli arrow for logging/printing
