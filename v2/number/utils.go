@@ -113,9 +113,7 @@ func Add[T Number | ~string](right T) func(T) T {
 //	sub5 := Sub(5)
 //	result := sub5(10) // returns 5
 func Sub[T Number](right T) func(T) T {
-	return func(left T) T {
-		return left - right
-	}
+	return F.Bind2nd(MagmaSub[T]().Concat, right)
 }
 
 // Mul is a curried function that multiplies two numbers.
@@ -145,9 +143,7 @@ func Mul[T Number](right T) func(T) T {
 //	halve := Div(2)
 //	result := halve(10) // returns 5
 func Div[T Number](divisor T) func(T) T {
-	return func(dividend T) T {
-		return dividend / divisor
-	}
+	return F.Bind2nd(MagmaDiv[T]().Concat, divisor)
 }
 
 // Inc increments a number by 1.

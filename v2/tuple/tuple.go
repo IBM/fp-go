@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"strings"
 
+	F "github.com/IBM/fp-go/v2/function"
 	N "github.com/IBM/fp-go/v2/number"
 )
 
@@ -79,9 +80,7 @@ func Swap[T1, T2 any](t Tuple2[T1, T2]) Tuple2[T2, T1] {
 //	pairWith42 := tuple.Of2[string](42)
 //	t := pairWith42("hello") // Returns Tuple2[string, int]{F1: "hello", F2: 42}
 func Of2[T1, T2 any](e T2) func(T1) Tuple2[T1, T2] {
-	return func(t T1) Tuple2[T1, T2] {
-		return MakeTuple2(t, e)
-	}
+	return F.Bind2nd(MakeTuple2[T1, T2], e)
 }
 
 // BiMap applies two mapping functions to both elements of a [Tuple2].
