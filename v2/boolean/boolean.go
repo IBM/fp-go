@@ -17,6 +17,7 @@ package boolean
 
 import (
 	"github.com/IBM/fp-go/v2/eq"
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/monoid"
 	"github.com/IBM/fp-go/v2/ord"
 )
@@ -42,20 +43,10 @@ var (
 	Eq = eq.FromStrictEquals[bool]()
 
 	// Ord is the strict ordering for boolean
-	Ord = ord.MakeOrd(func(l, r bool) int {
-		if l {
-			if r {
-				return 0
-			}
-			return +1
-		}
-		if r {
-			return -1
-		}
-		return 0
-	}, func(l, r bool) bool {
-		return l == r
-	})
+	Ord = F.Pipe1(
+		ord.FromStrictCompare[int](),
+		ord.ContraMap(Fold(F.Constant(0), F.Constant(1))),
+	)
 )
 
 // Fold converts a boolean into a value of type T by selecting between two
