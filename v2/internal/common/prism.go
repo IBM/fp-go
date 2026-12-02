@@ -295,9 +295,7 @@ func prismImap[S any, AB ~func(A) B, BA ~func(B) A, A, B any](sa Prism[S, A], ab
 //	    func(s string) int { n, _ := strconv.Atoi(s); return n },
 //	)(intPrism)  // Prism[Result, string]
 func PrismIMap[S any, AB ~func(A) B, BA ~func(B) A, A, B any](ab AB, ba BA) PrismOperator[S, A, B] {
-	return func(sa Prism[S, A]) Prism[S, B] {
-		return prismImap(sa, ab, ba)
-	}
+	return F.Bind23of3(prismImap[S, AB, BA, A, B])(ab, ba)
 }
 
 // PrismFromOption creates a prism for extracting values from Option types.

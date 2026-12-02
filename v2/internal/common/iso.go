@@ -460,9 +460,7 @@ func isoImap[S, A, B any](sa Iso[S, A], ab func(A) B, ba func(B) A) Iso[S, B] {
 // Note: The functions ab and ba must be inverses of each other to maintain
 // the isomorphism laws.
 func IsoIMap[S, A, B any](ab func(A) B, ba func(B) A) func(Iso[S, A]) Iso[S, B] {
-	return func(sa Iso[S, A]) Iso[S, B] {
-		return isoImap(sa, ab, ba)
-	}
+	return F.Bind23of3(isoImap[S, A, B])(ab, ba)
 }
 
 // IsoAsLens converts an Iso[S, A] into a Lens[S, A].

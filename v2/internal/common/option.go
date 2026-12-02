@@ -490,9 +490,7 @@ func OptionMonadSequence2[T1, T2, R any](o1 Option[T1], o2 Option[T2], f func(T1
 //	add := OptionSequence2(func(a, b int) Option[int] { return OptionSome(a + b) })
 //	result := add(OptionSome(2), OptionSome(3)) // OptionSome(5)
 func OptionSequence2[T1, T2, R any](f func(T1, T2) Option[R]) func(Option[T1], Option[T2]) Option[R] {
-	return func(o1 Option[T1], o2 Option[T2]) Option[R] {
-		return OptionMonadSequence2(o1, o2, f)
-	}
+	return F.Bind3of3(OptionMonadSequence2[T1, T2, R])(f)
 }
 
 // OptionReduce folds an Option into a single value using a reducer function.

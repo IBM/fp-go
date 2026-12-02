@@ -15,7 +15,11 @@
 
 package array
 
-import "slices"
+import (
+	"slices"
+
+	F "github.com/IBM/fp-go/v2/function"
+)
 
 // Of wraps a single value in a one-element array. The result is never nil.
 func Of[GA ~[]A, A any](a A) GA {
@@ -164,9 +168,7 @@ func upsertAt[GA ~[]A, A any](fa GA, a A) GA {
 
 // UpsertAt appends a at the end of a copy of ma. The result is never nil.
 func UpsertAt[GA ~[]A, A any](a A) func(GA) GA {
-	return func(ma GA) GA {
-		return upsertAt(ma, a)
-	}
+	return F.Bind2nd(upsertAt[GA, A], a)
 }
 
 // MonadMap applies f to every element of as and returns the results.
@@ -188,9 +190,7 @@ func MonadMap[GA ~[]A, GB ~[]B, A, B any](as GA, f func(a A) B) GB {
 // Map returns a curried form of MonadMap.
 // The returned function returns nil (representing an empty array) when its input is empty.
 func Map[GA ~[]A, GB ~[]B, A, B any](f func(a A) B) func(GA) GB {
-	return func(as GA) GB {
-		return MonadMap[GA, GB](as, f)
-	}
+	return F.Bind2nd(MonadMap[GA, GB, A, B], f)
 }
 
 // MonadMapWithIndex applies f (with element index) to every element of as and returns the results.

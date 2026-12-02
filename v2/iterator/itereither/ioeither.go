@@ -169,7 +169,7 @@ func FromIO[E, A any](mr IO[A]) SeqEither[E, A] {
 //   - FromIOEither: Converts an IOEither to SeqEither
 //   - Right: Creates a SeqEither from a pure value
 func FromLazy[E, A any](mr Lazy[A]) SeqEither[E, A] {
-	return iter.FromIO(eithert.RightF(io.MonadMap[A, Either[E, A]], mr))
+	return FromIO[E](mr)
 }
 
 // FromIOEither converts an IOEither computation into a single-element SeqEither.
@@ -1164,9 +1164,7 @@ func MonadReduce[E, A, B any](fa SeqEither[E, A], f func(B, A) B, initial B) IOE
 //	result := resultIO()
 //	// returns: E.Right[string](6)
 func Reduce[E, A, B any](f func(B, A) B, initial B) func(SeqEither[E, A]) IOEither[E, B] {
-	return func(fa SeqEither[E, A]) IOEither[E, B] {
-		return MonadReduce(fa, f, initial)
-	}
+	return function.Bind23of3(MonadReduce[E, A, B])(f, initial)
 }
 
 // Collect materializes a SeqEither into an Either containing a slice.

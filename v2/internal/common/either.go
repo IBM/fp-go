@@ -369,17 +369,13 @@ func EitherTryCatchError[A any](val A, err error) Either[error, A] {
 // EitherSequence2 sequences two Either values using a combining function.
 // Short-circuits on the first Left encountered.
 func EitherSequence2[E, T1, T2, R any](f func(T1, T2) Either[E, R]) func(Either[E, T1], Either[E, T2]) Either[E, R] {
-	return func(e1 Either[E, T1], e2 Either[E, T2]) Either[E, R] {
-		return EitherMonadSequence2(e1, e2, f)
-	}
+	return F.Bind3of3(EitherMonadSequence2[E, T1, T2, R])(f)
 }
 
 // EitherSequence3 sequences three Either values using a combining function.
 // Short-circuits on the first Left encountered.
 func EitherSequence3[E, T1, T2, T3, R any](f func(T1, T2, T3) Either[E, R]) func(Either[E, T1], Either[E, T2], Either[E, T3]) Either[E, R] {
-	return func(e1 Either[E, T1], e2 Either[E, T2], e3 Either[E, T3]) Either[E, R] {
-		return EitherMonadSequence3(e1, e2, e3, f)
-	}
+	return F.Bind4of4(EitherMonadSequence3[E, T1, T2, T3, R])(f)
 }
 
 // EitherFromOption converts an Option to an Either, using the provided function to generate a Left value for None.
@@ -442,9 +438,7 @@ func EitherToError[A any](e Either[error, A]) error {
 //
 //go:inline
 func EitherFold[E, A, B any](onLeft func(E) B, onRight func(A) B) func(Either[E, A]) B {
-	return func(ma Either[E, A]) B {
-		return EitherMonadFold(ma, onLeft, onRight)
-	}
+	return F.Bind23of3(EitherMonadFold[E, A, B])(onLeft, onRight)
 }
 
 // EitherUnwrapError converts an Either[error, A] into the idiomatic Go tuple (A, error).

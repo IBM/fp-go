@@ -983,9 +983,7 @@ func MonadReduce[A, B any](fa Seq[A], f func(B, A) B, initial B) IO[B] {
 //	result := resultIO()
 //	// result == 15
 func Reduce[A, B any](f func(B, A) B, initial B) func(Seq[A]) IO[B] {
-	return func(fa Seq[A]) IO[B] {
-		return MonadReduce(fa, f, initial)
-	}
+	return F.Bind23of3(MonadReduce[A, B])(f, initial)
 }
 
 // MonadReduceWithIndex reduces a sequence using a function that also receives the element's index.
@@ -1015,9 +1013,7 @@ func MonadReduceWithIndex[A, B any](fa Seq[A], f func(int, B, A) B, initial B) I
 //	result := weightedSum(seq)
 //	// returns: 80
 func ReduceWithIndex[A, B any](f func(int, B, A) B, initial B) func(Seq[A]) IO[B] {
-	return func(fa Seq[A]) IO[B] {
-		return MonadReduceWithIndex(fa, f, initial)
-	}
+	return F.Bind23of3(MonadReduceWithIndex[A, B])(f, initial)
 }
 
 // MonadReduceWithKey reduces a key-value sequence using a function that receives the key.
@@ -1051,9 +1047,7 @@ func MonadReduceWithKey[K, A, B any](fa Seq2[K, A], f func(K, B, A) B, initial B
 //	result := sumValues(seq)
 //	// returns: 10
 func ReduceWithKey[K, A, B any](f func(K, B, A) B, initial B) func(Seq2[K, A]) IO[B] {
-	return func(fa Seq2[K, A]) IO[B] {
-		return MonadReduceWithKey(fa, f, initial)
-	}
+	return F.Bind23of3(MonadReduceWithKey[K, A, B])(f, initial)
 }
 
 // MonadFold folds a sequence using a monoid's concat operation and empty value.
