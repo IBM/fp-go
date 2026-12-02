@@ -154,11 +154,7 @@ func ToMagma[A any](s Semigroup[A]) M.Magma[A] {
 //
 //   - AppendTo: Similar but fixes the right argument first
 func ConcatWith[A any](s Semigroup[A]) func(A) func(A) A {
-	return func(l A) func(A) A {
-		return func(r A) A {
-			return s.Concat(l, r)
-		}
-	}
+	return F.Curry2(s.Concat)
 }
 
 // AppendTo creates a curried version of the Concat operation with the right argument fixed first.
@@ -192,9 +188,5 @@ func ConcatWith[A any](s Semigroup[A]) func(A) func(A) A {
 //
 //   - ConcatWith: Similar but fixes the left argument first
 func AppendTo[A any](s Semigroup[A]) func(A) func(A) A {
-	return func(r A) func(A) A {
-		return func(l A) A {
-			return s.Concat(l, r)
-		}
-	}
+	return F.Curry2(F.Swap(s.Concat))
 }

@@ -147,9 +147,7 @@ func FromCompare[T any](compare func(T, T) int) Ord[T] {
 //	reversedOrd := ord.Reverse(intOrd)
 //	result := reversedOrd.Compare(5, 3)  // -1 (reversed from 1)
 func Reverse[T any](o Ord[T]) Ord[T] {
-	return MakeOrd(func(y, x T) int {
-		return o.Compare(x, y)
-	}, o.Equals)
+	return MakeOrd(F.Swap(o.Compare), o.Equals)
 }
 
 // ContraMap creates an ordering under a transformation function.

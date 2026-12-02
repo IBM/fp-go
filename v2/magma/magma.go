@@ -15,6 +15,8 @@
 
 package magma
 
+import F "github.com/IBM/fp-go/v2/function"
+
 type Magma[A any] interface {
 	Concat(x A, y A) A
 }
@@ -32,9 +34,7 @@ func MakeMagma[A any](c func(A, A) A) Magma[A] {
 }
 
 func Reverse[A any](m Magma[A]) Magma[A] {
-	return MakeMagma(func(x A, y A) A {
-		return m.Concat(y, x)
-	})
+	return MakeMagma(F.Swap(m.Concat))
 }
 
 func filterFirst[A any](p func(A) bool, c func(A, A) A, x, y A) A {
@@ -69,20 +69,12 @@ func FilterSecond[A any](p func(A) bool) func(Magma[A]) Magma[A] {
 	}
 }
 
-func first[A any](x, _ A) A {
-	return x
-}
-
-func second[A any](_, y A) A {
-	return y
-}
-
 func First[A any]() Magma[A] {
-	return MakeMagma(first[A])
+	return MakeMagma(F.First[A, A])
 }
 
 func Second[A any]() Magma[A] {
-	return MakeMagma(second[A])
+	return MakeMagma(F.Second[A, A])
 }
 
 func endo[A any](f func(A) A, c func(A, A) A, x, y A) A {
