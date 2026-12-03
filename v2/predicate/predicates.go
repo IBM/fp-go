@@ -90,8 +90,7 @@ func IsStrictEqual[A comparable]() Kleisli[A, A] {
 //	isZeroBool(false) // true
 //	isZeroBool(true)  // false
 func IsZero[A comparable]() Predicate[A] {
-	var zero A
-	return IsStrictEqual[A]()(zero)
+	return IsStrictEqual[A]()(F.Zero[A]())
 }
 
 // IsNonZero creates a predicate that tests if a value is not equal to the zero value for its type.
