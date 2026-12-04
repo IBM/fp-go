@@ -362,12 +362,7 @@ func OrElse[R, E1, E2, A any](onLeft Kleisli[R, E2, E1, A]) Kleisli[R, E2, Reade
 //
 //go:inline
 func MonadChainLeft[R, EA, EB, A any](fa ReaderEither[R, EA, A], f Kleisli[R, EB, EA, A]) ReaderEither[R, EB, A] {
-	return func(r R) Either[EB, A] {
-		return ET.Fold(
-			func(ea EA) Either[EB, A] { return f(ea)(r) },
-			ET.Right[EB, A],
-		)(fa(r))
-	}
+	return OrElse(f)(fa)
 }
 
 // ChainLeft is the curried version of [MonadChainLeft].
@@ -410,9 +405,7 @@ func MonadChainLeft[R, EA, EB, A any](fa ReaderEither[R, EA, A], f Kleisli[R, EB
 //
 //go:inline
 func ChainLeft[R, EA, EB, A any](f Kleisli[R, EB, EA, A]) func(ReaderEither[R, EA, A]) ReaderEither[R, EB, A] {
-	return func(fa ReaderEither[R, EA, A]) ReaderEither[R, EB, A] {
-		return MonadChainLeft(fa, f)
-	}
+	return OrElse(f)
 }
 
 // MonadChainFirstLeft chains a computation on the left (error) side but always returns the original error.
