@@ -34,9 +34,7 @@ import (
 //	rr := readerresult.FromEither[Config](res)
 //	// rr(anyConfig) will always return (42, nil)
 func FromEither[R, A any](e Result[A]) ReaderResult[R, A] {
-	return func(_ R) (A, error) {
-		return RES.Unwrap(e)
-	}
+	return FromResult[R](RES.Unwrap(e))
 }
 
 // FromResult is an alias for FromEither.
@@ -84,9 +82,7 @@ func LeftReader[A, R any](l Reader[R, error]) ReaderResult[R, A] {
 //	rr := readerresult.Left[Config, User](errors.New("not found"))
 //	// rr(anyConfig) always returns (nil, error)
 func Left[R, A any](err error) ReaderResult[R, A] {
-	return func(_ R) (A, error) {
-		return result.Left[A](err)
-	}
+	return FromResult[R](result.Left[A](err))
 }
 
 // Right creates a ReaderResult that always succeeds with the given value, ignoring the environment.
@@ -97,9 +93,7 @@ func Left[R, A any](err error) ReaderResult[R, A] {
 //	rr := readerresult.Right[Config](42)
 //	// rr(anyConfig) always returns (42, nil)
 func Right[R, A any](a A) ReaderResult[R, A] {
-	return func(_ R) (A, error) {
-		return result.Of(a)
-	}
+	return FromResult[R](result.Of(a))
 }
 
 // FromReader is an alias for RightReader.
@@ -119,10 +113,7 @@ func FromReader[R, A any](r Reader[R, A]) ReaderResult[R, A] {
 //	doubled := readerresult.MonadMap(rr, N.Mul(2))
 //	// doubled(cfg) returns (10, nil)
 func MonadMap[R, A, B any](fa ReaderResult[R, A], f func(A) B) ReaderResult[R, B] {
-	mp := result.Map(f)
-	return func(r R) (B, error) {
-		return mp(fa(r))
-	}
+	return MonadBiMap(fa, function.Identity[error], f)
 }
 
 // Map is the curried version of MonadMap.
@@ -133,12 +124,7 @@ func MonadMap[R, A, B any](fa ReaderResult[R, A], f func(A) B) ReaderResult[R, B
 //	double := readerresult.Map[Config](N.Mul(2))
 //	result := F.Pipe1(readerresult.Of[Config](5), double)
 func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
-	mp := result.Map(f)
-	return func(rr ReaderResult[R, A]) ReaderResult[R, B] {
-		return func(r R) (B, error) {
-			return mp(rr(r))
-		}
-	}
+	return function.Bind2nd(MonadMap[R, A, B], f)
 }
 
 // MonadChain sequences two ReaderResult computations, where the second depends on the result of the first.
@@ -182,9 +168,7 @@ func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
 //
 //go:inline
 func Of[R, A any](a A) ReaderResult[R, A] {
-	return func(_ R) (A, error) {
-		return result.Of(a)
-	}
+	return Right[R, A](a)
 }
 
 // MonadAp applies a function wrapped in a ReaderResult to a value wrapped in a ReaderResult.
@@ -485,9 +469,7 @@ func MonadBiMap[R, A, B any](fa ReaderResult[R, A], f Endomorphism[error], g fun
 //	double := N.Mul(2)
 //	result := F.Pipe1(rr, readerresult.BiMap[Config](enrichErr, double))
 func BiMap[R, A, B any](f Endomorphism[error], g func(A) B) Operator[R, A, B] {
-	return func(fa ReaderResult[R, A]) ReaderResult[R, B] {
-		return MonadBiMap(fa, f, g)
-	}
+	return function.Bind23of3(MonadBiMap[R, A, B])(f, g)
 }
 
 // Local changes the environment type during execution of a ReaderResult.
@@ -553,13 +535,7 @@ func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
 //	enrichErr := func(e error) error { return fmt.Errorf("DB error: %w", e) }
 //	result := readerresult.MonadMapLeft(getUserRR, enrichErr)
 func MonadMapLeft[R, A any](fa ReaderResult[R, A], f Endomorphism[error]) ReaderResult[R, A] {
-	return func(r R) (A, error) {
-		a, err := fa(r)
-		if err != nil {
-			return result.Left[A](f(err))
-		}
-		return result.Of(a)
-	}
+	return MonadBiMap(fa, f, function.Identity[A])
 }
 
 // MapLeft is the curried version of MonadMapLeft.
