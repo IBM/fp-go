@@ -37,17 +37,13 @@ const (
 // Left creates an IOResult that represents a failed computation with the given error.
 // When executed, it returns the zero value for type A and the provided error.
 func Left[A any](l error) IOResult[A] {
-	return func() (A, error) {
-		return result.Left[A](l)
-	}
+	return FromResult(result.Left[A](l))
 }
 
 // Right creates an IOResult that represents a successful computation with the given value.
 // When executed, it returns the provided value and nil error.
 func Right[A any](r A) IOResult[A] {
-	return func() (A, error) {
-		return result.Of(r)
-	}
+	return FromResult(result.Of(r))
 }
 
 // Of creates an IOResult that represents a successful computation with the given value.
@@ -86,9 +82,7 @@ func RightIO[A any](mr IO[A]) IOResult[A] {
 // FromEither converts an Either (Result[A]) to an IOResult.
 // Either's Left becomes an error, Either's Right becomes a successful value.
 func FromEither[A any](e Result[A]) IOResult[A] {
-	return func() (A, error) {
-		return RES.Unwrap(e)
-	}
+	return FromResult(RES.Unwrap(e))
 }
 
 // FromResult converts a (value, error) tuple to an IOResult.
