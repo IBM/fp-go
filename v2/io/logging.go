@@ -47,10 +47,7 @@ func Logger[A any](loggers ...*log.Logger) func(string) Kleisli[A, A] {
 // sideEffect lifts an impure function into a Kleisli arrow that returns its input unchanged.
 func sideEffect[A any](f func(A)) Kleisli[A, A] {
 	return func(a A) IO[A] {
-		return func() A {
-			f(a)
-			return a
-		}
+		return MonadMapTo(FromConsumer(f)(a), a)
 	}
 }
 

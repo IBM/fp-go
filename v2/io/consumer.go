@@ -15,8 +15,6 @@
 
 package io
 
-import "github.com/IBM/fp-go/v2/function"
-
 // ChainConsumer converts a Consumer into an IO operator that executes the consumer
 // as a side effect and returns an empty struct.
 //
@@ -121,9 +119,6 @@ func ChainConsumer[A any](c Consumer[A]) Operator[A, Void] {
 //	}
 func FromConsumer[A any](c Consumer[A]) Kleisli[A, Void] {
 	return func(a A) IO[Void] {
-		return func() Void {
-			c(a)
-			return function.VOID
-		}
+		return FromImpure(func() { c(a) })
 	}
 }

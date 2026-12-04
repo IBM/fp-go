@@ -315,9 +315,7 @@ var Now IO[time.Time] = time.Now
 //	    return io.Of(2)
 //	})
 func Defer[A any](gen func() IO[A]) IO[A] {
-	return func() A {
-		return gen()()
-	}
+	return Flatten(gen)
 }
 
 // MonadFlap applies a value to a function wrapped in IO.
@@ -346,12 +344,7 @@ func Flap[B, A any](a A) Operator[func(A) B, B] {
 //	delayed := io.Delay(time.Second)(io.Of(42))
 //	result := delayed() // waits 1 second, then returns 42
 func Delay[A any](delay time.Duration) Operator[A, A] {
-	return func(ga IO[A]) IO[A] {
-		return func() A {
-			time.Sleep(delay)
-			return ga()
-		}
-	}
+	return F.Bind1st(MonadChainTo[Void, A], FromImpure(func() { time.Sleep(delay) }))
 }
 
 func after(timestamp time.Time) func() {
@@ -373,15 +366,7 @@ func after(timestamp time.Time) func() {
 //	scheduled := io.After(future)(io.Of(42))
 //	result := scheduled() // waits until future time, then returns 42
 func After[A any](timestamp time.Time) Operator[A, A] {
-	aft := after(timestamp)
-	return func(ga IO[A]) IO[A] {
-		return func() A {
-			// wait as long as necessary
-			aft()
-			// execute after wait
-			return ga()
-		}
-	}
+	return F.Bind1st(MonadChainTo[Void, A], FromImpure(after(timestamp)))
 }
 
 // WithTime returns an IO that measures the start and end time.Time of the operation.

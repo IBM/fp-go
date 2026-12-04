@@ -51,9 +51,7 @@ func Get[S any]() State[S, S] {
 //
 //go:line
 func Gets[FCT ~func(S) A, A, S any](f FCT) State[S, A] {
-	return func(s S) Pair[S, A] {
-		return pair.MakePair(s, f(s))
-	}
+	return MonadMap(Get[S](), f)
 }
 
 // Put returns a State computation that replaces the current state with a new state.
@@ -286,9 +284,7 @@ func Flatten[S, A any](mma State[S, State[S, A]]) State[S, A] {
 //	finalState := Execute[Void, Counter](Counter{count: 5})(computation)
 //	// finalState = Counter{count: 6}
 func Execute[A, S any](s S) func(State[S, A]) S {
-	return func(fa State[S, A]) S {
-		return pair.Head(fa(s))
-	}
+	return function.Flow2(reader.Read[Pair[S, A]](s), pair.Head[S, A])
 }
 
 // Evaluate runs a State computation with the given initial state and returns only
@@ -302,9 +298,7 @@ func Execute[A, S any](s S) func(State[S, A]) S {
 //	value := Evaluate[int, Counter](Counter{count: 5})(computation)
 //	// value = 42
 func Evaluate[A, S any](s S) func(State[S, A]) A {
-	return func(fa State[S, A]) A {
-		return pair.Tail(fa(s))
-	}
+	return function.Flow2(reader.Read[Pair[S, A]](s), pair.Tail[S, A])
 }
 
 // MonadFlap applies a fixed value to a State computation containing a function.

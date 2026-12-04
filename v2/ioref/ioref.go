@@ -19,6 +19,7 @@ import (
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/pair"
+	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readerio"
 )
 
@@ -367,16 +368,7 @@ func ModifyIOKWithResult[A, B any](f io.Kleisli[A, Pair[A, B]]) io.Kleisli[IORef
 //	config := Config{logEnabled: true}
 //	oldValue := incrementWithLog(ref)(config)()  // Logs and returns 42, ref now contains 43
 func ModifyReaderIOKWithResult[R, A, B any](f readerio.Kleisli[R, A, Pair[A, B]]) readerio.Kleisli[R, IORef[A], B] {
-	return func(ref IORef[A]) ReaderIO[R, B] {
-		return func(r R) readerio.IO[B] {
-			return func() B {
-				ref.mu.Lock()
-				defer ref.mu.Unlock()
-
-				result := f(ref.a)(r)()
-				ref.a = pair.Head(result)
-				return pair.Tail(result)
-			}
-		}
-	}
+	return function.Flip(func(r R) io.Kleisli[IORef[A], B] {
+		return ModifyIOKWithResult(function.Flow2(f, reader.Read[io.IO[Pair[A, B]]](r)))
+	})
 }
