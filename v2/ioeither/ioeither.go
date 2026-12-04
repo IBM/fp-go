@@ -429,11 +429,7 @@ func Swap[E, A any](val IOEither[E, A]) IOEither[A, E] {
 
 // FromImpure converts a side effect without a return value into an [IOEither] that returns any
 func FromImpure[E any](f func()) IOEither[E, Void] {
-	return function.Pipe2(
-		f,
-		io.FromImpure,
-		FromIO[E, Void],
-	)
+	return FromIO[E](io.FromImpure(f))
 }
 
 // Defer creates an [IOEither] by lazily evaluating a generator function each time the [IOEither] is executed
@@ -469,10 +465,7 @@ func Flap[E, B, A any](a A) Operator[E, func(A) B, B] {
 
 // ToIOOption converts an [IOEither] to an [IOO.IOOption], discarding error information
 func ToIOOption[E, A any](ioe IOEither[E, A]) IOO.IOOption[A] {
-	return function.Pipe1(
-		ioe,
-		io.Map(either.ToOption[E, A]),
-	)
+	return io.Map(either.ToOption[E, A])(ioe)
 }
 
 // Delay creates an operator that delays the execution of an [IOEither] by the specified duration
