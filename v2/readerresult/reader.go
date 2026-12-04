@@ -442,7 +442,7 @@ func ApReader[B, R, A any](fa Reader[R, A]) Operator[R, func(A) B, B] {
 //
 //go:inline
 func MonadApResult[B, R, A any](fab ReaderResult[R, func(A) B], fa result.Result[A]) ReaderResult[R, B] {
-	return readert.MonadAp[ReaderResult[R, A], ReaderResult[R, B], ReaderResult[R, func(A) B], R, A](ET.MonadAp[B, error, A], fab, FromResult[R](fa))
+	return MonadAp(fab, FromResult[R](fa))
 }
 
 // ApResult is the curried version of MonadApResult.
@@ -460,7 +460,7 @@ func MonadApResult[B, R, A any](fab ReaderResult[R, func(A) B], fa result.Result
 //
 //go:inline
 func ApResult[B, R, A any](fa Result[A]) Operator[R, func(A) B, B] {
-	return readert.Ap[ReaderResult[R, A], ReaderResult[R, B], ReaderResult[R, func(A) B], R, A](ET.Ap[B, error, A], FromResult[R](fa))
+	return Ap[B](FromResult[R](fa))
 }
 
 // ApResultI is the curried idiomatic version of ApResult.
