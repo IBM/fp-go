@@ -24,11 +24,5 @@ import (
 
 // WithLock executes the provided IO operation in the scope of a lock
 func WithLock[R, A any](lock func() context.CancelFunc) Operator[R, A, A] {
-	l := io.WithLock[A](lock)
-	return func(fa ReaderIO[R, A]) ReaderIO[R, A] {
-		return function.Flow2(
-			fa,
-			l,
-		)
-	}
+	return function.Bind2nd(function.Flow2[ReaderIO[R, A]], io.WithLock[A](lock))
 }
