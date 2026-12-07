@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/IBM/fp-go/v2 v2.13.4
 	github.com/iancoleman/strcase v0.3.0
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/otiai10/copy v1.14.1
 	github.com/stretchr/testify v1.12.1
 	github.com/urfave/cli/v3 v3.14.0
