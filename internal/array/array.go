@@ -17,6 +17,7 @@ package array
 
 func Slice[GA ~[]A, A any](low, high int) func(as GA) GA {
 	return func(as GA) GA {
+		low, high := low, high
 		length := len(as)
 
 		// Handle negative indices - count backward from the end
