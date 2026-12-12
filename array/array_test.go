@@ -141,6 +141,12 @@ func TestSlice(t *testing.T) {
 	assert.Equal(t, []int{1, 2}, Slice[int](1, 3)(data))
 }
 
+func TestSliceReusesOriginalBounds(t *testing.T) {
+	slice := Slice[int](-2, 10)
+	assert.Equal(t, []int{1, 2}, slice([]int{0, 1, 2}))
+	assert.Equal(t, []int{3, 4}, slice([]int{0, 1, 2, 3, 4}))
+}
+
 func TestFrom(t *testing.T) {
 	assert.Equal(t, []int{1, 2, 3}, From(1, 2, 3))
 }
