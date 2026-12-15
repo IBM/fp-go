@@ -75,7 +75,7 @@ import (
 func FromEncoding(enc *base64.Encoding) Prism[string, []byte] {
 	return MakePrismWithName(F.Flow2(
 		either.Eitherize1(enc.DecodeString),
-		either.Fold(F.Ignore1of1[error](option.None[[]byte]), option.Some),
+		either.ToOption[error, []byte],
 	), enc.EncodeToString,
 		"PrismFromEncoding",
 	)
@@ -124,7 +124,7 @@ func FromEncoding(enc *base64.Encoding) Prism[string, []byte] {
 func ParseURL() Prism[string, *url.URL] {
 	return MakePrismWithName(F.Flow2(
 		either.Eitherize1(url.Parse),
-		either.Fold(F.Ignore1of1[error](option.None[*url.URL]), option.Some),
+		either.ToOption[error, *url.URL],
 	), (*url.URL).String,
 		"PrismParseURL",
 	)
@@ -225,7 +225,7 @@ func InstanceOf[T any]() Prism[any, T] {
 func ParseDate(layout string) Prism[string, time.Time] {
 	return MakePrismWithName(F.Flow2(
 		F.Bind1st(either.Eitherize2(time.Parse), layout),
-		either.Fold(F.Ignore1of1[error](option.None[time.Time]), option.Some),
+		either.ToOption[error, time.Time],
 	), F.Bind2nd(time.Time.Format, layout),
 		"PrismParseDate",
 	)
@@ -1135,35 +1135,16 @@ type ErrorPrisms struct {
 
 // MakeErrorPrisms creates a new ErrorPrisms with prisms for all fields
 func MakeErrorPrisms() ErrorPrisms {
-	_fromNonZeroOp := option.FromNonZero[string]()
-	_prismOp := MakePrismWithName(
-		func(s url.Error) Option[string] { return _fromNonZeroOp(s.Op) },
-		func(v string) url.Error {
-			return url.Error{Op: v}
-		},
-		"Error.Op",
-	)
-	_fromNonZeroURL := option.FromNonZero[string]()
-	_prismURL := MakePrismWithName(
-		func(s url.Error) Option[string] { return _fromNonZeroURL(s.URL) },
-		func(v string) url.Error {
-			return url.Error{URL: v}
-		},
-		"Error.URL",
-	)
-	_fromNonZeroErr := option.FromNonZero[error]()
-	_prismErr := MakePrismWithName(
-		func(s url.Error) Option[error] { return _fromNonZeroErr(s.Err) },
-		func(v error) url.Error {
-			return url.Error{Err: v}
-		},
-		"Error.Err",
-	)
 	return ErrorPrisms{
-		Op:  _prismOp,
-		URL: _prismURL,
-		Err: _prismErr,
+		Op:  nonZeroFieldPrism("Error.Op", func(s url.Error) string { return s.Op }, func(v string) url.Error { return url.Error{Op: v} }),
+		URL: nonZeroFieldPrism("Error.URL", func(s url.Error) string { return s.URL }, func(v string) url.Error { return url.Error{URL: v} }),
+		Err: nonZeroFieldPrism("Error.Err", func(s url.Error) error { return s.Err }, func(v error) url.Error { return url.Error{Err: v} }),
 	}
+}
+
+// nonZeroFieldPrism builds a named prism that focuses on a struct field, treating its zero value as absent.
+func nonZeroFieldPrism[S any, A comparable](name string, get func(S) A, set func(A) S) Prism[S, A] {
+	return MakePrismWithName(F.Flow2(get, option.FromNonZero[A]()), set, name)
 }
 
 // URLPrisms provides prisms for accessing fields of url.URL
@@ -1183,106 +1164,18 @@ type URLPrisms struct {
 
 // MakeURLPrisms creates a new URLPrisms with prisms for all fields
 func MakeURLPrisms() URLPrisms {
-	_fromNonZeroScheme := option.FromNonZero[string]()
-	_prismScheme := MakePrismWithName(
-		func(s url.URL) Option[string] { return _fromNonZeroScheme(s.Scheme) },
-		func(v string) url.URL {
-			return url.URL{Scheme: v}
-		},
-		"URL.Scheme",
-	)
-	_fromNonZeroOpaque := option.FromNonZero[string]()
-	_prismOpaque := MakePrismWithName(
-		func(s url.URL) Option[string] { return _fromNonZeroOpaque(s.Opaque) },
-		func(v string) url.URL {
-			return url.URL{Opaque: v}
-		},
-		"URL.Opaque",
-	)
-	_fromNonZeroUser := option.FromNonZero[*url.Userinfo]()
-	_prismUser := MakePrismWithName(
-		func(s url.URL) Option[*url.Userinfo] { return _fromNonZeroUser(s.User) },
-		func(v *url.Userinfo) url.URL {
-			return url.URL{User: v}
-		},
-		"URL.User",
-	)
-	_fromNonZeroHost := option.FromNonZero[string]()
-	_prismHost := MakePrismWithName(
-		func(s url.URL) Option[string] { return _fromNonZeroHost(s.Host) },
-		func(v string) url.URL {
-			return url.URL{Host: v}
-		},
-		"URL.Host",
-	)
-	_fromNonZeroPath := option.FromNonZero[string]()
-	_prismPath := MakePrismWithName(
-		func(s url.URL) Option[string] { return _fromNonZeroPath(s.Path) },
-		func(v string) url.URL {
-			return url.URL{Path: v}
-		},
-		"URL.Path",
-	)
-	_fromNonZeroRawPath := option.FromNonZero[string]()
-	_prismRawPath := MakePrismWithName(
-		func(s url.URL) Option[string] { return _fromNonZeroRawPath(s.RawPath) },
-		func(v string) url.URL {
-			return url.URL{RawPath: v}
-		},
-		"URL.RawPath",
-	)
-	_fromNonZeroOmitHost := option.FromNonZero[bool]()
-	_prismOmitHost := MakePrismWithName(
-		func(s url.URL) Option[bool] { return _fromNonZeroOmitHost(s.OmitHost) },
-		func(v bool) url.URL {
-			return url.URL{OmitHost: v}
-		},
-		"URL.OmitHost",
-	)
-	_fromNonZeroForceQuery := option.FromNonZero[bool]()
-	_prismForceQuery := MakePrismWithName(
-		func(s url.URL) Option[bool] { return _fromNonZeroForceQuery(s.ForceQuery) },
-		func(v bool) url.URL {
-			return url.URL{ForceQuery: v}
-		},
-		"URL.ForceQuery",
-	)
-	_fromNonZeroRawQuery := option.FromNonZero[string]()
-	_prismRawQuery := MakePrismWithName(
-		func(s url.URL) Option[string] { return _fromNonZeroRawQuery(s.RawQuery) },
-		func(v string) url.URL {
-			return url.URL{RawQuery: v}
-		},
-		"URL.RawQuery",
-	)
-	_fromNonZeroFragment := option.FromNonZero[string]()
-	_prismFragment := MakePrismWithName(
-		func(s url.URL) Option[string] { return _fromNonZeroFragment(s.Fragment) },
-		func(v string) url.URL {
-			return url.URL{Fragment: v}
-		},
-		"URL.Fragment",
-	)
-	_fromNonZeroRawFragment := option.FromNonZero[string]()
-	_prismRawFragment := MakePrismWithName(
-		func(s url.URL) Option[string] { return _fromNonZeroRawFragment(s.RawFragment) },
-		func(v string) url.URL {
-			return url.URL{RawFragment: v}
-		},
-		"URL.RawFragment",
-	)
 	return URLPrisms{
-		Scheme:      _prismScheme,
-		Opaque:      _prismOpaque,
-		User:        _prismUser,
-		Host:        _prismHost,
-		Path:        _prismPath,
-		RawPath:     _prismRawPath,
-		OmitHost:    _prismOmitHost,
-		ForceQuery:  _prismForceQuery,
-		RawQuery:    _prismRawQuery,
-		Fragment:    _prismFragment,
-		RawFragment: _prismRawFragment,
+		Scheme:      nonZeroFieldPrism("URL.Scheme", func(s url.URL) string { return s.Scheme }, func(v string) url.URL { return url.URL{Scheme: v} }),
+		Opaque:      nonZeroFieldPrism("URL.Opaque", func(s url.URL) string { return s.Opaque }, func(v string) url.URL { return url.URL{Opaque: v} }),
+		User:        nonZeroFieldPrism("URL.User", func(s url.URL) *url.Userinfo { return s.User }, func(v *url.Userinfo) url.URL { return url.URL{User: v} }),
+		Host:        nonZeroFieldPrism("URL.Host", func(s url.URL) string { return s.Host }, func(v string) url.URL { return url.URL{Host: v} }),
+		Path:        nonZeroFieldPrism("URL.Path", func(s url.URL) string { return s.Path }, func(v string) url.URL { return url.URL{Path: v} }),
+		RawPath:     nonZeroFieldPrism("URL.RawPath", func(s url.URL) string { return s.RawPath }, func(v string) url.URL { return url.URL{RawPath: v} }),
+		OmitHost:    nonZeroFieldPrism("URL.OmitHost", func(s url.URL) bool { return s.OmitHost }, func(v bool) url.URL { return url.URL{OmitHost: v} }),
+		ForceQuery:  nonZeroFieldPrism("URL.ForceQuery", func(s url.URL) bool { return s.ForceQuery }, func(v bool) url.URL { return url.URL{ForceQuery: v} }),
+		RawQuery:    nonZeroFieldPrism("URL.RawQuery", func(s url.URL) string { return s.RawQuery }, func(v string) url.URL { return url.URL{RawQuery: v} }),
+		Fragment:    nonZeroFieldPrism("URL.Fragment", func(s url.URL) string { return s.Fragment }, func(v string) url.URL { return url.URL{Fragment: v} }),
+		RawFragment: nonZeroFieldPrism("URL.RawFragment", func(s url.URL) string { return s.RawFragment }, func(v string) url.URL { return url.URL{RawFragment: v} }),
 	}
 }
 
