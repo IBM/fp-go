@@ -56,9 +56,7 @@ import (
 //
 //go:inline
 func FromIO[A any](t io.IO[A]) ReaderResult[A] {
-	return func(_ context.Context) Result[A] {
-		return result.Of(t())
-	}
+	return FromIOResult(ioresult.FromIO(t))
 }
 
 // FromIOResult lifts an IOResult computation into a ReaderResult.
@@ -88,9 +86,7 @@ func FromIO[A any](t io.IO[A]) ReaderResult[A] {
 //
 //go:inline
 func FromIOResult[A any](t ioresult.IOResult[A]) ReaderResult[A] {
-	return func(_ context.Context) Result[A] {
-		return t()
-	}
+	return F.Ignore1of1[context.Context](t)
 }
 
 // FromReader lifts a Reader computation into a ReaderResult.
@@ -1448,9 +1444,7 @@ func TapIOResultK[A, B any](f ioresult.Kleisli[A, B]) Operator[A, A] {
 //go:inline
 func ReadIO[A any](r IO[context.Context]) func(ReaderResult[A]) IOResult[A] {
 	return func(rr ReaderResult[A]) IOResult[A] {
-		return func() Result[A] {
-			return rr(r())
-		}
+		return F.Pipe1(r, io.Map(rr))
 	}
 }
 
@@ -1483,10 +1477,7 @@ func ReadIO[A any](r IO[context.Context]) func(ReaderResult[A]) IOResult[A] {
 //go:inline
 func ReadIOEither[A any](r IOResult[context.Context]) func(ReaderResult[A]) IOResult[A] {
 	return func(rr ReaderResult[A]) IOResult[A] {
-		return F.Pipe1(
-			r,
-			ioresult.ChainResultK(rr),
-		)
+		return F.Pipe1(r, ioresult.ChainResultK(rr))
 	}
 }
 
