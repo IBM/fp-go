@@ -22,15 +22,11 @@ import (
 )
 
 // Eq implements the equals predicate for values contained in the IOResult monad
-//
-//go:inline
 func Eq[A any](eq EQ.Eq[Result[A]]) EQ.Eq[IOResult[A]] {
 	return io.Eq(eq)
 }
 
 // FromStrictEquals constructs an [EQ.Eq] from the canonical comparison function
-//
-//go:inline
 func FromStrictEquals[A comparable]() EQ.Eq[IOResult[A]] {
 	return Eq(result.FromStrictEquals[A]())
 }

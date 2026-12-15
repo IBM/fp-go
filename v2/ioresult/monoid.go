@@ -21,8 +21,6 @@ import (
 )
 
 // ApplicativeMonoid returns a [Monoid] that concatenates [IOResult] instances via their applicative
-//
-//go:inline
 func ApplicativeMonoid[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {
@@ -30,8 +28,6 @@ func ApplicativeMonoid[A any](
 }
 
 // ApplicativeMonoid returns a [Monoid] that concatenates [IOResult] instances via their applicative
-//
-//go:inline
 func ApplicativeMonoidSeq[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {
@@ -39,8 +35,6 @@ func ApplicativeMonoidSeq[A any](
 }
 
 // ApplicativeMonoid returns a [Monoid] that concatenates [IOResult] instances via their applicative
-//
-//go:inline
 func ApplicativeMonoidPar[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {

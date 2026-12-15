@@ -21,8 +21,6 @@ import (
 
 // Bracket makes sure that a resource is cleaned up in the event of an error. The release action is called regardless of
 // whether the body action returns and error or not.
-//
-//go:inline
 func Bracket[A, B, ANY any](
 	acquire IOResult[A],
 	use Kleisli[A, B],

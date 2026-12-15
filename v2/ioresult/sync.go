@@ -22,8 +22,6 @@ import (
 )
 
 // WithLock executes the provided IO operation in the scope of a lock
-//
-//go:inline
 func WithLock[A any](lock IO[context.CancelFunc]) Operator[A, A] {
 	return ioeither.WithLock[error, A](lock)
 }

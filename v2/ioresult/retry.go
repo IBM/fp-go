@@ -25,8 +25,6 @@ import (
 // policy - refers to the retry policy
 // action - converts a status into an operation to be executed
 // check  - checks if the result of the action needs to be retried
-//
-//go:inline
 func Retrying[A any](
 	policy R.RetryPolicy,
 	action Kleisli[R.RetryStatus, A],

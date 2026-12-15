@@ -21,7 +21,6 @@ import (
 	IORH "github.com/IBM/fp-go/v2/ioresult/http"
 )
 
-//go:inline
 func Requester(builder *R.Builder) IORH.Requester {
 	return IOEHB.Requester(builder)
 }

@@ -20,29 +20,21 @@ import (
 )
 
 // MonadApFirst combines two effectful actions, keeping only the result of the first.
-//
-//go:inline
 func MonadApFirst[A, B any](first IOResult[A], second IOResult[B]) IOResult[A] {
 	return ioeither.MonadApFirst(first, second)
 }
 
 // ApFirst combines two effectful actions, keeping only the result of the first.
-//
-//go:inline
 func ApFirst[A, B any](second IOResult[B]) Operator[A, A] {
 	return ioeither.ApFirst[A](second)
 }
 
 // MonadApSecond combines two effectful actions, keeping only the result of the second.
-//
-//go:inline
 func MonadApSecond[A, B any](first IOResult[A], second IOResult[B]) IOResult[B] {
 	return ioeither.MonadApSecond(first, second)
 }
 
 // ApSecond combines two effectful actions, keeping only the result of the second.
-//
-//go:inline
 func ApSecond[A, B any](second IOResult[B]) Operator[A, B] {
 	return ioeither.ApSecond[A](second)
 }

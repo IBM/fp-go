@@ -22,15 +22,11 @@ import (
 )
 
 // MkdirAll create a sequence of directories, see [os.MkdirAll]
-//
-//go:inline
 func MkdirAll(path string, perm os.FileMode) IOResult[string] {
 	return file.MkdirAll(path, perm)
 }
 
 // Mkdir create a directory, see [os.Mkdir]
-//
-//go:inline
 func Mkdir(path string, perm os.FileMode) IOResult[string] {
 	return file.Mkdir(path, perm)
 }

@@ -126,8 +126,6 @@ var (
 //
 // The temporary file is guaranteed to be cleaned up even if the callback function
 // panics or returns an error, providing safe resource management in a functional style.
-//
-//go:inline
 func WithTempFile[A any](f Kleisli[*os.File, A]) IOResult[A] {
 	return file.WithTempFile(f)
 }

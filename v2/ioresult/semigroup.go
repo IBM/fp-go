@@ -20,8 +20,6 @@ import (
 )
 
 // AltSemigroup is a [Semigroup] that tries the first item and then the second one using an alternative
-//
-//go:inline
 func AltSemigroup[A any]() Semigroup[A] {
 	return ioeither.AltSemigroup[error, A]()
 }

@@ -74,22 +74,16 @@ var (
 )
 
 // WriteFile writes a data blob to a file
-//
-//go:inline
 func WriteFile(dstName string, perm os.FileMode) Kleisli[[]byte, []byte] {
 	return file.WriteFile(dstName, perm)
 }
 
 // Remove removes a file by name
-//
-//go:inline
 func Remove(name string) IOResult[string] {
 	return file.Remove(name)
 }
 
 // Close closes an object
-//
-//go:inline
 func Close[C io.Closer](c C) IOResult[struct{}] {
 	return file.Close(c)
 }

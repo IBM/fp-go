@@ -23,13 +23,10 @@ import (
 
 // LogJSON converts the argument to pretty printed JSON and then logs it via the format string
 // Can be used with [ChainFirst]
-//
-//go:inline
 func LogJSON[A any](prefix string) Kleisli[A, string] {
 	return ioeither.LogJSON[A](prefix)
 }
 
-//go:inline
 func LogEntryExitF[A, STARTTOKEN, ANY any](
 	onEntry IO[STARTTOKEN],
 	onExit io.Kleisli[pair.Pair[STARTTOKEN, Result[A]], ANY],
@@ -37,7 +34,6 @@ func LogEntryExitF[A, STARTTOKEN, ANY any](
 	return ioeither.LogEntryExitF(onEntry, onExit)
 }
 
-//go:inline
 func LogEntryExit[A any](name string) Operator[A, A] {
 	return ioeither.LogEntryExit[error, A](name)
 }

@@ -20,7 +20,6 @@ import (
 	"github.com/IBM/fp-go/v2/tailrec"
 )
 
-//go:inline
 func TailRec[A, B any](f Kleisli[A, tailrec.Trampoline[A, B]]) Kleisli[A, B] {
 	return ioeither.TailRec(f)
 }

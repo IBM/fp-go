@@ -22,15 +22,11 @@ import (
 )
 
 // WriteAll uses a generator function to create a stream, writes data to it and closes it
-//
-//go:inline
 func WriteAll[W io.WriteCloser](data []byte) Operator[W, []byte] {
 	return file.WriteAll[W](data)
 }
 
 // Write uses a generator function to create a stream, writes data to it and closes it
-//
-//go:inline
 func Write[R any, W io.WriteCloser](acquire IOResult[W]) Kleisli[Kleisli[W, R], R] {
 	return file.Write[R](acquire)
 }
