@@ -301,15 +301,7 @@ func OrElse[R, A any](onLeft Kleisli[R, error, A]) Operator[R, A, A] {
 //	}
 //	result := F.Pipe1(getUserRR, readerresult.OrLeft[Config](enrichError))
 func OrLeft[A, R any](onLeft reader.Kleisli[R, error, error]) Operator[R, A, A] {
-	return func(rr ReaderResult[R, A]) ReaderResult[R, A] {
-		return func(r R) (A, error) {
-			a, err := rr(r)
-			if err != nil {
-				return result.Left[A](onLeft(err)(r))
-			}
-			return result.Of(a)
-		}
-	}
+	return OrElse(function.Flow2(onLeft, LeftReader[A, R]))
 }
 
 // Ask retrieves the current environment as a successful ReaderResult.
@@ -350,13 +342,7 @@ func Asks[R, A any](r Reader[R, A]) ReaderResult[R, A] {
 //	parseUser := func(data string) result.Result[User] { ... }
 //	result := readerresult.MonadChainEitherK(getUserDataRR, parseUser)
 func MonadChainEitherK[R, A, B any](ma ReaderResult[R, A], f RES.Kleisli[A, B]) ReaderResult[R, B] {
-	return func(r R) (B, error) {
-		a, err := ma(r)
-		if err != nil {
-			return result.Left[B](err)
-		}
-		return RES.Unwrap(f(a))
-	}
+	return MonadChain(ma, function.Flow2(f, FromEither[R, B]))
 }
 
 // ChainEitherK is the curried version of MonadChainEitherK.
@@ -554,13 +540,7 @@ func MapLeft[R, A any](f Endomorphism[error]) Operator[R, A, A] {
 // MonadAlt tries the first computation, and if it fails, tries the second.
 // This implements the Alternative pattern for error recovery.
 func MonadAlt[R, A any](first ReaderResult[R, A], second Lazy[ReaderResult[R, A]]) ReaderResult[R, A] {
-	return func(r R) (A, error) {
-		a, err := first(r)
-		if err != nil {
-			return second()(r)
-		}
-		return result.Of(a)
-	}
+	return OrElse(function.Ignore1of1[error](second))(first)
 }
 
 // Alt tries the first computation, and if it fails, tries the second.

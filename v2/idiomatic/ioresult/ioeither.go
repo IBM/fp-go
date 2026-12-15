@@ -231,13 +231,7 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 // MonadChainEitherK chains a function that returns an Either.
 // The Either is converted to IOResult: Left becomes error, Right becomes success.
 func MonadChainEitherK[A, B any](ma IOResult[A], f either.Kleisli[error, A, B]) IOResult[B] {
-	return func() (B, error) {
-		a, err := ma()
-		if err != nil {
-			return result.Left[B](err)
-		}
-		return either.Unwrap(f(a))
-	}
+	return MonadChain(ma, function.Flow2(f, FromEither[B]))
 }
 
 // ChainEitherK returns an operator that chains a function returning Either.
@@ -383,13 +377,7 @@ func Memoize[A any](ma IOResult[A]) IOResult[A] {
 // MonadMapLeft transforms the error value using the given function.
 // The success value is left unchanged.
 func MonadMapLeft[A any](fa IOResult[A], f Endomorphism[error]) IOResult[A] {
-	return func() (A, error) {
-		a, err := fa()
-		if err != nil {
-			return result.Left[A](f(err))
-		}
-		return result.Of(a)
-	}
+	return MonadBiMap(fa, f, function.Identity[A])
 }
 
 // MapLeft returns an operator that transforms the error using the given function.
@@ -430,15 +418,7 @@ func Fold[A, B any](onLeft func(error) IO[B], onRight io.Kleisli[A, B]) func(IOR
 // GetOrElse extracts the value from an IOResult, using a default IO for error cases.
 // This converts an IOResult to an IO that cannot fail.
 func GetOrElse[A any](onLeft func(error) IO[A]) func(IOResult[A]) IO[A] {
-	return func(fa IOResult[A]) IO[A] {
-		return func() A {
-			a, err := fa()
-			if err != nil {
-				return onLeft(err)()
-			}
-			return a
-		}
-	}
+	return Fold(onLeft, io.Of[A])
 }
 
 // MonadChainTo chains two IOResults, discarding the first value if successful.
@@ -499,17 +479,7 @@ func Tap[A, B any](f Kleisli[A, B]) Operator[A, A] {
 // MonadChainFirstEitherK runs an Either computation for side effects but returns the original value.
 // The Either computation must succeed for the original value to be returned.
 func MonadChainFirstEitherK[A, B any](ma IOResult[A], f either.Kleisli[error, A, B]) IOResult[A] {
-	return func() (A, error) {
-		a, err := ma()
-		if err != nil {
-			return result.Left[A](err)
-		}
-		_, err = either.Unwrap(f(a))
-		if err != nil {
-			return result.Left[A](err)
-		}
-		return result.Of(a)
-	}
+	return MonadChainFirst(ma, function.Flow2(f, FromEither[B]))
 }
 
 // ChainFirstEitherK returns an operator that runs an Either computation for side effects.
@@ -677,13 +647,7 @@ func Defer[A any](gen Lazy[IOResult[A]]) IOResult[A] {
 // MonadAlt tries the first IOResult, and if it fails, tries the second.
 // This provides a fallback mechanism for error recovery.
 func MonadAlt[A any](first IOResult[A], second Lazy[IOResult[A]]) IOResult[A] {
-	return func() (A, error) {
-		a, err := first()
-		if err != nil {
-			return second()()
-		}
-		return result.Of(a)
-	}
+	return MonadChainLeft(first, function.Ignore1of1[error](second))
 }
 
 // Alt returns an operator that provides a fallback for error recovery.
