@@ -117,7 +117,6 @@ func BindTo[S1, T any](
 	)
 }
 
-//go:inline
 func BindToP[S1, T any](
 	setter Prism[S1, T],
 ) Operator[T, S1] {
