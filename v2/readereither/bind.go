@@ -36,8 +36,6 @@ import (
 //	    ConfigService ConfigService
 //	}
 //	result := readereither.Do[Env, error](State{})
-//
-//go:inline
 func Do[R, E, S any](
 	empty S,
 ) ReaderEither[R, E, S] {
@@ -86,8 +84,6 @@ func Do[R, E, S any](
 //	        },
 //	    ),
 //	)
-//
-//go:inline
 func Bind[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) ReaderEither[R, E, T],
@@ -95,7 +91,6 @@ func Bind[R, E, S1, S2, T any](
 	return G.Bind[ReaderEither[R, E, S1], ReaderEither[R, E, S2]](setter, f)
 }
 
-//go:inline
 func BindReaderK[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) Reader[R, T],
@@ -103,7 +98,6 @@ func BindReaderK[R, E, S1, S2, T any](
 	return G.BindReaderK[ReaderEither[R, E, S1], ReaderEither[R, E, S2]](setter, f)
 }
 
-//go:inline
 func BindEitherK[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) Either[E, T],
@@ -111,7 +105,6 @@ func BindEitherK[R, E, S1, S2, T any](
 	return G.BindEitherK[ReaderEither[R, E, S1], ReaderEither[R, E, S2]](setter, f)
 }
 
-//go:inline
 func BindToReader[
 	R, E, S1, T any](
 	setter func(T) S1,
@@ -119,7 +112,6 @@ func BindToReader[
 	return G.BindToReader[ReaderEither[R, E, S1], Reader[R, T]](setter)
 }
 
-//go:inline
 func BindToEither[
 	R, E, S1, T any](
 	setter func(T) S1,
@@ -127,7 +119,6 @@ func BindToEither[
 	return G.BindToEither[ReaderEither[R, E, S1]](setter)
 }
 
-//go:inline
 func ApReaderS[
 	R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
@@ -136,7 +127,6 @@ func ApReaderS[
 	return G.ApReaderS[ReaderEither[R, E, S1], ReaderEither[R, E, S2]](setter, fa)
 }
 
-//go:inline
 func ApEitherS[
 	R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
@@ -146,8 +136,6 @@ func ApEitherS[
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
-//
-//go:inline
 func Let[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,

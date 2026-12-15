@@ -270,8 +270,6 @@ func Read[E1, A, E any](e E) func(ReaderEither[E, E1, A]) Either[E1, A] {
 //	// With invalid config - short-circuits without executing
 //	result2 := readereither.ReadEither(invalidConfig)(computation)
 //	// result2 = Left(ConfigError{"config not found"})
-//
-//go:inline
 func ReadEither[E1, A, E any](e Either[E1, E]) func(ReaderEither[E, E1, A]) Either[E1, A] {
 	return function.Flow2(
 		ET.Chain[E1, E],
@@ -318,8 +316,6 @@ func MapLeft[C, E1, E2, A any](f func(E1) E2) func(ReaderEither[C, E1, A]) Reade
 //	    return readereither.Left[Config, int](err)
 //	})
 //	result := recover(readereither.Left[Config, int](errors.New("not found")))(Config{fallbackValue: 42}) // Right(42)
-//
-//go:inline
 func OrElse[R, E1, E2, A any](onLeft Kleisli[R, E2, E1, A]) Kleisli[R, E2, ReaderEither[R, E1, A], A] {
 	return Fold(onLeft, Of[R, E2, A])
 }
@@ -359,8 +355,6 @@ func OrElse[R, E1, E2, A any](onLeft Kleisli[R, E2, E1, A]) Kleisli[R, E2, Reade
 //	        return Left[Config, int](SystemError{400})
 //	    },
 //	)
-//
-//go:inline
 func MonadChainLeft[R, EA, EB, A any](fa ReaderEither[R, EA, A], f Kleisli[R, EB, EA, A]) ReaderEither[R, EB, A] {
 	return OrElse(f)(fa)
 }
@@ -402,8 +396,6 @@ func MonadChainLeft[R, EA, EB, A any](fa ReaderEither[R, EA, A], f Kleisli[R, EB
 //	    Left[Config, string]("retryable error"),
 //	    recoverFromError,
 //	)(Config{retryLimit: 3})
-//
-//go:inline
 func ChainLeft[R, EA, EB, A any](f Kleisli[R, EB, EA, A]) func(ReaderEither[R, EA, A]) ReaderEither[R, EB, A] {
 	return OrElse(f)
 }
@@ -440,8 +432,6 @@ func ChainLeft[R, EA, EB, A any](f Kleisli[R, EB, EA, A]) func(ReaderEither[R, E
 //	    },
 //	)
 //	// result will always be Left("database error")
-//
-//go:inline
 func MonadChainFirstLeft[A, R, EA, EB, B any](ma ReaderEither[R, EA, A], f Kleisli[R, EB, EA, B]) ReaderEither[R, EA, A] {
 	return eithert.MonadChainFirstLeft(
 		reader.MonadChain[R, Either[EA, A], Either[EA, A]],
@@ -452,7 +442,6 @@ func MonadChainFirstLeft[A, R, EA, EB, B any](ma ReaderEither[R, EA, A], f Kleis
 	)
 }
 
-//go:inline
 func MonadTapLeft[A, R, EA, EB, B any](ma ReaderEither[R, EA, A], f Kleisli[R, EB, EA, B]) ReaderEither[R, EA, A] {
 	return MonadChainFirstLeft(ma, f)
 }
@@ -489,8 +478,6 @@ func MonadTapLeft[A, R, EA, EB, B any](ma ReaderEither[R, EA, A], f Kleisli[R, E
 //	    logError, // records the error in metrics
 //	)
 //	// result is always Left("validation failed")
-//
-//go:inline
 func ChainFirstLeft[A, R, EA, EB, B any](f Kleisli[R, EB, EA, B]) Operator[R, EA, A, A] {
 	return eithert.ChainFirstLeft(
 		reader.Chain[R, Either[EA, A], Either[EA, A]],
@@ -500,7 +487,6 @@ func ChainFirstLeft[A, R, EA, EB, B any](f Kleisli[R, EB, EA, B]) Operator[R, EA
 	)
 }
 
-//go:inline
 func TapLeft[A, R, EA, EB, B any](f Kleisli[R, EB, EA, B]) Operator[R, EA, A, A] {
 	return ChainFirstLeft[A](f)
 }
@@ -508,13 +494,10 @@ func TapLeft[A, R, EA, EB, B any](f Kleisli[R, EB, EA, B]) Operator[R, EA, A, A]
 // MonadFold applies one of two functions depending on the Either value.
 // If Left, applies onLeft function. If Right, applies onRight function.
 // Both functions return a Reader[E, B].
-//
-//go:inline
 func MonadFold[E, L, A, B any](ma ReaderEither[E, L, A], onLeft func(L) Reader[E, B], onRight func(A) Reader[E, B]) Reader[E, B] {
 	return Fold(onLeft, onRight)(ma)
 }
 
-//go:inline
 func MonadAlt[R, E, A any](first ReaderEither[R, E, A], second Lazy[ReaderEither[R, E, A]]) ReaderEither[R, E, A] {
 	return eithert.MonadAlt(
 		reader.Of[R, Either[E, A]],
@@ -525,7 +508,6 @@ func MonadAlt[R, E, A any](first ReaderEither[R, E, A], second Lazy[ReaderEither
 	)
 }
 
-//go:inline
 func Alt[R, E, A any](second Lazy[ReaderEither[R, E, A]]) Operator[R, E, A, A] {
 	return eithert.Alt(
 		reader.Of[R, Either[E, A]],
@@ -565,8 +547,6 @@ func ChainFirstEitherK[E, L, A, B any](f either.Kleisli[L, A, B]) func(ReaderEit
 // MonadTapEitherK is an alias for MonadChainFirstEitherK. It executes an Either
 // computation for its side effect and keeps the original value; if the Either
 // is a Left, it replaces the original value.
-//
-//go:inline
 func MonadTapEitherK[E, L, A, B any](ma ReaderEither[E, L, A], f either.Kleisli[L, A, B]) ReaderEither[E, L, A] {
 	return MonadChainFirstEitherK(ma, f)
 }
@@ -574,8 +554,6 @@ func MonadTapEitherK[E, L, A, B any](ma ReaderEither[E, L, A], f either.Kleisli[
 // TapEitherK is an alias for ChainFirstEitherK. It executes an Either
 // computation for its side effect and keeps the original value; if the Either
 // is a Left, it replaces the original value.
-//
-//go:inline
 func TapEitherK[E, L, A, B any](f either.Kleisli[L, A, B]) func(ReaderEither[E, L, A]) ReaderEither[E, L, A] {
 	return ChainFirstEitherK[E](f)
 }
