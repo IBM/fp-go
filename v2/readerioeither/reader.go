@@ -1347,9 +1347,7 @@ func Defer[R, E, A any](gen L.Lazy[ReaderIOEither[R, E, A]]) ReaderIOEither[R, E
 // TryCatch wraps a function that returns (value, error) into a ReaderIOEither.
 // The onThrow function converts the error into the desired error type.
 func TryCatch[R, E, A any](f func(R) func() (A, error), onThrow func(error) E) ReaderIOEither[R, E, A] {
-	return func(r R) IOEither[E, A] {
-		return IOE.TryCatch(f(r), onThrow)
-	}
+	return function.Flow2(f, function.Bind2nd(IOE.TryCatch[E, A], onThrow))
 }
 
 // MonadAlt tries the first computation, and if it fails, tries the second.

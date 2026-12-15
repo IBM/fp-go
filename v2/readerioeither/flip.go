@@ -16,11 +16,12 @@
 package readerioeither
 
 import (
-	"github.com/IBM/fp-go/v2/either"
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/ioeither"
 	"github.com/IBM/fp-go/v2/reader"
+	"github.com/IBM/fp-go/v2/readerio"
 )
 
 // Sequence swaps the order of nested environment parameters in a ReaderIOEither computation.
@@ -90,16 +91,7 @@ func SequenceReader[R1, R2, E, A any](ma ReaderIOEither[R2, E, Reader[R1, A]]) K
 //   - A Kleisli[R2, E, R1, A], which is func(R2) func(R1) IOEither[E, A]
 func SequenceReaderIO[R1, R2, E, A any](ma ReaderIOEither[R2, E, ReaderIO[R1, A]]) Kleisli[R2, E, R1, A] {
 	return func(r1 R1) ReaderIOEither[R2, E, A] {
-		return func(r2 R2) IOEither[E, A] {
-			return func() Either[E, A] {
-				return either.MonadMap(
-					ma(r2)(),
-					func(rr ReaderIO[R1, A]) A {
-						return rr(r1)()
-					},
-				)
-			}
-		}
+		return F.Flow2(ma, ioeither.ChainIOK[E](readerio.Read[A](r1)))
 	}
 }
 
@@ -121,14 +113,7 @@ func SequenceReaderIO[R1, R2, E, A any](ma ReaderIOEither[R2, E, ReaderIO[R1, A]
 //   - A Kleisli[R2, E, R1, A], which is func(R2) func(R1) IOEither[E, A]
 func SequenceReaderEither[R1, R2, E, A any](ma ReaderIOEither[R2, E, ReaderEither[R1, E, A]]) Kleisli[R2, E, R1, A] {
 	return func(r1 R1) ReaderIOEither[R2, E, A] {
-		return func(r2 R2) IOEither[E, A] {
-			return func() Either[E, A] {
-				return either.MonadChain(
-					ma(r2)(),
-					identity.Ap[Either[E, A]](r1),
-				)
-			}
-		}
+		return F.Flow2(ma, ioeither.ChainEitherK(identity.Ap[Either[E, A]](r1)))
 	}
 }
 
