@@ -263,11 +263,7 @@ func Empty[GA ~func(yield func(A) bool), A any]() GA {
 //	}
 //	arr := ToArray[func(yield func(int) bool), []int](iter) // Returns: []int{1, 2, 3}
 func ToArray[GA ~func(yield func(A) bool), GB ~[]A, A any](fa GA) GB {
-	var bs GB
-	for a := range fa {
-		bs = append(bs, a)
-	}
-	return bs
+	return MonadMapToArray[GA, GB](fa, F.Identity[A])
 }
 
 // MonadMapToArray maps each element of an iterator sequence through a function and collects the results into a slice.

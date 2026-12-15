@@ -43,39 +43,6 @@ func Ap[HKTGA, HKTGB, HKTGAB, HKTFGAB, HKTFGGAB, HKTFGA, HKTFGB any](
 	)
 }
 
-// func Ap[HKTGA, HKTGB, HKTGAB, HKTFGAB, HKTFGGAB, HKTFGA, HKTFGB any](
-// 	fap func(HKTFGA) func(HKTFGGAB) HKTFGB,
-// 	fmap func(func(HKTGAB) func(HKTGA) HKTGB) func(HKTFGAB) HKTFGGAB,
-// 	gap func(HKTGA) func(HKTGAB) HKTGB,
-
-// 	fa HKTFGA) func(HKTFGAB) HKTFGB {
-
-// 	return fap(fmap(F.Bind1st(F.Bind1st[HKTGAB, HKTGA, HKTGB], gap)), fa)
-// }
-
-// export function ap<F, G>(
-// 	F: Apply<F>,
-// 	G: Apply<G>
-//   ): <A>(fa: HKT<F, HKT<G, A>>) => <B>(fab: HKT<F, HKT<G, (a: A) => B>>) => HKT<F, HKT<G, B>> {
-// 	return <A>(fa: HKT<F, HKT<G, A>>) => <B>(fab: HKT<F, HKT<G, (a: A) => B>>): HKT<F, HKT<G, B>> =>
-// 	  F.ap(
-// 		F.map(fab, (gab) => (ga: HKT<G, A>) => G.ap(gab, ga)),
-// 		fa
-// 	  )
-//   }
-
-//  function apFirst<F>(A: Apply<F>): <B>(second: HKT<F, B>) => <A>(first: HKT<F, A>) => HKT<F, A> {
-// 	return (second) => (first) =>
-// 	  A.ap(
-// 		A.map(first, (a) => () => a),
-// 		second
-// 	  )
-//   }
-
-// Functor<F>.map: <A, () => A>(fa: HKT<F, A>, f: (a: A) => () => A) => HKT<F, () => A>
-
-// Apply<F>.ap: <B, A>(fab: HKT<F, (a: B) => A>, fa: HKT<F, B>) => HKT<F, A>
-
 func MonadApFirst[HKTGA, HKTGB, HKTGBA, A, B any](
 	fap func(HKTGBA, HKTGB) HKTGA,
 	fmap func(HKTGA, func(A) func(B) A) HKTGBA,

@@ -118,12 +118,8 @@ func SequenceSegment[HKTB, HKTRB any](
 	}
 
 	// TODO this could be cached by length
-	get_divide := func(len int) func([]HKTB) HKTRB {
-		return divide(0, len)
-	}
-
 	return func(fbs []HKTB) HKTRB {
-		return get_divide(len(fbs))(fbs)
+		return divide(0, len(fbs))(fbs)
 	}
 }
 

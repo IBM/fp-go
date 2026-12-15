@@ -37,14 +37,7 @@ func MonadFromOption[E, A, HKTEA any](
 	onNone func() E,
 	ma O.Option[A],
 ) HKTEA {
-	return F.Pipe1(
-		O.MonadFold(
-			ma,
-			F.Nullary2(onNone, ET.Left[A, E]),
-			ET.Right[E, A],
-		),
-		fromEither,
-	)
+	return FromOption(fromEither, onNone)(ma)
 }
 
 //go:inline

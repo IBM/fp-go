@@ -82,8 +82,7 @@ func MonadTraverse[GA ~func(yield func(A) bool), GB ~func(yield func(B) bool), A
 	}
 
 	// convert to an array
-	hktb := MonadMapToArray[GA, []HKT_B](ta, f)
-	return INTA.MonadSequenceSegment(fof, empty, concat, hktb, 0, len(hktb))
+	return INTA.MonadSequence(fof, empty, concat, MonadMapToArray[GA, []HKT_B](ta, f))
 }
 
 // Traverse is the curried version of MonadTraverse, returning a function that traverses an iterator.
@@ -179,8 +178,7 @@ func MonadSequence[GA ~func(yield func(HKTA) bool), HKTA, HKTRA any](
 	ta GA) HKTRA {
 
 	// convert to an array
-	hktb := ToArray[GA, []HKTA](ta)
-	return INTA.MonadSequenceSegment(fof, m.Empty, m.Concat, hktb, 0, len(hktb))
+	return INTA.MonadSequence(fof, m.Empty, m.Concat, ToArray[GA, []HKTA](ta))
 }
 
 // MonadTraverseWithIndex traverses an iterator sequence with index tracking, applying an effectful
@@ -222,8 +220,7 @@ func MonadTraverseWithIndex[GA ~func(yield func(A) bool), A, HKTB, HKTRB any](
 	f func(int, A) HKTB) HKTRB {
 
 	// convert to an array
-	hktb := MonadMapToArrayWithIndex[GA, []HKTB](ta, f)
-	return INTA.MonadSequenceSegment(fof, m.Empty, m.Concat, hktb, 0, len(hktb))
+	return INTA.MonadSequence(fof, m.Empty, m.Concat, MonadMapToArrayWithIndex[GA, []HKTB](ta, f))
 }
 
 // Sequence is the curried version of MonadSequence, returning a function that sequences an iterator of effects.
