@@ -100,8 +100,6 @@ import (
 //
 //	logAndReturn := readerio.ProMap(extractLogger, ignore)(logMessage("Hello"))
 //	// Now works with AppEnv and returns string instead of func()
-//
-//go:inline
 func ProMap[E, A, D, B any](f func(D) E, g func(A) B) Kleisli[D, ReaderIO[E, A], B] {
 	return reader.ProMap(f, io.Map(g))
 }
@@ -185,8 +183,6 @@ func Promap[E, A, D, B any](f func(D) E, g func(A) B) Kleisli[D, ReaderIO[E, A],
 //	adapted := readerio.Local(toUserEnv)(getUserData)
 //	result := adapted(FullEnv{UserID: 42, Role: "admin"})()
 //	// result = "User: 42"
-//
-//go:inline
 func Local[A, R1, R2 any](f func(R2) R1) Kleisli[R2, ReaderIO[R1, A], A] {
 	return reader.Local[IO[A]](f)
 }
@@ -235,8 +231,6 @@ func Local[A, R1, R2 any](f func(R2) R1) Kleisli[R2, ReaderIO[R1, A], A] {
 //	// result = "test"
 //
 // See also: Local
-//
-//go:inline
 func ContraMap[A, R1, R2 any](f func(R2) R1) Kleisli[R2, ReaderIO[R1, A], A] {
 	return reader.ContraMap[IO[A]](f)
 }
@@ -281,8 +275,6 @@ func ContraMap[A, R1, R2 any](f func(R2) R1) Kleisli[R2, ReaderIO[R1, A], A] {
 //	// Compose them using LocalIOK
 //	result := LocalIOK[string, Config, string](loadConfig)(useConfig)
 //	output := result("config.json")() // Loads config and uses it
-//
-//go:inline
 func LocalIOK[A, R1, R2 any](f io.Kleisli[R2, R1]) Kleisli[R2, ReaderIO[R1, A], A] {
 	return func(ri ReaderIO[R1, A]) ReaderIO[R2, A] {
 		return F.Flow2(

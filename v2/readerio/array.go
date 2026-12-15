@@ -45,8 +45,6 @@ import (
 //	// result(cfg)() returns [user1, user2, user3]
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func TraverseArray[R, A, B any](f func(A) ReaderIO[R, B]) func([]A) ReaderIO[R, []B] {
 	return G.TraverseArray[ReaderIO[R, B], ReaderIO[R, []B], IO[B], IO[[]B], []A](f)
 }
@@ -74,8 +72,6 @@ func TraverseArray[R, A, B any](f func(A) ReaderIO[R, B]) func([]A) ReaderIO[R, 
 //	})
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderIO[R, B]) func([]A) ReaderIO[R, []B] {
 	return G.TraverseArrayWithIndex[ReaderIO[R, B], ReaderIO[R, []B], IO[B], IO[[]B], []A](f)
 }
@@ -107,8 +103,6 @@ func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderIO[R, B]) func([]A
 //	// result(cfg)() returns [userCount, postCount, commentCount]
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func SequenceArray[R, A any](ma []ReaderIO[R, A]) ReaderIO[R, []A] {
 	return G.SequenceArray[ReaderIO[R, A], ReaderIO[R, []A]](ma)
 }

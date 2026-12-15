@@ -142,8 +142,6 @@ func FromIO[R, A any](t IO[A]) ReaderIO[R, A] {
 //
 // See Also:
 //   - FromIO: Lifts an IO action
-//
-//go:inline
 func FromLazy[R, A any](t Lazy[A]) ReaderIO[R, A] {
 	return reader.Of[R](t)
 }
@@ -626,8 +624,6 @@ func Ask[R any]() ReaderIO[R, R] {
 //   - [Ask]: identical behaviour, named for the reader monad
 //   - [Asks]: projects a value out of the environment
 //   - [Local]: rewires the environment a computation consumes
-//
-//go:inline
 func Identity[R any]() ReaderIO[R, R] {
 	return Ask[R]()
 }
@@ -970,8 +966,6 @@ func MonadFlap[R, B, A any](fab ReaderIO[R, func(A) B], a A) ReaderIO[R, B] {
 //	    readerio.Of[Config](N.Mul(2)),
 //	    readerio.Flap[Config](5),
 //	)(config)() // Returns 10
-//
-//go:inline
 func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
 	return functor.Flap(Map[R, func(A) B, B], a)
 }
@@ -998,8 +992,6 @@ func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
 //	result := readerio.MonadChainReaderK(rio, func(n int) reader.Reader[Config, int] {
 //	    return func(c Config) int { return n + c.Value }
 //	})
-//
-//go:inline
 func MonadChainReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, A, B]) ReaderIO[R, B] {
 	return fromreader.MonadChainReaderK(
 		MonadChain,
@@ -1031,8 +1023,6 @@ func MonadChainReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, A, B]
 //	        return func(c Config) int { return n + c.Value }
 //	    }),
 //	)(config)()
-//
-//go:inline
 func ChainReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, B] {
 	return fromreader.ChainReaderK(
 		Chain,
@@ -1063,8 +1053,6 @@ func ChainReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, B] {
 //	    return func(c Config) string { return fmt.Sprintf("Logged: %d", n) }
 //	})
 //	value := result(config)() // Returns 42
-//
-//go:inline
 func MonadChainFirstReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, A, B]) ReaderIO[R, A] {
 	return fromreader.MonadChainFirstReaderK(
 		MonadChainFirst[R, A, B],
@@ -1096,8 +1084,6 @@ func MonadChainFirstReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, 
 //	        return func(c Config) string { return fmt.Sprintf("Logged: %d", n) }
 //	    }),
 //	)(config)() // Returns 42
-//
-//go:inline
 func ChainFirstReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, A] {
 	return fromreader.ChainFirstReaderK(
 		ChainFirst[R, A, B],
@@ -1129,8 +1115,6 @@ func ChainFirstReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, A]
 //	        return func(c Config) func() { return func() { fmt.Println(n) } }
 //	    },
 //	)
-//
-//go:inline
 func MonadTapReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, A, B]) ReaderIO[R, A] {
 	return MonadChainFirstReaderK(ma, f)
 }
@@ -1157,8 +1141,6 @@ func MonadTapReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, A, B]) 
 //	        return func(c Config) func() { return func() { fmt.Println(n) } }
 //	    }),
 //	)(config)() // Returns 42, prints 42
-//
-//go:inline
 func TapReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, A] {
 	return ChainFirstReaderK(f)
 }
@@ -1183,8 +1165,6 @@ func TapReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, A] {
 //	config := Config{Value: 10, Name: "test"}
 //	ioAction := readerio.Read[int](config)(rio)
 //	result := ioAction() // Returns 42
-//
-//go:inline
 func Read[A, R any](r R) func(ReaderIO[R, A]) IO[A] {
 	return reader.Read[IO[A]](r)
 }
@@ -1237,8 +1217,6 @@ func Read[A, R any](r R) func(ReaderIO[R, A]) IO[A] {
 // Comparison with Read:
 //   - [Read]: Takes a pure value R and executes the ReaderIO immediately
 //   - [ReadIO]: Takes an IO[R] and chains the effects together
-//
-//go:inline
 func ReadIO[A, R any](r IO[R]) func(ReaderIO[R, A]) IO[A] {
 	return function.Flow2(
 		io.Chain[R, A],
@@ -1258,8 +1236,6 @@ func ReadIO[A, R any](r IO[R]) func(ReaderIO[R, A]) IO[A] {
 //
 // Returns:
 //   - An Operator that wraps a ReaderIO with a time delay before execution
-//
-//go:inline
 func Delay[R, A any](delay time.Duration) Operator[R, A, A] {
 	return function.Bind2nd(function.Flow2[ReaderIO[R, A]], io.Delay[A](delay))
 }
@@ -1276,8 +1252,6 @@ func Delay[R, A any](delay time.Duration) Operator[R, A, A] {
 //
 // Returns:
 //   - An Operator that wraps a ReaderIO with a timestamp-based delay before execution
-//
-//go:inline
 func After[R, A any](timestamp time.Time) Operator[R, A, A] {
 	return function.Bind2nd(function.Flow2[ReaderIO[R, A]], io.After[A](timestamp))
 }
