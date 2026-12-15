@@ -1150,11 +1150,7 @@ func MonadFoldMapWithIndex[A, B any](fa Seq[A], f func(int, A) B, m M.Monoid[B])
 //
 //go:inline
 func FoldMapWithIndex[A, B any](m M.Monoid[B]) func(func(int, A) B) func(Seq[A]) IO[B] {
-	return func(f func(int, A) B) func(Seq[A]) IO[B] {
-		return func(as Seq[A]) IO[B] {
-			return MonadFoldMapWithIndex(as, f, m)
-		}
-	}
+	return F.Pipe1(F.Bind3of3(MonadFoldMapWithIndex[A, B])(m), F.CurryBA)
 }
 
 // MonadFoldMapWithKey maps each key-value pair to a monoid value and combines them.
@@ -1180,11 +1176,7 @@ func MonadFoldMapWithKey[K, A, B any](fa Seq2[K, A], f func(K, A) B, m M.Monoid[
 //
 //go:inline
 func FoldMapWithKey[K, A, B any](m M.Monoid[B]) func(func(K, A) B) func(Seq2[K, A]) IO[B] {
-	return func(f func(K, A) B) func(Seq2[K, A]) IO[B] {
-		return func(as Seq2[K, A]) IO[B] {
-			return MonadFoldMapWithKey(as, f, m)
-		}
-	}
+	return F.Pipe1(F.Bind3of3(MonadFoldMapWithKey[K, A, B])(m), F.CurryBA)
 }
 
 // MonadFlap applies a fixed value to a sequence of functions.
