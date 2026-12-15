@@ -118,8 +118,6 @@ func Chain[S, A, B any](f Kleisli[S, A, B]) Operator[S, A, B] {
 //
 // See Also:
 //   - Chain: Flatten is Chain with the identity function
-//
-//go:inline
 func Flatten[S, A any](mma StateIO[S, StateIO[S, A]]) StateIO[S, A] {
 	return MonadChain(mma, function.Identity[StateIO[S, A]])
 }
