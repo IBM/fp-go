@@ -39,8 +39,6 @@ import (
 //	    ConfigService ConfigService
 //	}
 //	result := readereither.Do[Env, error](State{})
-//
-//go:inline
 func Do[R, S any](
 	empty S,
 ) ReaderResult[R, S] {
@@ -89,8 +87,6 @@ func Do[R, S any](
 //	        },
 //	    ),
 //	)
-//
-//go:inline
 func Bind[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[R, S1, T],
@@ -129,8 +125,6 @@ func Bind[R, S1, S2, T any](
 //	        getUser,
 //	    ),
 //	)
-//
-//go:inline
 func BindI[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f RRI.Kleisli[R, S1, T],
@@ -139,8 +133,6 @@ func BindI[R, S1, S2, T any](
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
-//
-//go:inline
 func Let[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
@@ -149,8 +141,6 @@ func Let[R, S1, S2, T any](
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
-//
-//go:inline
 func LetTo[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
@@ -159,8 +149,6 @@ func LetTo[R, S1, S2, T any](
 }
 
 // BindTo initializes a new state [S1] from a value [T]
-//
-//go:inline
 func BindTo[R, S1, T any](
 	setter func(T) S1,
 ) Operator[R, T, S1] {
@@ -208,8 +196,6 @@ func BindTo[R, S1, T any](
 //	        getConfig,
 //	    ),
 //	)
-//
-//go:inline
 func ApS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderResult[R, T],
@@ -246,8 +232,6 @@ func ApS[R, S1, S2, T any](
 //	        getUser,
 //	    ),
 //	)
-//
-//go:inline
 func ApIS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa RRI.ReaderResult[R, T],
@@ -285,8 +269,6 @@ func ApIS[R, S1, S2, T any](
 //	    readereither.Of[Env, error](State{}),
 //	    readereither.ApSL(configLens, getConfig),
 //	)
-//
-//go:inline
 func ApSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa ReaderResult[R, T],
@@ -322,8 +304,6 @@ func ApSL[R, S, T any](
 //	    readerresult.Of[Env](State{}),
 //	    readerresult.ApISL(configLens, getConfig),
 //	)
-//
-//go:inline
 func ApISL[R, S, T any](
 	lens L.Lens[S, T],
 	fa RRI.ReaderResult[R, T],
@@ -363,8 +343,6 @@ func ApISL[R, S, T any](
 //	        })
 //	    }),
 //	)
-//
-//go:inline
 func BindL[R, S, T any](
 	lens L.Lens[S, T],
 	f Kleisli[R, T, T],
@@ -403,8 +381,6 @@ func BindL[R, S, T any](
 //	    readerresult.Do[Env](State{}),
 //	    readerresult.BindIL(userLens, updateUser),
 //	)
-//
-//go:inline
 func BindIL[R, S, T any](
 	lens L.Lens[S, T],
 	f RRI.Kleisli[R, T, T],
@@ -439,8 +415,6 @@ func BindIL[R, S, T any](
 //	        return cfg
 //	    }),
 //	)
-//
-//go:inline
 func LetL[R, S, T any](
 	lens L.Lens[S, T],
 	f Endomorphism[T],
@@ -472,8 +446,6 @@ func LetL[R, S, T any](
 //	    readereither.Do[any, error](State{}),
 //	    readereither.LetToL(configLens, newConfig),
 //	)
-//
-//go:inline
 func LetToL[R, S, T any](
 	lens L.Lens[S, T],
 	b T,
@@ -513,8 +485,6 @@ func LetToL[R, S, T any](
 //	        getConfigPath,
 //	    ),
 //	)
-//
-//go:inline
 func BindReaderK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f reader.Kleisli[R, S1, T],
@@ -522,7 +492,6 @@ func BindReaderK[R, S1, S2, T any](
 	return G.BindReaderK[ReaderResult[R, S1], ReaderResult[R, S2]](setter, f)
 }
 
-//go:inline
 func BindEitherK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f result.Kleisli[S1, T],
@@ -559,8 +528,6 @@ func BindEitherK[R, S1, S2, T any](
 //	        parseValue,
 //	    ),
 //	)
-//
-//go:inline
 func BindEitherIK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f RI.Kleisli[S1, T],
@@ -600,8 +567,6 @@ func BindEitherIK[R, S1, S2, T any](
 //	        parseValue,
 //	    ),
 //	)
-//
-//go:inline
 func BindResultK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f result.Kleisli[S1, T],
@@ -612,8 +577,6 @@ func BindResultK[R, S1, S2, T any](
 // BindResultIK is an alias for BindEitherIK.
 // It lifts an idiomatic Result Kleisli arrow into a ReaderResult context and binds it to the state.
 // The function f returns (T, error) in Go's idiomatic style.
-//
-//go:inline
 func BindResultIK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f RI.Kleisli[S1, T],
@@ -648,8 +611,6 @@ func BindResultIK[R, S1, S2, T any](
 //	        return State{Config: path}
 //	    }),
 //	)
-//
-//go:inline
 func BindToReader[
 	R, S1, T any](
 	setter func(T) S1,
@@ -657,7 +618,6 @@ func BindToReader[
 	return G.BindToReader[ReaderResult[R, S1], Reader[R, T]](setter)
 }
 
-//go:inline
 func BindToEither[
 	R, S1, T any](
 	setter func(T) S1,
@@ -683,8 +643,6 @@ func BindToEither[
 //	        return State{Value: value}
 //	    },
 //	)(value, err)
-//
-//go:inline
 func BindToEitherI[
 	R, S1, T any](
 	setter func(T) S1,
@@ -721,8 +679,6 @@ func BindToEitherI[
 //	        return State{Value: value}
 //	    }),
 //	)
-//
-//go:inline
 func BindToResult[
 	R, S1, T any](
 	setter func(T) S1,
@@ -732,8 +688,6 @@ func BindToResult[
 
 // BindToResultI is an alias for BindToEitherI.
 // It initializes a new state S1 from an idiomatic (value, error) pair.
-//
-//go:inline
 func BindToResultI[
 	R, S1, T any](
 	setter func(T) S1,
@@ -780,8 +734,6 @@ func BindToResultI[
 //	        getDefaultHost,
 //	    ),
 //	)
-//
-//go:inline
 func ApReaderS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
@@ -790,7 +742,6 @@ func ApReaderS[
 	return G.ApReaderS[ReaderResult[R, S1], ReaderResult[R, S2]](setter, fa)
 }
 
-//go:inline
 func ApEitherS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
@@ -821,8 +772,6 @@ func ApEitherS[
 //	        },
 //	    )(value, err),
 //	)
-//
-//go:inline
 func ApEitherIS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
@@ -869,8 +818,6 @@ func ApEitherIS[
 //	        parseValue2,
 //	    ),
 //	)
-//
-//go:inline
 func ApResultS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
@@ -881,8 +828,6 @@ func ApResultS[
 
 // ApResultIS is an alias for ApEitherIS.
 // It attaches a value from an idiomatic (value, error) pair to a context [S1] to produce a context [S2].
-//
-//go:inline
 func ApResultIS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,

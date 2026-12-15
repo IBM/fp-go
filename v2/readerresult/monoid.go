@@ -34,8 +34,6 @@ import (
 //	rr2 := readerresult.Of[Config](3)
 //	combined := rrMonoid.Concat(rr1, rr2)
 //	// combined(cfg) returns result.Of(8)
-//
-//go:inline
 func AlternativeMonoid[R, A any](m M.Monoid[A]) Monoid[R, A] {
 	return M.AlternativeMonoid(
 		Of[R, A],
@@ -63,8 +61,6 @@ func AlternativeMonoid[R, A any](m M.Monoid[A]) Monoid[R, A] {
 //	backup := getBackupUser()
 //	combined := userMonoid.Concat(primary, backup)
 //	// Tries primary, falls back to backup if primary fails
-//
-//go:inline
 func AltMonoid[R, A any](zero Lazy[ReaderResult[R, A]]) Monoid[R, A] {
 	return M.AltMonoid(
 		zero,
@@ -92,8 +88,6 @@ func AltMonoid[R, A any](zero Lazy[ReaderResult[R, A]]) Monoid[R, A] {
 //	rr3 := readerresult.Left[Config, int](errors.New("error"))
 //	failed := rrMonoid.Concat(rr1, rr3)
 //	// failed(cfg) returns result.Left[int](error)
-//
-//go:inline
 func ApplicativeMonoid[R, A any](m M.Monoid[A]) Monoid[R, A] {
 	return M.ApplicativeMonoid(
 		Of[R, A],

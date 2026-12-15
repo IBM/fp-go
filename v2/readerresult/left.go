@@ -41,8 +41,6 @@ import (
 // See Also:
 //   - ChainFirstLeft: The curried version
 //   - OrElse: Recovers from the error instead of observing it
-//
-//go:inline
 func MonadChainFirstLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error, B]) ReaderResult[R, A] {
 	return eithert.MonadChainFirstLeft(
 		reader.MonadChain[R, Result[A], Result[A]],
@@ -74,8 +72,6 @@ func MonadChainFirstLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error,
 //   - MonadChainFirstLeft: The uncurried version
 //   - TapLeft: An alias
 //   - OrElse: Recovers from the error instead of observing it
-//
-//go:inline
 func ChainFirstLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
 	return eithert.ChainFirstLeft(
 		reader.Chain[R, Result[A], Result[A]],
@@ -101,8 +97,6 @@ func ChainFirstLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
 //
 // See Also:
 //   - MonadChainFirstLeft: The function this is an alias for
-//
-//go:inline
 func MonadTapLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error, B]) ReaderResult[R, A] {
 	return MonadChainFirstLeft(ma, f)
 }
@@ -123,8 +117,6 @@ func MonadTapLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error, B]) Re
 // See Also:
 //   - ChainFirstLeft: The function this is an alias for
 //   - TapErrorAs: Observes only errors of a given type
-//
-//go:inline
 func TapLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
 	return ChainFirstLeft[A](f)
 }
