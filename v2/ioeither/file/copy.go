@@ -57,8 +57,6 @@ import (
 //	        return "Copied to: " + dst
 //	    }),
 //	)("/path/to/destination.txt")()
-//
-//go:inline
 func CopyFile(src string) func(dst string) IOEither[error, string] {
 	withSrc := ioeither.WithResource[int64](Open(src), Close)
 	return func(dst string) IOEither[error, string] {

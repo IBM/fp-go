@@ -43,8 +43,6 @@ import "github.com/IBM/fp-go/v2/either"
 //	result1 := validatePositive(ioeither.Right[string](42))()  // Right(42)
 //	result2 := validatePositive(ioeither.Right[string](-5))()  // Left("-5 is not positive")
 //	result3 := validatePositive(ioeither.Left[int]("error"))() // Left("error")
-//
-//go:inline
 func FilterOrElse[E, A any](pred Predicate[A], onFalse func(A) E) Operator[E, A, A] {
 	return ChainEitherK(either.FromPredicate(pred, onFalse))
 }

@@ -589,7 +589,6 @@ func MonadChainFirstLeft[A, EA, EB, B any](ma IOEither[EA, A], f Kleisli[EB, EA,
 	)
 }
 
-//go:inline
 func MonadTapLeft[A, EA, EB, B any](ma IOEither[EA, A], f Kleisli[EB, EA, B]) IOEither[EA, A] {
 	return MonadChainFirstLeft(ma, f)
 }
@@ -631,7 +630,6 @@ func ChainFirstLeft[A, EA, EB, B any](f Kleisli[EB, EA, B]) Operator[EA, A, A] {
 	)
 }
 
-//go:inline
 func TapLeft[A, EA, EB, B any](f Kleisli[EB, EA, B]) Operator[EA, A, A] {
 	return ChainFirstLeft[A](f)
 }
@@ -657,8 +655,6 @@ func TapLeft[A, EA, EB, B any](f Kleisli[EB, EA, B]) Operator[EA, A, A] {
 //	})
 //	result := recover(ioeither.Left[int](errors.New("not found"))) // Right(0)
 //	result := recover(ioeither.Right[error](42)) // Right(42) - unchanged
-//
-//go:inline
 func OrElse[E1, E2, A any](onLeft Kleisli[E2, E1, A]) Kleisli[E2, IOEither[E1, A], A] {
 	return Fold(onLeft, Of[E2, A])
 }
