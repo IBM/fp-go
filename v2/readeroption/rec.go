@@ -20,7 +20,6 @@ import (
 	"github.com/IBM/fp-go/v2/tailrec"
 )
 
-//go:inline
 func TailRec[R, A, B any](f Kleisli[R, A, tailrec.Trampoline[A, B]]) Kleisli[R, A, B] {
 	return func(a A) ReaderOption[R, B] {
 		initialReader := f(a)

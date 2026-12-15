@@ -62,8 +62,6 @@ import (
 //	// Empty element is the identity
 //	withEmpty := roMonoid.Concat(ro1, roMonoid.Empty())
 //	// withEmpty(cfg) returns option.Some(5)
-//
-//go:inline
 func ApplicativeMonoid[R, A any](m monoid.Monoid[A]) monoid.Monoid[ReaderOption[R, A]] {
 	return monoid.ApplicativeMonoid(
 		Of[R, A],
@@ -147,8 +145,6 @@ func ApplicativeMonoid[R, A any](m monoid.Monoid[A]) monoid.Monoid[ReaderOption[
 //   - AltMonoid: Returns the first success without combining values
 //   - ApplicativeMonoid: Requires all computations to succeed
 //   - MonadAlt: The underlying Alt operation used for fallback
-//
-//go:inline
 func AlternativeMonoid[R, A any](m monoid.Monoid[A]) monoid.Monoid[ReaderOption[R, A]] {
 	return monoid.AlternativeMonoid(
 		Of[R, A],
