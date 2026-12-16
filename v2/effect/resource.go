@@ -112,12 +112,7 @@ func Uninterruptible[C, A any](eff Effect[C, A]) Effect[C, A] {
 // See Also:
 //   - Bracket: The general form, with access to the outcome of use
 func WithResource[A, C, R, ANY any](onCreate Effect[C, R], onRelease Kleisli[C, R, ANY]) Kleisli[C, Kleisli[C, R, A], A] {
-	release := func(r R, _ Result[A]) Effect[C, ANY] {
-		return onRelease(r)
-	}
-	return func(use Kleisli[C, R, A]) Effect[C, A] {
-		return Bracket(onCreate, use, release)
-	}
+	return function.Bind13of3(Bracket[C, R, A, ANY])(onCreate, function.Ignore2of2[Result[A]](onRelease))
 }
 
 // WithLock runs an effect while holding a lock.

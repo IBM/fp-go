@@ -349,12 +349,7 @@ func ChainIOResultIK[C, A, B any](f IORI.Kleisli[A, B]) Operator[C, A, B] {
 //
 //go:inline
 func MonadChainThunkIK[C, A, B any](ma Effect[C, A], f thunk.KleisliI[A, B]) Effect[C, B] {
-	return MonadChainI(ma, func(a A) func(context.Context, C) (B, error) {
-		mb := f(a)
-		return func(ctx context.Context, _ C) (B, error) {
-			return mb(ctx)()
-		}
-	})
+	return ChainThunkIK[C](f)(ma)
 }
 
 // ChainThunkIK is the idiomatic version of [ChainThunkK].
