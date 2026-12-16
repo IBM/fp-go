@@ -173,17 +173,17 @@ func Compose[A any](g Endomorphism[A]) Operator[A] {
 
 // Map returns a function that maps an endomorphism over another endomorphism.
 //
-// This is the curried version of MonadMap. It takes an endomorphism f and returns
-// a function that maps f over any endomorphism using RIGHT-TO-LEFT composition.
+// It takes an endomorphism f and returns a function that composes any endomorphism
+// with f using RIGHT-TO-LEFT composition.
 //
-// IMPORTANT: Execution order is RIGHT-TO-LEFT (same as Compose):
-//   - The endomorphism passed to the returned function is applied first
-//   - f is applied to the result
+// IMPORTANT: Map is equivalent to Compose, so Map(f)(ma) = ma ∘ f:
+//   - f is applied first to the input
+//   - The endomorphism passed to the returned function is applied to the result
 //
-// For endomorphisms, Map is equivalent to Compose.
+// Note that this argument order differs from MonadMap: Map(f)(ma) = MonadMap(ma, f).
 //
 // Parameters:
-//   - f: The function to map (outer function)
+//   - f: The function to map (inner function, applied first)
 //
 // Returns:
 //   - A function that takes an endomorphism and maps f over it (right-to-left)
@@ -194,7 +194,7 @@ func Compose[A any](g Endomorphism[A]) Operator[A] {
 //	mapDouble := endomorphism.Map(double)
 //	increment := N.Add(1)
 //	mapped := mapDouble(increment)
-//	// mapped(5) = double(increment(5)) = double(6) = 12
+//	// mapped(5) = increment(double(5)) = increment(10) = 11
 func Map[A any](f Endomorphism[A]) Operator[A] {
 	return Compose(f)
 }
@@ -474,7 +474,5 @@ func Join[A any](f Kleisli[A]) Endomorphism[A] {
 //
 //go:inline
 func Read[A any](a A) func(Endomorphism[A]) A {
-	return func(f Endomorphism[A]) A {
-		return f(a)
-	}
+	return function.Bind1st(function.Pipe1[Endomorphism[A]], a)
 }

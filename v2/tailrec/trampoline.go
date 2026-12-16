@@ -1,3 +1,18 @@
+// Copyright (c) 2023 - 2025 IBM Corp.
+// All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package tailrec
 
 import "fmt"
@@ -93,23 +108,16 @@ func (t Trampoline[B, L]) String() string {
 //
 // The exact output format is not a stable contract and may change across versions.
 func (t Trampoline[B, L]) Format(f fmt.State, verb rune) {
-	switch verb {
-	case 'v':
-		if f.Flag('+') {
-			// %+v: detailed format with type information
-			if t.Landed {
-				fmt.Fprintf(f, "Trampoline[Land]{Land: %+v, Landed: true}", t.Land)
-			} else {
-				fmt.Fprintf(f, "Trampoline[Bounce]{Bounce: %+v, Landed: false}", t.Bounce)
-			}
-		} else {
-			// %v: default format (delegates to String)
-			fmt.Fprint(f, t.String())
-		}
-	case 's':
-		// %s: string format
+	switch {
+	case verb == 'v' && f.Flag('+') && t.Landed:
+		// %+v: detailed format with type information
+		fmt.Fprintf(f, "Trampoline[Land]{Land: %+v, Landed: true}", t.Land)
+	case verb == 'v' && f.Flag('+'):
+		fmt.Fprintf(f, "Trampoline[Bounce]{Bounce: %+v, Landed: false}", t.Bounce)
+	case verb == 'v', verb == 's':
+		// %v and %s: default format (delegates to String)
 		fmt.Fprint(f, t.String())
-	case 'q':
+	case verb == 'q':
 		// %q: quoted string format
 		fmt.Fprintf(f, "%q", t.String())
 	default:

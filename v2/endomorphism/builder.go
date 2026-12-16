@@ -18,6 +18,7 @@ package endomorphism
 import (
 	"github.com/IBM/fp-go/v2/function"
 	A "github.com/IBM/fp-go/v2/internal/array"
+	M "github.com/IBM/fp-go/v2/monoid"
 )
 
 // Build applies an endomorphism to the zero value of type A, effectively using
@@ -293,7 +294,7 @@ func Build[A any](e Endomorphism[A]) A {
 //  4. Middleware Composition: Combine middleware functions
 //  5. Validation Chains: Compose multiple validation functions
 func ConcatAll[T any](es []Endomorphism[T]) Endomorphism[T] {
-	return A.Reduce(es, MonadCompose[T], function.Identity[T])
+	return M.ConcatAll(Monoid[T]())(es)
 }
 
 // Reduce applies a slice of endomorphisms to the zero value of type T in LEFT-TO-RIGHT order.
@@ -402,5 +403,5 @@ func ConcatAll[T any](es []Endomorphism[T]) Endomorphism[T] {
 //  5. Data Flow: Transform data through multiple stages
 func Reduce[T any](es []Endomorphism[T]) T {
 	var t T
-	return A.Reduce(es, func(t T, e Endomorphism[T]) T { return e(t) }, t)
+	return A.Reduce(es, function.Pipe1[Endomorphism[T]], t)
 }
