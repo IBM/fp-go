@@ -16,6 +16,7 @@
 package array
 
 import (
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/apply"
 	"github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/internal/functor"
@@ -120,22 +121,7 @@ func MonadTraverseWithIndex[A, B, HKTB, HKTAB, HKTRB any](
 }
 
 func MakeTraverseType[A, B, HKT_F_B, HKT_F_T_B, HKT_F_B_T_B any]() traversable.TraverseType[A, B, []A, []B, HKT_F_B, HKT_F_T_B, HKT_F_B_T_B] {
-	return func(
-		// ap
-		fof_b pointed.OfType[[]B, HKT_F_T_B],
-		fmap_b functor.MapType[[]B, func(B) []B, HKT_F_T_B, HKT_F_B_T_B],
-		fap_b apply.ApType[HKT_F_B, HKT_F_T_B, HKT_F_B_T_B],
-
-	) func(func(A) HKT_F_B) func([]A) HKT_F_T_B {
-		return func(f func(A) HKT_F_B) func([]A) HKT_F_T_B {
-			return Traverse(
-				fof_b,
-				fmap_b,
-				fap_b,
-				f,
-			)
-		}
-	}
+	return F.Bind123of4(Traverse[A, B, HKT_F_B, HKT_F_B_T_B, HKT_F_T_B])
 }
 
 // MakeTraversable creates a fully curried traversal function that can be specialized for different effects.

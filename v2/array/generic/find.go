@@ -22,15 +22,7 @@ import (
 
 // FindFirstWithIndex finds the first element which satisfies a predicate (or a refinement) function
 func FindFirstWithIndex[AS ~[]A, PRED ~func(int, A) bool, A any](pred PRED) func(AS) O.Option[A] {
-	none := O.None[A]()
-	return func(as AS) O.Option[A] {
-		for i, a := range as {
-			if pred(i, a) {
-				return O.Some(a)
-			}
-		}
-		return none
-	}
+	return FindFirstMapWithIndex[AS](fromPredicateWithIndex(pred))
 }
 
 // FindFirst finds the first element which satisfies a predicate (or a refinement) function
@@ -59,16 +51,7 @@ func FindFirstMap[AS ~[]A, PRED ~func(A) O.Option[B], A, B any](pred PRED) func(
 
 // FindLastWithIndex finds the first element which satisfies a predicate (or a refinement) function
 func FindLastWithIndex[AS ~[]A, PRED ~func(int, A) bool, A any](pred PRED) func(AS) O.Option[A] {
-	none := O.None[A]()
-	return func(as AS) O.Option[A] {
-		for i := len(as) - 1; i >= 0; i-- {
-			a := as[i]
-			if pred(i, a) {
-				return O.Some(a)
-			}
-		}
-		return none
-	}
+	return FindLastMapWithIndex[AS](fromPredicateWithIndex(pred))
 }
 
 // FindLast finds the first element which satisfies a predicate (or a refinement) function

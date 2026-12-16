@@ -18,6 +18,7 @@ package nonempty
 import (
 	G "github.com/IBM/fp-go/v2/array/generic"
 	EM "github.com/IBM/fp-go/v2/endomorphism"
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/option"
 	S "github.com/IBM/fp-go/v2/semigroup"
@@ -63,15 +64,7 @@ func Of[A any](first A) NonEmptyArray[A] {
 //	arr2 := From(1, 2, 3)        // NonEmptyArray[int]{1, 2, 3}
 //	arr3 := From("a", "b", "c")  // NonEmptyArray[string]{"a", "b", "c"}
 func From[A any](first A, data ...A) NonEmptyArray[A] {
-	count := len(data)
-	if count == 0 {
-		return Of(first)
-	}
-	// allocate the requested buffer
-	buffer := make(NonEmptyArray[A], count+1)
-	buffer[0] = first
-	copy(buffer[1:], data)
-	return buffer
+	return Prepend(first)(data)
 }
 
 // IsEmpty always returns false for NonEmptyArray since it's guaranteed to have at least one element.
@@ -177,9 +170,7 @@ func Map[A, B any](f func(a A) B) Operator[A, B] {
 //	concat := Reduce(func(acc string, x string) string { return acc + x }, "")
 //	result := concat(From("a", "b", "c"))  // "abc"
 func Reduce[A, B any](f func(B, A) B, initial B) func(NonEmptyArray[A]) B {
-	return func(as NonEmptyArray[A]) B {
-		return array.Reduce(as, f, initial)
-	}
+	return G.Reduce[NonEmptyArray[A]](f, initial)
 }
 
 // ReduceRight applies a function to each element of a NonEmptyArray from right to left,
@@ -201,9 +192,7 @@ func Reduce[A, B any](f func(B, A) B, initial B) func(NonEmptyArray[A]) B {
 //	concat := ReduceRight(func(x string, acc string) string { return acc + x }, "")
 //	result := concat(From("a", "b", "c"))  // "cba"
 func ReduceRight[A, B any](f func(A, B) B, initial B) func(NonEmptyArray[A]) B {
-	return func(as NonEmptyArray[A]) B {
-		return array.ReduceRight(as, f, initial)
-	}
+	return G.ReduceRight[NonEmptyArray[A]](f, initial)
 }
 
 // Tail returns all elements of a NonEmptyArray except the first one.
@@ -272,7 +261,7 @@ func Head[A any](as NonEmptyArray[A]) A {
 //
 //go:inline
 func First[A any](as NonEmptyArray[A]) A {
-	return as[0]
+	return Head(as)
 }
 
 // Last returns the last element of a NonEmptyArray.
@@ -443,9 +432,7 @@ func FoldMap[A, B any](s S.Semigroup[B]) func(func(A) B) func(NonEmptyArray[A]) 
 
 // Fold folds the [NonEmptyArray] using the provided [Semigroup].
 func Fold[A any](s S.Semigroup[A]) func(NonEmptyArray[A]) A {
-	return func(as NonEmptyArray[A]) A {
-		return array.Reduce(Tail(as), s.Concat, Head(as))
-	}
+	return FoldMap[A](s)(F.Identity[A])
 }
 
 // Prepend prepends a single value to the beginning of a NonEmptyArray.
@@ -606,7 +593,5 @@ func Extract[A any](as NonEmptyArray[A]) A {
 //
 //go:inline
 func Extend[A, B any](f func(NonEmptyArray[A]) B) Operator[A, B] {
-	return func(as NonEmptyArray[A]) NonEmptyArray[B] {
-		return G.MakeBy[NonEmptyArray[B]](len(as), func(i int) B { return f(as[i:]) })
-	}
+	return G.Extend[NonEmptyArray[A], NonEmptyArray[B]](f)
 }

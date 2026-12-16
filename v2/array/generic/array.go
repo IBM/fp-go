@@ -35,27 +35,19 @@ func Of[GA ~[]A, A any](value A) GA {
 }
 
 func Reduce[GA ~[]A, A, B any](f func(B, A) B, initial B) func(GA) B {
-	return func(as GA) B {
-		return MonadReduce(as, f, initial)
-	}
+	return F.Bind23of3(MonadReduce[GA, A, B])(f, initial)
 }
 
 func ReduceWithIndex[GA ~[]A, A, B any](f func(int, B, A) B, initial B) func(GA) B {
-	return func(as GA) B {
-		return MonadReduceWithIndex(as, f, initial)
-	}
+	return F.Bind23of3(MonadReduceWithIndex[GA, A, B])(f, initial)
 }
 
 func ReduceRight[GA ~[]A, A, B any](f func(A, B) B, initial B) func(GA) B {
-	return func(as GA) B {
-		return MonadReduceRight(as, f, initial)
-	}
+	return F.Bind23of3(MonadReduceRight[GA, A, B])(f, initial)
 }
 
 func ReduceRightWithIndex[GA ~[]A, A, B any](f func(int, A, B) B, initial B) func(GA) B {
-	return func(as GA) B {
-		return MonadReduceRightWithIndex(as, f, initial)
-	}
+	return F.Bind23of3(MonadReduceRightWithIndex[GA, A, B])(f, initial)
 }
 
 func MonadReduce[GA ~[]A, A, B any](fa GA, f func(B, A) B, initial B) B {
@@ -112,10 +104,7 @@ func Tail[GA ~[]A, A any](as GA) O.Option[GA] {
 }
 
 func Head[GA ~[]A, A any](as GA) O.Option[A] {
-	if array.IsEmpty(as) {
-		return O.None[A]()
-	}
-	return O.Some(as[0])
+	return Lookup[GA](0)(as)
 }
 
 func First[GA ~[]A, A any](as GA) O.Option[A] {
@@ -123,10 +112,7 @@ func First[GA ~[]A, A any](as GA) O.Option[A] {
 }
 
 func Last[GA ~[]A, A any](as GA) O.Option[A] {
-	if array.IsEmpty(as) {
-		return O.None[A]()
-	}
-	return O.Some(as[len(as)-1])
+	return Lookup[GA](len(as) - 1)(as)
 }
 
 func Append[GA ~[]A, A any](as GA, a A) GA {
@@ -167,17 +153,11 @@ func Size[GA ~[]A, A any](as GA) int {
 	return len(as)
 }
 
-func filterMap[GA ~[]A, GB ~[]B, A, B any](fa GA, f func(A) O.Option[B]) GB {
-	result := make(GB, 0, len(fa))
-	for _, a := range fa {
-		if b, ok := O.Unwrap(f(a)); ok {
-			result = append(result, b)
-		}
-	}
-	return array.EmptyToNil(result)
+func MonadFilterMap[GA ~[]A, GB ~[]B, A, B any](fa GA, f func(A) O.Option[B]) GB {
+	return MonadFilterMapWithIndex[GA, GB](fa, F.Ignore1of2[int](f))
 }
 
-func filterMapWithIndex[GA ~[]A, GB ~[]B, A, B any](fa GA, f func(int, A) O.Option[B]) GB {
+func MonadFilterMapWithIndex[GA ~[]A, GB ~[]B, A, B any](fa GA, f func(int, A) O.Option[B]) GB {
 	result := make(GB, 0, len(fa))
 	for i, a := range fa {
 		if b, ok := O.Unwrap(f(i, a)); ok {
@@ -187,26 +167,16 @@ func filterMapWithIndex[GA ~[]A, GB ~[]B, A, B any](fa GA, f func(int, A) O.Opti
 	return array.EmptyToNil(result)
 }
 
-func MonadFilterMap[GA ~[]A, GB ~[]B, A, B any](fa GA, f func(A) O.Option[B]) GB {
-	return filterMap[GA, GB](fa, f)
-}
-
-func MonadFilterMapWithIndex[GA ~[]A, GB ~[]B, A, B any](fa GA, f func(int, A) O.Option[B]) GB {
-	return filterMapWithIndex[GA, GB](fa, f)
-}
-
-func filterWithIndex[AS ~[]A, PRED ~func(int, A) bool, A any](fa AS, pred PRED) AS {
-	result := make(AS, 0, len(fa))
-	for i, a := range fa {
-		if pred(i, a) {
-			result = append(result, a)
-		}
+// fromPredicateWithIndex turns an indexed predicate into an indexed function
+// that returns Some of the element if the predicate holds and None otherwise.
+func fromPredicateWithIndex[PRED ~func(int, A) bool, A any](pred PRED) func(int, A) O.Option[A] {
+	return func(i int, a A) O.Option[A] {
+		return O.Wrap(a, pred(i, a))
 	}
-	return array.EmptyToNil(result)
 }
 
 func FilterWithIndex[AS ~[]A, PRED ~func(int, A) bool, A any](pred PRED) func(AS) AS {
-	return F.Bind2nd(filterWithIndex[AS, PRED, A], pred)
+	return FilterMapWithIndex[AS, AS](fromPredicateWithIndex(pred))
 }
 
 func Filter[AS ~[]A, PRED ~func(A) bool, A any](pred PRED) func(AS) AS {
@@ -237,16 +207,7 @@ func FilterMapWithIndex[GA ~[]A, GB ~[]B, A, B any](f func(int, A) O.Option[B]) 
 }
 
 func MonadPartition[GA ~[]A, A any](as GA, pred func(A) bool) pair.Pair[GA, GA] {
-	var left, right GA
-	for _, a := range as {
-		if pred(a) {
-			right = append(right, a)
-		} else {
-			left = append(left, a)
-		}
-	}
-	// returns the partition
-	return pair.MakePair(left, right)
+	return MonadPartitionWithIndex(as, F.Ignore1of2[int](pred))
 }
 
 func MonadPartitionMap[GL ~[]L, GR ~[]R, GA ~[]A, A, L, R any](as GA, pred either.Kleisli[L, A, R]) pair.Pair[GL, GR] {
@@ -340,11 +301,7 @@ func PartitionWithIndex[GA ~[]A, A any](pred func(int, A) bool) func(GA) pair.Pa
 }
 
 func MonadChain[AS ~[]A, BS ~[]B, A, B any](as AS, f func(a A) BS) BS {
-	var bs BS
-	for _, a := range as {
-		bs = append(bs, f(a)...)
-	}
-	return bs
+	return Flatten(MonadMap[AS, []BS](as, f))
 }
 
 func Chain[AS ~[]A, BS ~[]B, A, B any](f func(A) BS) func(AS) BS {
@@ -433,20 +390,11 @@ func Clone[AS ~[]A, A any](f func(A) A) func(as AS) AS {
 func FoldMap[AS ~[]A, A, B any](m M.Monoid[B]) func(func(A) B) func(AS) B {
 	concat := m.Concat
 	return func(f func(A) B) func(AS) B {
-		return func(as AS) B {
-			switch len(as) {
-			case 0:
-				return m.Empty()
-			case 1:
-				return f(as[0])
-			case 2:
-				return concat(f(as[0]), f(as[1]))
-			default:
-				return array.Reduce(as[1:], func(cur B, a A) B {
-					return concat(cur, f(a))
-				}, f(as[0]))
-			}
-		}
+		return MatchLeft(m.Empty, func(head A, tail AS) B {
+			return array.Reduce(tail, func(cur B, a A) B {
+				return concat(cur, f(a))
+			}, f(head))
+		})
 	}
 }
 
@@ -462,19 +410,7 @@ func FoldMapWithIndex[AS ~[]A, A, B any](m M.Monoid[B]) func(func(int, A) B) fun
 }
 
 func Fold[AS ~[]A, A any](m M.Monoid[A]) func(AS) A {
-	concat := m.Concat
-	return func(as AS) A {
-		switch len(as) {
-		case 0:
-			return m.Empty()
-		case 1:
-			return as[0]
-		case 2:
-			return concat(as[0], as[1])
-		default:
-			return array.Reduce(as[1:], concat, as[0])
-		}
-	}
+	return FoldMap[AS](m)(F.Identity[A])
 }
 
 func Push[ENDO ~func(GA) GA, GA ~[]A, A any](a A) ENDO {
