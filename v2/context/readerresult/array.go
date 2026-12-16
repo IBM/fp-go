@@ -16,7 +16,6 @@
 package readerresult
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/readereither"
 )
 
@@ -24,7 +23,7 @@ import (
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArray[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
-	return readereither.TraverseArray(F.Flow2(f, WithContext))
+	return readereither.TraverseArray(WithContextK(f))
 }
 
 // TraverseArrayWithIndex transforms an array

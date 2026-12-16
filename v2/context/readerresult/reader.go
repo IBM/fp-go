@@ -20,7 +20,6 @@ import (
 
 	"github.com/IBM/fp-go/v2/function"
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/fromio"
 	"github.com/IBM/fp-go/v2/internal/fromioeither"
 	"github.com/IBM/fp-go/v2/io"
@@ -266,7 +265,7 @@ func Map[A, B any](f func(A) B) Operator[A, B] {
 //
 //go:inline
 func MonadChain[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult[B] {
-	return readereither.MonadChain(ma, F.Flow2(f, WithContext))
+	return readereither.MonadChain(ma, WithContextK(f))
 }
 
 // Chain creates an operator that sequences two ReaderResult computations.
@@ -292,7 +291,7 @@ func MonadChain[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult[B] {
 //
 //go:inline
 func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
-	return readereither.Chain(F.Flow2(f, WithContext))
+	return readereither.Chain(WithContextK(f))
 }
 
 // Of creates a ReaderResult that always returns a Right (success) value.
@@ -460,7 +459,7 @@ func MapLeft[A any](f Endomorphism[error]) Operator[A, A] {
 //
 //go:inline
 func OrElse[A any](onLeft Kleisli[error, A]) Kleisli[ReaderResult[A], A] {
-	return readereither.OrElse(F.Flow2(onLeft, WithContext))
+	return readereither.OrElse(WithContextK(onLeft))
 }
 
 // Ask returns a ReaderResult that provides access to the context.Context.
@@ -553,14 +552,14 @@ func ChainEitherK[A, B any](f func(A) Either[B]) func(ma ReaderResult[A]) Reader
 //
 //go:inline
 func MonadChainResultK[A, B any](ma ReaderResult[A], f result.Kleisli[A, B]) ReaderResult[B] {
-	return readereither.MonadChainEitherK(ma, f)
+	return MonadChainEitherK(ma, f)
 }
 
 // ChainResultK is an alias for ChainEitherK with more explicit naming.
 //
 //go:inline
 func ChainResultK[A, B any](f result.Kleisli[A, B]) Operator[A, B] {
-	return readereither.ChainEitherK[context.Context](f)
+	return ChainEitherK(f)
 }
 
 // MonadChainFirstEitherK runs a Result-returning function for its side effect and keeps
@@ -596,28 +595,28 @@ func TapEitherK[A, B any](f result.Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func MonadChainFirstResultK[A, B any](ma ReaderResult[A], f result.Kleisli[A, B]) ReaderResult[A] {
-	return readereither.MonadChainFirstEitherK(ma, f)
+	return MonadChainFirstEitherK(ma, f)
 }
 
 // ChainFirstResultK is an alias for ChainFirstEitherK with more explicit naming.
 //
 //go:inline
 func ChainFirstResultK[A, B any](f result.Kleisli[A, B]) Operator[A, A] {
-	return readereither.ChainFirstEitherK[context.Context](f)
+	return ChainFirstEitherK(f)
 }
 
 // MonadTapResultK is an alias for MonadTapEitherK with more explicit naming.
 //
 //go:inline
 func MonadTapResultK[A, B any](ma ReaderResult[A], f result.Kleisli[A, B]) ReaderResult[A] {
-	return readereither.MonadTapEitherK(ma, f)
+	return MonadTapEitherK(ma, f)
 }
 
 // TapResultK is an alias for TapEitherK with more explicit naming.
 //
 //go:inline
 func TapResultK[A, B any](f result.Kleisli[A, B]) Operator[A, A] {
-	return readereither.TapEitherK[context.Context](f)
+	return TapEitherK(f)
 }
 
 // ChainOptionK creates an operator that sequences a ReaderResult with a function that returns an Option.
@@ -776,7 +775,7 @@ func ReadEither[A any](r Result[context.Context]) func(ReaderResult[A]) Result[A
 //
 //go:inline
 func ReadResult[A any](r Result[context.Context]) func(ReaderResult[A]) Result[A] {
-	return readereither.ReadEither[error, A](r)
+	return ReadEither[A](r)
 }
 
 // MonadMapTo executes a ReaderResult computation, discards its success value, and returns a constant value.
@@ -986,12 +985,7 @@ func ChainTo[A, B any](b ReaderResult[B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainFirst[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult[A] {
-	return chain.MonadChainFirst(
-		MonadChain,
-		MonadMap,
-		ma,
-		F.Flow2(f, WithContext),
-	)
+	return ChainFirst(f)(ma)
 }
 
 // ChainFirst creates an operator that sequences two ReaderResult computations, executing the second
@@ -1024,11 +1018,7 @@ func MonadChainFirst[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult
 //
 //go:inline
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return chain.ChainFirst(
-		Chain,
-		Map,
-		F.Flow2(f, WithContext),
-	)
+	return readereither.ChainFirst(WithContextK(f))
 }
 
 // MonadChainIOK sequences a ReaderResult with an IO computation, lifting the IO into ReaderResult.
@@ -1176,13 +1166,7 @@ func MonadChainFirstIOK[A, B any](ma ReaderResult[A], f io.Kleisli[A, B]) Reader
 //
 //go:inline
 func MonadTapIOK[A, B any](ma ReaderResult[A], f io.Kleisli[A, B]) ReaderResult[A] {
-	return fromio.MonadChainFirstIOK(
-		MonadChain[A, A],
-		MonadMap[B, A],
-		FromIO[B],
-		ma,
-		f,
-	)
+	return MonadChainFirstIOK(ma, f)
 }
 
 // ChainFirstIOK creates an operator that sequences a ReaderResult with an IO computation for its
@@ -1249,12 +1233,7 @@ func ChainFirstIOK[A, B any](f io.Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func TapIOK[A, B any](f io.Kleisli[A, B]) Operator[A, A] {
-	return fromio.ChainFirstIOK(
-		Chain[A, A],
-		Map[B, A],
-		FromIO[B],
-		f,
-	)
+	return ChainFirstIOK(f)
 }
 
 // ChainIOEitherK creates an operator that sequences a ReaderResult with an IOResult computation.
@@ -1322,11 +1301,7 @@ func ChainIOEitherK[A, B any](f ioresult.Kleisli[A, B]) Operator[A, B] {
 //
 //go:inline
 func ChainIOResultK[A, B any](f ioresult.Kleisli[A, B]) Operator[A, B] {
-	return fromioeither.ChainIOEitherK(
-		Chain[A, B],
-		FromIOResult[B],
-		f,
-	)
+	return ChainIOEitherK(f)
 }
 
 // MonadChainIOEitherK sequences a ReaderResult with an IOResult computation.
@@ -1443,9 +1418,7 @@ func TapIOResultK[A, B any](f ioresult.Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func ReadIO[A any](r IO[context.Context]) func(ReaderResult[A]) IOResult[A] {
-	return func(rr ReaderResult[A]) IOResult[A] {
-		return F.Pipe1(r, io.Map(rr))
-	}
+	return F.Bind1st(io.MonadMap[context.Context, Result[A]], r)
 }
 
 // ReadIOEither executes a ReaderResult by providing it with a context obtained from an IOResult computation.
@@ -1476,9 +1449,7 @@ func ReadIO[A any](r IO[context.Context]) func(ReaderResult[A]) IOResult[A] {
 //
 //go:inline
 func ReadIOEither[A any](r IOResult[context.Context]) func(ReaderResult[A]) IOResult[A] {
-	return func(rr ReaderResult[A]) IOResult[A] {
-		return F.Pipe1(r, ioresult.ChainResultK(rr))
-	}
+	return F.Bind1st(ioresult.MonadChainResultK[context.Context, A], r)
 }
 
 // ReadIOResult is an alias for ReadIOEither. It executes a ReaderResult by providing it with a context
