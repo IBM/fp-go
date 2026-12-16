@@ -54,7 +54,7 @@ func MonadChainEitherK[A, E, B, HKTEA, HKTEB any](
 	fromEither func(ET.Either[E, B]) HKTEB,
 	ma HKTEA,
 	f func(A) ET.Either[E, B]) HKTEB {
-	return mchain(ma, F.Flow2(f, fromEither))
+	return C.MonadChain[A, B](mchain, ma, F.Flow2(f, fromEither))
 }
 
 //go:inline
@@ -62,7 +62,7 @@ func ChainEitherK[A, E, B, HKTEA, HKTEB any](
 	mchain func(func(A) HKTEB) func(HKTEA) HKTEB,
 	fromEither func(ET.Either[E, B]) HKTEB,
 	f func(A) ET.Either[E, B]) func(HKTEA) HKTEB {
-	return mchain(F.Flow2(f, fromEither))
+	return C.Chain[A, B](mchain, F.Flow2(f, fromEither))
 }
 
 //go:inline

@@ -41,7 +41,7 @@ func MonadChainReaderK[GB ~func(R) B, R, A, B, HKTRA, HKTRB any](
 	ma HKTRA,
 	f func(A) GB,
 ) HKTRB {
-	return mchain(ma, FromReaderK(fromReader, f))
+	return C.MonadChain[A, B](mchain, ma, FromReaderK(fromReader, f))
 }
 
 func ChainReaderK[GB ~func(R) B, R, A, B, HKTRA, HKTRB any](
@@ -49,7 +49,7 @@ func ChainReaderK[GB ~func(R) B, R, A, B, HKTRA, HKTRB any](
 	fromReader func(GB) HKTRB,
 	f func(A) GB,
 ) func(HKTRA) HKTRB {
-	return mchain(FromReaderK(fromReader, f))
+	return C.Chain[A, B](mchain, FromReaderK(fromReader, f))
 }
 
 func MonadChainFirstReaderK[GB ~func(R) B, R, A, B, HKTRA, HKTRB any](

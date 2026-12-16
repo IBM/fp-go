@@ -19,6 +19,7 @@ import (
 	ET "github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
 	C "github.com/IBM/fp-go/v2/internal/chain"
+	FIO "github.com/IBM/fp-go/v2/internal/fromio"
 )
 
 func MonadChainFirstIOEitherK[GIOB ~func() ET.Either[E, B], E, A, B, HKTA, HKTB any](
@@ -43,14 +44,12 @@ func MonadChainIOEitherK[GIOB ~func() ET.Either[E, B], E, A, B, HKTA, HKTB any](
 	mchain func(HKTA, func(A) HKTB) HKTB,
 	fromio func(GIOB) HKTB,
 	first HKTA, f func(A) GIOB) HKTB {
-	// chain
-	return C.MonadChain[A, B](mchain, first, F.Flow2(f, fromio))
+	return FIO.MonadChainIOK(mchain, fromio, first, f)
 }
 
 func ChainIOEitherK[GIOB ~func() ET.Either[E, B], E, A, B, HKTA, HKTB any](
 	mchain func(func(A) HKTB) func(HKTA) HKTB,
 	fromio func(GIOB) HKTB,
 	f func(A) GIOB) func(HKTA) HKTB {
-	// chain
-	return C.Chain[A, B](mchain, F.Flow2(f, fromio))
+	return FIO.ChainIOK(mchain, fromio, f)
 }
