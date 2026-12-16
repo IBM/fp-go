@@ -16,9 +16,9 @@
 package readerreaderioresult
 
 import (
-	"github.com/IBM/fp-go/v2/internal/readert"
+	"context"
+
 	"github.com/IBM/fp-go/v2/reader"
-	"github.com/IBM/fp-go/v2/readerioeither"
 	RRIOE "github.com/IBM/fp-go/v2/readerreaderioeither"
 )
 
@@ -70,10 +70,7 @@ import (
 //	ctx := context.Background()
 //	result := sequenced(UserPrefs{Theme: "dark"})(AppConfig{DatabaseURL: "db"})(ctx)()
 func Sequence[R1, R2, A any](ma ReaderReaderIOResult[R2, ReaderReaderIOResult[R1, A]]) Kleisli[R2, R1, A] {
-	return readert.Sequence(
-		readerioeither.Chain,
-		ma,
-	)
+	return RRIOE.Sequence(ma)
 }
 
 // SequenceReader swaps the order of environment parameters when the inner computation is a pure Reader.
@@ -118,10 +115,7 @@ func Sequence[R1, R2, A any](ma ReaderReaderIOResult[R2, ReaderReaderIOResult[R1
 //	ctx := context.Background()
 //	result := sequenced(Database{ConnectionString: "localhost"})(AppConfig{Multiplier: 2})(ctx)()
 func SequenceReader[R1, R2, A any](ma ReaderReaderIOResult[R2, Reader[R1, A]]) Kleisli[R2, R1, A] {
-	return readert.SequenceReader(
-		readerioeither.Map,
-		ma,
-	)
+	return RRIOE.SequenceReader(ma)
 }
 
 // SequenceReaderIO swaps the order of environment parameters when the inner computation is a ReaderIO.
@@ -224,11 +218,7 @@ func SequenceReaderIO[R1, R2, A any](ma ReaderReaderIOResult[R2, ReaderIO[R1, A]
 func Traverse[R2, R1, A, B any](
 	f Kleisli[R1, A, B],
 ) func(ReaderReaderIOResult[R2, A]) Kleisli[R2, R1, B] {
-	return readert.Traverse[ReaderReaderIOResult[R2, A]](
-		readerioeither.Map,
-		readerioeither.Chain,
-		f,
-	)
+	return RRIOE.Traverse[R2](f)
 }
 
 // TraverseReader transforms a ReaderReaderIOResult computation by applying a Reader-based function,
@@ -283,9 +273,5 @@ func Traverse[R2, R1, A, B any](
 func TraverseReader[R2, R1, A, B any](
 	f reader.Kleisli[R1, A, B],
 ) func(ReaderReaderIOResult[R2, A]) Kleisli[R2, R1, B] {
-	return readert.TraverseReader[ReaderReaderIOResult[R2, A]](
-		readerioeither.Map,
-		readerioeither.Map,
-		f,
-	)
+	return RRIOE.TraverseReader[R2, R1, context.Context, error](f)
 }
