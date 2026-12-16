@@ -19,6 +19,7 @@ import (
 	"github.com/IBM/fp-go/v2/function"
 	I "github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/internal/functor"
+	G "github.com/IBM/fp-go/v2/reader/generic"
 	T "github.com/IBM/fp-go/v2/tuple"
 )
 
@@ -118,7 +119,7 @@ func AsksReader[R, A any](f Kleisli[R, R, A]) Reader[R, A] {
 //
 //go:inline
 func MonadMap[E, A, B any](fa Reader[E, A], f func(A) B) Reader[E, B] {
-	return function.Flow2(fa, f)
+	return G.MonadMap[Reader[E, A], Reader[E, B]](fa, f)
 }
 
 // MonadMapTo creates a new Reader that completely ignores the first Reader and returns a constant value.
@@ -227,9 +228,7 @@ func MapTo[E, A, B any](b B) Operator[E, A, B] {
 //	result := reader.MonadAp(getX, getY)
 //	sum := result(Config{X: 3, Y: 4}) // 7
 func MonadAp[B, R, A any](fab Reader[R, func(A) B], fa Reader[R, A]) Reader[R, B] {
-	return func(r R) B {
-		return fab(r)(fa(r))
-	}
+	return G.MonadAp[Reader[R, A], Reader[R, B]](fab, fa)
 }
 
 // Ap applies a Reader containing a function to a Reader containing a value.
@@ -317,9 +316,7 @@ func OfLazy[R, A any](fa Lazy[A]) Reader[R, A] {
 //	r := reader.MonadChain(getUser, getUserName)
 //	name := r(Config{UserId: 42}) // "User42"
 func MonadChain[R, A, B any](ma Reader[R, A], f Kleisli[R, A, B]) Reader[R, B] {
-	return func(r R) B {
-		return f(ma(r))(r)
-	}
+	return G.MonadChain(ma, f)
 }
 
 // Chain sequences two Reader computations where the second depends on the result of the first.

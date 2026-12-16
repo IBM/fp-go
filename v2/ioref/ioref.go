@@ -368,7 +368,5 @@ func ModifyIOKWithResult[A, B any](f io.Kleisli[A, Pair[A, B]]) io.Kleisli[IORef
 //	config := Config{logEnabled: true}
 //	oldValue := incrementWithLog(ref)(config)()  // Logs and returns 42, ref now contains 43
 func ModifyReaderIOKWithResult[R, A, B any](f readerio.Kleisli[R, A, Pair[A, B]]) readerio.Kleisli[R, IORef[A], B] {
-	return function.Flip(func(r R) io.Kleisli[IORef[A], B] {
-		return ModifyIOKWithResult(function.Flow2(f, reader.Read[io.IO[Pair[A, B]]](r)))
-	})
+	return function.Flip(function.Flow2(reader.Sequence(f), ModifyIOKWithResult[A, B]))
 }
