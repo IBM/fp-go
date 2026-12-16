@@ -16,10 +16,21 @@
 package statet
 
 import (
-	"github.com/IBM/fp-go/v2/function"
+	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/pair"
+	R "github.com/IBM/fp-go/v2/reader/generic"
 )
 
+// uncurry turns a stateful Kleisli arrow into a function of the pair of state and value,
+// so it can be passed as the continuation of the chain operation of the lower monad.
+func uncurry[HKTSB ~func(S) HKTB, S, A, HKTB any](f func(A) HKTSB) func(pair.Pair[S, A]) HKTB {
+	return func(p pair.Pair[S, A]) HKTB {
+		return f(pair.Tail(p))(pair.Head(p))
+	}
+}
+
+// Of lifts a value into StateT, the state is passed through unchanged.
 func Of[
 	HKTSA ~func(S) HKTA,
 	HKTA,
@@ -29,12 +40,10 @@ func Of[
 
 	a A) HKTSA {
 
-	return function.Flow2(
-		function.Bind2nd(pair.MakePair[S, A], a),
-		fof,
-	)
+	return F.Flow2(pair.FromTail[S](a), fof)
 }
 
+// MonadMap transforms the value of a StateT using the map operation of the lower monad.
 func MonadMap[
 	HKTSA ~func(S) HKTA,
 	HKTSB ~func(S) HKTB,
@@ -47,13 +56,10 @@ func MonadMap[
 	fa HKTSA,
 	f func(A) B,
 ) HKTSB {
-
-	return function.Flow2(
-		fa,
-		function.Bind2nd(fmap, pair.Map[S](f)),
-	)
+	return Map[HKTSA, HKTSB](F.Bind2of2(fmap), f)(fa)
 }
 
+// Map is the curried version of MonadMap.
 func Map[
 	HKTSA ~func(S) HKTA,
 	HKTSB ~func(S) HKTB,
@@ -65,16 +71,11 @@ func Map[
 
 	f func(A) B,
 ) func(HKTSA) HKTSB {
-	mp := fmap(pair.Map[S](f))
-
-	return func(fa HKTSA) HKTSB {
-		return function.Flow2(
-			fa,
-			mp,
-		)
-	}
+	return R.Map[HKTSA, HKTSB](fmap(pair.Map[S](f)))
 }
 
+// MonadChain sequences two StateT computations, the state produced by fa is passed to the
+// computation returned by f.
 func MonadChain[
 	HKTSA ~func(S) HKTA,
 	HKTSB ~func(S) HKTB,
@@ -87,14 +88,10 @@ func MonadChain[
 	fa HKTSA,
 	f func(A) HKTSB,
 ) HKTSB {
-	return function.Flow2(
-		fa,
-		function.Bind2nd(fchain, func(a pair.Pair[S, A]) HKTB {
-			return f(pair.Tail(a))(pair.Head(a))
-		}),
-	)
+	return Chain[HKTSA](F.Bind2of2(fchain), f)(fa)
 }
 
+// Chain is the curried version of MonadChain.
 func Chain[
 	HKTSA ~func(S) HKTA,
 	HKTSB ~func(S) HKTB,
@@ -106,18 +103,11 @@ func Chain[
 
 	f func(A) HKTSB,
 ) func(HKTSA) HKTSB {
-	mp := fchain(func(a pair.Pair[S, A]) HKTB {
-		return f(pair.Tail(a))(pair.Head(a))
-	})
-
-	return func(fa HKTSA) HKTSB {
-		return function.Flow2(
-			fa,
-			mp,
-		)
-	}
+	return R.Map[HKTSA, HKTSB](fchain(uncurry(f)))
 }
 
+// MonadAp applies the function produced by fab to the value produced by fa, threading the
+// state through fab first and then through fa.
 func MonadAp[
 	HKTSA ~func(S) HKTA,
 	HKTSB ~func(S) HKTB,
@@ -134,13 +124,10 @@ func MonadAp[
 	fab HKTSAB,
 	fa HKTSA,
 ) HKTSB {
-	return func(s S) HKTB {
-		return fchain(fab(s), func(ab pair.Pair[S, func(A) B]) HKTB {
-			return fmap(fa(pair.Head(ab)), pair.Map[S](pair.Tail(ab)))
-		})
-	}
+	return Ap[HKTSA, HKTSB, HKTSAB](F.Bind2of2(fmap), F.Bind2of2(fchain), fa)(fab)
 }
 
+// Ap is the curried version of MonadAp.
 func Ap[
 	HKTSA ~func(S) HKTA,
 	HKTSB ~func(S) HKTB,
@@ -156,16 +143,13 @@ func Ap[
 
 	fa HKTSA,
 ) func(HKTSAB) HKTSB {
-	return func(fab HKTSAB) HKTSB {
-		return function.Flow2(
-			fab,
-			fchain(func(ab pair.Pair[S, func(A) B]) HKTB {
-				return fmap(pair.Map[S](pair.Tail(ab)))(fa(pair.Head(ab)))
-			}),
-		)
-	}
+	return Chain[HKTSAB, HKTSB](fchain, F.Flow2(
+		F.Bind1st(Map[HKTSA, HKTSB, HKTA, HKTB, S, A, B], fmap),
+		identity.Ap[HKTSB](fa),
+	))
 }
 
+// FromF lifts a computation of the lower monad into StateT, the state is passed through unchanged.
 func FromF[
 	HKTSA ~func(S) HKTA,
 	HKTA,
@@ -177,13 +161,10 @@ func FromF[
 	fmap func(HKTFA, func(A) pair.Pair[S, A]) HKTA,
 	ma HKTFA) HKTSA {
 
-	f1 := function.Bind1st(fmap, ma)
-
-	return func(s S) HKTA {
-		return f1(function.Bind1st(pair.MakePair[S, A], s))
-	}
+	return F.Flow2(pair.FromHead[A, S], F.Bind1st(fmap, ma))
 }
 
+// FromState lifts a State computation into StateT.
 func FromState[
 	HKTSA ~func(S) HKTA,
 	ST ~func(S) pair.Pair[S, A],
@@ -194,5 +175,5 @@ func FromState[
 	fof func(pair.Pair[S, A]) HKTA,
 	sa ST,
 ) HKTSA {
-	return function.Flow2(sa, fof)
+	return F.Flow2(sa, fof)
 }
