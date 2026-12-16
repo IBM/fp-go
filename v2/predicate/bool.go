@@ -27,9 +27,7 @@ package predicate
 //	isNotPositive(5)  // false
 //	isNotPositive(-3) // true
 func Not[A any](predicate Predicate[A]) Predicate[A] {
-	return func(a A) bool {
-		return !predicate(a)
-	}
+	return Fold(Always[A](), Never[A]())(predicate)
 }
 
 // And creates an operator that combines two predicates using logical AND (&&).
@@ -47,11 +45,7 @@ func Not[A any](predicate Predicate[A]) Predicate[A] {
 //	isPositiveAndEven(-2) // false
 //	isPositiveAndEven(3)  // false
 func And[A any](second Predicate[A]) Operator[A, A] {
-	return func(first Predicate[A]) Predicate[A] {
-		return func(a A) bool {
-			return first(a) && second(a)
-		}
-	}
+	return Fold(Never[A](), second)
 }
 
 // Or creates an operator that combines two predicates using logical OR (||).
@@ -70,9 +64,5 @@ func And[A any](second Predicate[A]) Operator[A, A] {
 //	isPositiveOrEven(3)  // true
 //	isPositiveOrEven(-3) // false
 func Or[A any](second Predicate[A]) Operator[A, A] {
-	return func(first Predicate[A]) Predicate[A] {
-		return func(a A) bool {
-			return first(a) || second(a)
-		}
-	}
+	return Fold(second, Always[A]())
 }

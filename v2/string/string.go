@@ -23,7 +23,9 @@ import (
 	"strings"
 
 	F "github.com/IBM/fp-go/v2/function"
+	N "github.com/IBM/fp-go/v2/number"
 	"github.com/IBM/fp-go/v2/ord"
+	G "github.com/IBM/fp-go/v2/string/generic"
 )
 
 var (
@@ -59,33 +61,33 @@ func Eq(left, right string) bool {
 
 // ToBytes converts a string to a byte slice
 func ToBytes(s string) []byte {
-	return []byte(s)
+	return G.ToBytes(s)
 }
 
 // ToRunes converts a string to a rune slice
 func ToRunes(s string) []rune {
-	return []rune(s)
+	return G.ToRunes(s)
 }
 
 // IsEmpty returns true if the string is empty
 //
 //go:inline
 func IsEmpty(s string) bool {
-	return s == ""
+	return G.IsEmpty(s)
 }
 
 // IsNonEmpty returns true if the string is not empty
 //
 //go:inline
 func IsNonEmpty(s string) bool {
-	return s != ""
+	return G.IsNonEmpty(s)
 }
 
 // Size returns the length of the string in bytes
 //
 //go:inline
 func Size(s string) int {
-	return len(s)
+	return G.Size(s)
 }
 
 // Format applies a format string to an arbitrary value and returns a function
@@ -119,7 +121,7 @@ func Intersperse(middle string) func(string, string) string {
 //	addHello := Prepend("Hello, ")
 //	result := addHello("World") // "Hello, World"
 func Prepend(prefix string) func(string) string {
-	return F.Bind1st(concat, prefix)
+	return F.Bind1st(N.Sum[string], prefix)
 }
 
 // Append returns a function that appends a suffix to a string.
@@ -131,5 +133,5 @@ func Prepend(prefix string) func(string) string {
 //	addExclamation := Append("!")
 //	result := addExclamation("Hello") // "Hello!"
 func Append(suffix string) func(string) string {
-	return F.Bind2nd(concat, suffix)
+	return N.Add(suffix)
 }

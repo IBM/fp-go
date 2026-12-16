@@ -20,10 +20,10 @@ import (
 )
 
 // Monoid is the monoid implementing string concatenation with empty string as identity
-var Monoid = M.MakeMonoid(concat, "")
+var Monoid = M.MakeMonoid(Semigroup.Concat, "")
 
 // IntersperseMonoid creates a monoid that concatenates strings with a middle string in between,
 // with empty string as identity
 func IntersperseMonoid(middle string) M.Monoid[string] {
-	return M.MakeMonoid(Intersperse(middle), "")
+	return M.MakeMonoid(IntersperseSemigroup(middle).Concat, "")
 }
