@@ -16,19 +16,16 @@
 package generic
 
 import (
+	F "github.com/IBM/fp-go/v2/function"
 	S "github.com/IBM/fp-go/v2/semigroup"
 )
 
 func UnionSemigroup[N ~map[K]V, K comparable, V any](s S.Semigroup[V]) S.Semigroup[N] {
-	return S.MakeSemigroup(func(first N, second N) N {
-		return union(S.ToMagma(s), first, second)
-	})
+	return S.MakeSemigroup(F.Bind1of3(union[N, K, V])(s))
 }
 
 func IntersectionSemigroup[N ~map[K]V, K comparable, V any](s S.Semigroup[V]) S.Semigroup[N] {
-	return S.MakeSemigroup(func(first N, second N) N {
-		return intersection(S.ToMagma(s), first, second)
-	})
+	return S.MakeSemigroup(F.Bind1of3(intersection[N, K, V])(s))
 }
 
 func UnionLastSemigroup[N ~map[K]V, K comparable, V any]() S.Semigroup[N] {
@@ -44,7 +41,5 @@ func IntersectionFirstSemigroup[N ~map[K]V, K comparable, V any]() S.Semigroup[N
 }
 
 func UnionFirstSemigroup[N ~map[K]V, K comparable, V any]() S.Semigroup[N] {
-	return S.MakeSemigroup(func(first N, second N) N {
-		return unionLast(second, first)
-	})
+	return S.Reverse(UnionLastSemigroup[N]())
 }

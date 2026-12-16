@@ -17,8 +17,8 @@ package generic
 
 import (
 	"maps"
-	"sort"
 
+	AG "github.com/IBM/fp-go/v2/array/generic"
 	F "github.com/IBM/fp-go/v2/function"
 	RAG "github.com/IBM/fp-go/v2/internal/array"
 	FC "github.com/IBM/fp-go/v2/internal/functor"
@@ -39,73 +39,35 @@ func IsNonEmpty[M ~map[K]V, K comparable, V any](r M) bool {
 }
 
 func Keys[M ~map[K]V, GK ~[]K, K comparable, V any](r M) GK {
-	// fast path
-	if len(r) == 0 {
-		return nil
-	}
-	// full implementation
 	return collect[M, GK](r, F.First[K, V])
 }
 
 func Values[M ~map[K]V, GV ~[]V, K comparable, V any](r M) GV {
-	// fast path
-	if len(r) == 0 {
-		return nil
-	}
-	// full implementation
 	return collect[M, GV](r, F.Second[K, V])
 }
 
 func KeysOrd[M ~map[K]V, GK ~[]K, K comparable, V any](o ord.Ord[K]) func(r M) GK {
-	return func(r M) GK {
-		// fast path
-		if len(r) == 0 {
-			return nil
-		}
-		// full implementation
-		return collectOrd[M, GK](o, r, F.First[K, V])
-	}
+	return CollectOrd[M, GK](o)(F.First[K, V])
 }
 
 func ValuesOrd[M ~map[K]V, GV ~[]V, K comparable, V any](o ord.Ord[K]) func(r M) GV {
-	return func(r M) GV {
-		// fast path
-		if len(r) == 0 {
-			return nil
-		}
-		// full implementation
-		return collectOrd[M, GV](o, r, F.Second[K, V])
-	}
+	return CollectOrd[M, GV](o)(F.Second[K, V])
 }
 
+// collectOrd applies f to the entries sorted by key, invoking f from the last to the first entry.
+// Returns nil for an empty map.
 func collectOrd[M ~map[K]V, GR ~[]R, K comparable, V, R any](o ord.Ord[K], r M, f func(K, V) R) GR {
-	// create the entries
-	entries := toEntriesOrd[M, []pair.Pair[K, V]](o, r)
-	// collect this array
-	ft := pair.Paired(f)
-	count := len(entries)
-	result := make(GR, count)
-	for i := count - 1; i >= 0; i-- {
-		result[i] = ft(entries[i])
+	entries := ToEntriesOrd[M, []pair.Pair[K, V]](o)(r)
+	if len(entries) == 0 {
+		return nil
 	}
-	// done
-	return result
+	return RAG.ReduceRightWithIndex(entries, func(i int, e pair.Pair[K, V], result GR) GR {
+		result[i] = f(pair.Unpack(e))
+		return result
+	}, make(GR, len(entries)))
 }
 
-func reduceOrd[M ~map[K]V, K comparable, V, R any](o ord.Ord[K], r M, f func(K, R, V) R, initial R) R {
-	// create the entries
-	entries := toEntriesOrd[M, []pair.Pair[K, V]](o, r)
-	// collect this array
-	current := initial
-	count := len(entries)
-	for i := range count {
-		t := entries[i]
-		current = f(pair.Head(t), current, pair.Tail(t))
-	}
-	// done
-	return current
-}
-
+// collect applies f to all entries in map iteration order. Returns nil for an empty map.
 func collect[M ~map[K]V, GR ~[]R, K comparable, V, R any](r M, f func(K, V) R) GR {
 	count := len(r)
 	// shortcut for empty records
@@ -123,45 +85,27 @@ func collect[M ~map[K]V, GR ~[]R, K comparable, V, R any](r M, f func(K, V) R) G
 }
 
 func Collect[M ~map[K]V, GR ~[]R, K comparable, V, R any](f func(K, V) R) func(M) GR {
-	// full implementation
 	return F.Bind2nd(collect[M, GR, K, V, R], f)
 }
 
 func CollectOrd[M ~map[K]V, GR ~[]R, K comparable, V, R any](o ord.Ord[K]) func(f func(K, V) R) func(M) GR {
-	return func(f func(K, V) R) func(M) GR {
-		return func(r M) GR {
-			// fast path
-			if len(r) == 0 {
-				return nil
-			}
-			// full implementation
-			return collectOrd[M, GR](o, r, f)
-		}
-	}
+	return F.Bind1st(F.Bind13of3(collectOrd[M, GR, K, V, R]), o)
 }
 
 func Reduce[M ~map[K]V, K comparable, V, R any](f func(R, V) R, initial R) func(M) R {
-	return func(r M) R {
-		return G.Reduce(r, f, initial)
-	}
+	return F.Bind23of3(G.Reduce[M, K, V, R])(f, initial)
 }
 
 func ReduceWithIndex[M ~map[K]V, K comparable, V, R any](f func(K, R, V) R, initial R) func(M) R {
-	return func(r M) R {
-		return G.ReduceWithIndex(r, f, initial)
-	}
+	return F.Bind23of3(G.ReduceWithIndex[M, K, V, R])(f, initial)
 }
 
 func ReduceRef[M ~map[K]V, K comparable, V, R any](f func(R, *V) R, initial R) func(M) R {
-	return func(r M) R {
-		return G.ReduceRef(r, f, initial)
-	}
+	return F.Bind23of3(G.ReduceRef[M, K, V, R])(f, initial)
 }
 
 func ReduceRefWithIndex[M ~map[K]V, K comparable, V, R any](f func(K, R, *V) R, initial R) func(M) R {
-	return func(r M) R {
-		return G.ReduceRefWithIndex(r, f, initial)
-	}
+	return F.Bind23of3(G.ReduceRefWithIndex[M, K, V, R])(f, initial)
 }
 
 func MonadAp[BS ~map[K]B, ABS ~map[K]func(A) B, AS ~map[K]A, K comparable, B, A any](m Mo.Monoid[BS], fab ABS, fa AS) BS {
@@ -169,11 +113,7 @@ func MonadAp[BS ~map[K]B, ABS ~map[K]func(A) B, AS ~map[K]A, K comparable, B, A 
 }
 
 func Ap[BS ~map[K]B, ABS ~map[K]func(A) B, AS ~map[K]A, K comparable, B, A any](m Mo.Monoid[BS]) func(fa AS) func(ABS) BS {
-	return func(ma AS) func(ABS) BS {
-		return func(abs ABS) BS {
-			return MonadAp(m, abs, ma)
-		}
-	}
+	return F.Bind1st(F.Bind13of3(MonadAp[BS, ABS, AS, K, B, A]), m)
 }
 
 func MonadMap[M ~map[K]V, N ~map[K]R, K comparable, V, R any](r M, f func(V) R) N {
@@ -181,31 +121,19 @@ func MonadMap[M ~map[K]V, N ~map[K]R, K comparable, V, R any](r M, f func(V) R) 
 }
 
 func MonadChainWithIndex[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](m Mo.Monoid[N], r M, f func(K, V1) N) N {
-	return G.ReduceWithIndex(r, func(k K, dst N, b V1) N {
-		return m.Concat(dst, f(k, b))
-	}, m.Empty())
+	return FoldMapWithIndex[M](m)(f)(r)
 }
 
 func MonadChain[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](m Mo.Monoid[N], r M, f func(V1) N) N {
-	return G.Reduce(r, func(dst N, b V1) N {
-		return m.Concat(dst, f(b))
-	}, m.Empty())
+	return MonadChainWithIndex(m, r, F.Ignore1of2[K](f))
 }
 
 func ChainWithIndex[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](m Mo.Monoid[N]) func(func(K, V1) N) func(M) N {
-	return func(f func(K, V1) N) func(M) N {
-		return func(ma M) N {
-			return MonadChainWithIndex(m, ma, f)
-		}
-	}
+	return F.Bind1st(F.Bind13of3(MonadChainWithIndex[M, N, K, V1, V2]), m)
 }
 
 func Chain[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](m Mo.Monoid[N]) func(func(V1) N) func(M) N {
-	return func(f func(V1) N) func(M) N {
-		return func(ma M) N {
-			return MonadChain(m, ma, f)
-		}
-	}
+	return F.Bind1st(F.Bind13of3(MonadChain[M, N, K, V1, V2]), m)
 }
 
 func MonadMapWithIndex[M ~map[K]V, N ~map[K]R, K comparable, V, R any](r M, f func(K, V) R) N {
@@ -248,13 +176,7 @@ func MonadLookup[M ~map[K]V, K comparable, V any](m M, k K) O.Option[V] {
 }
 
 func Lookup[M ~map[K]V, K comparable, V any](k K) func(M) O.Option[V] {
-	n := O.None[V]()
-	return func(m M) O.Option[V] {
-		if val, ok := m[k]; ok {
-			return O.Some(val)
-		}
-		return n
-	}
+	return F.Bind2nd(MonadLookup[M, K, V], k)
 }
 
 func Has[M ~map[K]V, K comparable, V any](k K, r M) bool {
@@ -262,92 +184,51 @@ func Has[M ~map[K]V, K comparable, V any](k K, r M) bool {
 	return ok
 }
 
-func union[M ~map[K]V, K comparable, V any](m Mg.Magma[V], left, right M) M {
-	lenLeft := len(left)
-
-	if lenLeft == 0 {
-		return right
-	}
-
-	lenRight := len(right)
-	if lenRight == 0 {
-		return left
-	}
-
-	result := make(M, lenLeft+lenRight)
-
-	for k, v := range left {
-		if val, ok := right[k]; ok {
-			result[k] = m.Concat(v, val)
-		} else {
-			result[k] = v
+// upsertWith returns a reducer that inserts a key/value pair into a read-write map,
+// combining it with an existing value for the same key as m.Concat(existing, value).
+func upsertWith[M ~map[K]V, K comparable, V any](m Mg.Magma[V]) func(K, M, V) M {
+	return func(k K, dst M, v V) M {
+		if old, ok := dst[k]; ok {
+			v = m.Concat(old, v)
 		}
+		dst[k] = v
+		return dst
 	}
-
-	for k, v := range right {
-		if _, ok := left[k]; !ok {
-			result[k] = v
-		}
-	}
-
-	return result
 }
 
+// union returns the other map if one side is empty, otherwise a new map that combines
+// the values of keys present in both maps as m.Concat(left, right).
+func union[M ~map[K]V, K comparable, V any](m Mg.Magma[V], left, right M) M {
+	if len(left) == 0 {
+		return right
+	}
+	if len(right) == 0 {
+		return left
+	}
+	return G.ReduceWithIndex(right, upsertWith[M](m), maps.Clone(left))
+}
+
+// intersection returns nil if one side is empty, otherwise a new map with the keys present
+// in both maps and values combined as m.Concat(left, right).
 func intersection[M ~map[K]V, K comparable, V any](m Mg.Magma[V], left, right M) M {
-	lenLeft := len(left)
-
-	if lenLeft == 0 {
+	if len(left) == 0 || len(right) == 0 {
 		return nil
 	}
-
-	lenRight := len(right)
-	if lenRight == 0 {
-		return nil
-	}
-
-	result := make(M, min(lenLeft, lenRight))
-
-	for k, v := range left {
-		if val, ok := right[k]; ok {
-			result[k] = m.Concat(v, val)
-		}
-	}
-
-	return result
+	return filterMapWithIndex[M, M](left, func(k K, v V) O.Option[V] {
+		return O.MonadMap(MonadLookup(right, k), F.Bind1st(m.Concat, v))
+	})
 }
 
 func unionLast[M ~map[K]V, K comparable, V any](left, right M) M {
-	lenLeft := len(left)
-
-	if lenLeft == 0 {
-		return right
-	}
-
-	lenRight := len(right)
-	if lenRight == 0 {
-		return left
-	}
-
-	result := make(M, lenLeft+lenRight)
-
-	maps.Copy(result, left)
-	maps.Copy(result, right)
-
-	return result
+	return union(Mg.Second[V](), left, right)
 }
 
 func Union[M ~map[K]V, K comparable, V any](m Mg.Magma[V]) func(M) func(M) M {
-	return func(right M) func(M) M {
-		return func(left M) M {
-			return union(m, left, right)
-		}
-	}
+	return F.Flip(F.Curry2(F.Bind1of3(union[M, K, V])(m)))
 }
 
 func UnionLast[M ~map[K]V, K comparable, V any](right M) func(M) M {
-	return func(left M) M {
-		return unionLast(left, right)
-	}
+	return F.Bind2nd(unionLast[M, K, V], right)
 }
 
 func Merge[M ~map[K]V, K comparable, V any](right M) func(M) M {
@@ -355,9 +236,7 @@ func Merge[M ~map[K]V, K comparable, V any](right M) func(M) M {
 }
 
 func UnionFirst[M ~map[K]V, K comparable, V any](right M) func(M) M {
-	return func(left M) M {
-		return unionLast(right, left)
-	}
+	return F.Bind1st(unionLast[M, K, V], right)
 }
 
 func Empty[M ~map[K]V, K comparable, V any]() M {
@@ -372,29 +251,8 @@ func ToArray[M ~map[K]V, GT ~[]pair.Pair[K, V], K comparable, V any](r M) GT {
 	return collect[M, GT](r, pair.MakePair[K, V])
 }
 
-func toEntriesOrd[M ~map[K]V, GT ~[]pair.Pair[K, V], K comparable, V any](o ord.Ord[K], r M) GT {
-	// total number of elements
-	count := len(r)
-	// shortcut
-	if count == 0 {
-		return nil
-	}
-	// produce an array that we can sort by key
-	entries := make(GT, count)
-	idx := 0
-	for k, v := range r {
-		entries[idx] = pair.MakePair(k, v)
-		idx++
-	}
-	sort.Slice(entries, func(i, j int) bool {
-		return o.Compare(pair.Head(entries[i]), pair.Head(entries[j])) < 0
-	})
-	// final entries
-	return entries
-}
-
 func ToEntriesOrd[M ~map[K]V, GT ~[]pair.Pair[K, V], K comparable, V any](o ord.Ord[K]) func(r M) GT {
-	return F.Bind1st(toEntriesOrd[M, GT, K, V], o)
+	return F.Flow2(ToArray[M, GT], AG.SortByKey[GT](o, pair.Head[K, V]))
 }
 
 func ToEntries[M ~map[K]V, GT ~[]pair.Pair[K, V], K comparable, V any](r M) GT {
@@ -412,20 +270,14 @@ func FromFoldableMap[
 	A any,
 	K comparable,
 	V any](m Mg.Magma[V], fld FOLDABLE) func(f FCT) func(fa HKTA) M {
+	upsert := upsertWith[M](m)
 	return func(f FCT) func(fa HKTA) M {
 		return fld(func(dst M, a A) M {
 			if IsEmpty(dst) {
 				dst = make(M)
 			}
 			e := f(a)
-			k := pair.Head(e)
-			old, ok := dst[k]
-			if ok {
-				dst[k] = m.Concat(old, pair.Tail(e))
-			} else {
-				dst[k] = pair.Tail(e)
-			}
-			return dst
+			return upsert(pair.Head(e), dst, pair.Tail(e))
 		}, nil)
 	}
 }
@@ -458,16 +310,7 @@ func FromArray[
 }
 
 func FromEntries[M ~map[K]V, GT ~[]pair.Pair[K, V], K comparable, V any](fa GT) M {
-	// shortcut for empty arrays
-	if RAG.IsEmpty(fa) {
-		return nil
-	}
-	// proceed
-	m := make(M)
-	for _, t := range fa {
-		upsertAtReadWrite(m, pair.Head(t), pair.Tail(t))
-	}
-	return m
+	return FromArray[GT, M](Mg.Second[V]())(fa)
 }
 
 func duplicate[M ~map[K]V, K comparable, V any](r M) M {
@@ -502,9 +345,7 @@ func upsertAtReadWrite[M ~map[K]V, K comparable, V any](r M, k K, v V) M {
 }
 
 func UpsertAt[M ~map[K]V, K comparable, V any](k K, v V) func(M) M {
-	return func(ma M) M {
-		return upsertAt(ma, k, v)
-	}
+	return F.Bind23of3(upsertAt[M, K, V])(k, v)
 }
 
 func DeleteAt[M ~map[K]V, K comparable, V any](k K) func(M) M {
@@ -517,28 +358,19 @@ func Singleton[M ~map[K]V, K comparable, V any](k K, v V) M {
 
 func filterMapWithIndex[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](fa M, f func(K, V1) O.Option[V2]) N {
 	return G.ReduceWithIndex(fa, func(key K, n N, value V1) N {
-		return O.MonadFold(f(key, value), F.Constant(n), func(v V2) N {
-			return upsertAtReadWrite(n, key, v)
-		})
+		return O.MonadFold(f(key, value), F.Constant(n), F.Bind12of3(upsertAtReadWrite[N, K, V2])(n, key))
 	}, make(N))
 }
 
 func filterWithIndex[M ~map[K]V, K comparable, V any](fa M, f func(K, V) bool) M {
 	return filterMapWithIndex[M, M](fa, func(k K, v V) O.Option[V] {
-		if f(k, v) {
-			return O.Of(v)
-		}
-		return O.None[V]()
+		return O.FromPredicate(F.Bind1st(f, k))(v)
 	})
-}
-
-func filter[M ~map[K]V, K comparable, V any](fa M, f func(K) bool) M {
-	return filterWithIndex(fa, F.Ignore2of2[V](f))
 }
 
 // Filter creates a new map with only the elements that match the predicate
 func Filter[M ~map[K]V, K comparable, V any](f func(K) bool) func(M) M {
-	return F.Bind2nd(filter[M, K, V], f)
+	return FilterWithIndex[M](F.Ignore2of2[V](f))
 }
 
 // FilterWithIndex creates a new map with only the elements that match the predicate
@@ -553,7 +385,7 @@ func FilterMapWithIndex[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](f fu
 
 // FilterMap creates a new map with only the elements for which the transformation function creates a Some
 func FilterMap[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](f func(V1) O.Option[V2]) func(M) N {
-	return F.Bind2nd(filterMapWithIndex[M, N, K, V1, V2], F.Ignore1of2[K](f))
+	return FilterMapWithIndex[M, N](F.Ignore1of2[K](f))
 }
 
 // Flatten converts a nested map into a regular map
@@ -574,13 +406,7 @@ func FilterChainWithIndex[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](m 
 
 // FilterChain creates a new map with only the elements for which the transformation function creates a Some
 func FilterChain[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](m Mo.Monoid[N]) func(func(V1) O.Option[N]) func(M) N {
-	flatten := Flatten[map[K]N](m)
-	return func(f func(V1) O.Option[N]) func(M) N {
-		return F.Flow2(
-			FilterMap[M, map[K]N](f),
-			flatten,
-		)
-	}
+	return F.Flow2(F.Ignore1of2[K, func(V1) O.Option[N]], FilterChainWithIndex[M](m))
 }
 
 // IsNil checks if the map is set to nil
@@ -598,12 +424,15 @@ func ConstNil[M ~map[K]V, K comparable, V any]() M {
 	return M(nil)
 }
 
-func FoldMap[AS ~map[K]A, K comparable, A, B any](m Mo.Monoid[B]) func(func(A) B) func(AS) B {
-	return func(f func(A) B) func(AS) B {
-		return Reduce[AS](func(cur B, a A) B {
-			return m.Concat(cur, f(a))
-		}, m.Empty())
+// concatMap returns a reducer that appends f(k, a) to the accumulator using the monoid.
+func concatMap[K, A, B any](m Mo.Monoid[B], f func(K, A) B) func(K, B, A) B {
+	return func(k K, cur B, a A) B {
+		return m.Concat(cur, f(k, a))
 	}
+}
+
+func FoldMap[AS ~map[K]A, K comparable, A, B any](m Mo.Monoid[B]) func(func(A) B) func(AS) B {
+	return F.Flow2(F.Ignore1of2[K, func(A) B], FoldMapWithIndex[AS](m))
 }
 
 func Fold[AS ~map[K]A, K comparable, A any](m Mo.Monoid[A]) func(AS) A {
@@ -612,17 +441,16 @@ func Fold[AS ~map[K]A, K comparable, A any](m Mo.Monoid[A]) func(AS) A {
 
 func FoldMapWithIndex[AS ~map[K]A, K comparable, A, B any](m Mo.Monoid[B]) func(func(K, A) B) func(AS) B {
 	return func(f func(K, A) B) func(AS) B {
-		return ReduceWithIndex[AS](func(k K, cur B, a A) B {
-			return m.Concat(cur, f(k, a))
-		}, m.Empty())
+		return ReduceWithIndex[AS](concatMap(m, f), m.Empty())
 	}
 }
 
 func ReduceOrdWithIndex[M ~map[K]V, K comparable, V, R any](o ord.Ord[K]) func(func(K, R, V) R, R) func(M) R {
+	toEntries := ToEntriesOrd[M, []pair.Pair[K, V]](o)
 	return func(f func(K, R, V) R, initial R) func(M) R {
-		return func(m M) R {
-			return reduceOrd(o, m, f, initial)
-		}
+		return F.Flow2(toEntries, F.Bind23of3(RAG.Reduce[[]pair.Pair[K, V], pair.Pair[K, V], R])(func(cur R, e pair.Pair[K, V]) R {
+			return f(pair.Head(e), cur, pair.Tail(e))
+		}, initial))
 	}
 }
 
@@ -634,13 +462,9 @@ func ReduceOrd[M ~map[K]V, K comparable, V, R any](o ord.Ord[K]) func(func(R, V)
 }
 
 func FoldMapOrd[AS ~map[K]A, K comparable, A, B any](o ord.Ord[K]) func(m Mo.Monoid[B]) func(func(A) B) func(AS) B {
-	red := ReduceOrd[AS, K, A, B](o)
+	fm := FoldMapOrdWithIndex[AS, K, A, B](o)
 	return func(m Mo.Monoid[B]) func(func(A) B) func(AS) B {
-		return func(f func(A) B) func(AS) B {
-			return red(func(cur B, a A) B {
-				return m.Concat(cur, f(a))
-			}, m.Empty())
-		}
+		return F.Flow2(F.Ignore1of2[K, func(A) B], fm(m))
 	}
 }
 
@@ -655,9 +479,7 @@ func FoldMapOrdWithIndex[AS ~map[K]A, K comparable, A, B any](o ord.Ord[K]) func
 	red := ReduceOrdWithIndex[AS, K, A, B](o)
 	return func(m Mo.Monoid[B]) func(func(K, A) B) func(AS) B {
 		return func(f func(K, A) B) func(AS) B {
-			return red(func(k K, cur B, a A) B {
-				return m.Concat(cur, f(k, a))
-			}, m.Empty())
+			return red(concatMap(m, f), m.Empty())
 		}
 	}
 }

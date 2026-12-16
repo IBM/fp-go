@@ -16,49 +16,35 @@
 package generic
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	M "github.com/IBM/fp-go/v2/monoid"
 	S "github.com/IBM/fp-go/v2/semigroup"
 )
 
+// fromSemigroup turns a semigroup on maps into a monoid with the empty map as identity.
+func fromSemigroup[N ~map[K]V, K comparable, V any](s S.Semigroup[N]) M.Monoid[N] {
+	return M.MakeMonoid(s.Concat, Empty[N]())
+}
+
 func UnionMonoid[N ~map[K]V, K comparable, V any](s S.Semigroup[V]) M.Monoid[N] {
-	return M.MakeMonoid(
-		UnionSemigroup[N](s).Concat,
-		Empty[N](),
-	)
+	return fromSemigroup(UnionSemigroup[N](s))
 }
 
 func UnionLastMonoid[N ~map[K]V, K comparable, V any]() M.Monoid[N] {
-	return M.MakeMonoid(
-		unionLast[N],
-		Empty[N](),
-	)
+	return fromSemigroup(UnionLastSemigroup[N]())
 }
 
 func UnionFirstMonoid[N ~map[K]V, K comparable, V any]() M.Monoid[N] {
-	return M.MakeMonoid(
-		F.Swap(unionLast[N]),
-		Empty[N](),
-	)
+	return fromSemigroup(UnionFirstSemigroup[N]())
 }
 
 func IntersectionMonoid[N ~map[K]V, K comparable, V any](s S.Semigroup[V]) M.Monoid[N] {
-	return M.MakeMonoid(
-		IntersectionSemigroup[N](s).Concat,
-		Empty[N](),
-	)
+	return fromSemigroup(IntersectionSemigroup[N](s))
 }
 
 func IntersectionLastMonoid[N ~map[K]V, K comparable, V any]() M.Monoid[N] {
-	return M.MakeMonoid(
-		IntersectionLastSemigroup[N]().Concat,
-		Empty[N](),
-	)
+	return fromSemigroup(IntersectionLastSemigroup[N]())
 }
 
 func IntersectionFirstMonoid[N ~map[K]V, K comparable, V any]() M.Monoid[N] {
-	return M.MakeMonoid(
-		IntersectionFirstSemigroup[N]().Concat,
-		Empty[N](),
-	)
+	return fromSemigroup(IntersectionFirstSemigroup[N]())
 }
