@@ -25,11 +25,6 @@ import (
 	RIO "github.com/IBM/fp-go/v2/readerio"
 )
 
-const (
-	// useParallel is the feature flag to control if we use the parallel or the sequential implementation of ap
-	useParallel = true
-)
-
 // MonadMap transforms the success value of a [ReaderIO] using the provided function.
 // If the computation fails, the error is propagated unchanged.
 //
@@ -195,8 +190,7 @@ func MonadApPar[B, A any](fab ReaderIO[func(A) B], fa ReaderIO[A]) ReaderIO[B] {
 }
 
 // MonadAp implements applicative application for [ReaderIO].
-// By default, it uses parallel execution ([MonadApPar]) but can be configured to use
-// sequential execution ([MonadApSeq]) via the useParallel constant.
+// It uses parallel execution, see [MonadApPar]; use [MonadApSeq] for sequential execution.
 //
 // Parameters:
 //   - fab: ReaderIO containing a function
@@ -206,11 +200,7 @@ func MonadApPar[B, A any](fab ReaderIO[func(A) B], fa ReaderIO[A]) ReaderIO[B] {
 //
 //go:inline
 func MonadAp[B, A any](fab ReaderIO[func(A) B], fa ReaderIO[A]) ReaderIO[B] {
-	// dispatch to the configured version
-	if useParallel {
-		return MonadApPar(fab, fa)
-	}
-	return MonadApSeq(fab, fa)
+	return RIO.MonadAp(fab, fa)
 }
 
 // MonadApSeq implements sequential applicative application for [ReaderIO].
@@ -692,13 +682,28 @@ func ReadIO[A any](r IO[context.Context]) func(ReaderIO[A]) IO[A] {
 //	)
 func Local[A, R any](f pair.Kleisli[context.CancelFunc, R, context.Context]) RIO.Kleisli[R, ReaderIO[A], A] {
 	return func(rr ReaderIO[A]) RIO.ReaderIO[R, A] {
+		run := runCancel(rr)
 		return func(r R) IO[A] {
 			return func() A {
-				otherCancel, otherCtx := pair.Unpack(f(r))
-				defer otherCancel()
-				return rr(otherCtx)()
+				return run(f(r))
 			}
 		}
+	}
+}
+
+// runCancel runs rr with the derived context and calls the cancel function when rr completes (also on panic).
+func runCancel[A any](rr ReaderIO[A]) func(ContextCancel) A {
+	return func(cc ContextCancel) A {
+		cancel, ctx := pair.Unpack(cc)
+		defer cancel()
+		return rr(ctx)()
+	}
+}
+
+// withCancel adapts a context constructor such as [context.WithTimeout] to the transformation expected by [Local].
+func withCancel[T any](f func(context.Context, T) (context.Context, context.CancelFunc), t T) func(context.Context) ContextCancel {
+	return func(ctx context.Context) ContextCancel {
+		return pair.Swap(pair.MakePair(f(ctx, t)))
 	}
 }
 
@@ -755,10 +760,7 @@ func Local[A, R any](f pair.Kleisli[context.CancelFunc, R, context.Context]) RIO
 //	)
 //	data := result(t.Context())()  // Returns Data{Value: "quick"}
 func WithTimeout[A any](timeout time.Duration) Operator[A, A] {
-	return Local[A](func(ctx context.Context) ContextCancel {
-		newCtx, cancelFct := context.WithTimeout(ctx, timeout)
-		return pair.MakePair(cancelFct, newCtx)
-	})
+	return Local[A](withCancel(context.WithTimeout, timeout))
 }
 
 // WithDeadline adds an absolute deadline to the context for a ReaderIO computation.
@@ -820,10 +822,7 @@ func WithTimeout[A any](timeout time.Duration) Operator[A, A] {
 //	)
 //	data := result(parentCtx)()  // Will use parent's 1-hour deadline
 func WithDeadline[A any](deadline time.Time) Operator[A, A] {
-	return Local[A](func(ctx context.Context) ContextCancel {
-		newCtx, cancelFct := context.WithDeadline(ctx, deadline)
-		return pair.MakePair(cancelFct, newCtx)
-	})
+	return Local[A](withCancel(context.WithDeadline, deadline))
 }
 
 // Delay creates an operation that passes in the value after some delay
