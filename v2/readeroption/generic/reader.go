@@ -47,7 +47,7 @@ func FromReader[GA ~func(E) A, GEA ~func(E) O.Option[A], E, A any](r GA) GEA {
 }
 
 func MonadMap[GEA ~func(E) O.Option[A], GEB ~func(E) O.Option[B], E, A, B any](fa GEA, f func(A) B) GEB {
-	return readert.MonadMap[GEA, GEB](O.MonadMap[A, B], fa, f)
+	return Map[GEA, GEB](f)(fa)
 }
 
 func Map[GEA ~func(E) O.Option[A], GEB ~func(E) O.Option[B], E, A, B any](f func(A) B) func(GEA) GEB {
@@ -63,7 +63,7 @@ func Chain[GEA ~func(E) O.Option[A], GEB ~func(E) O.Option[B], E, A, B any](f fu
 }
 
 func Of[GEA ~func(E) O.Option[A], E, A any](a A) GEA {
-	return readert.MonadOf[GEA](O.Of[A], a)
+	return Some[GEA](a)
 }
 
 func MonadAp[GEA ~func(E) O.Option[A], GEB ~func(E) O.Option[B], GEFAB ~func(E) O.Option[func(A) B], E, A, B any](fab GEFAB, fa GEA) GEB {

@@ -56,7 +56,7 @@ func FromReader[GA ~func(E) A, GEA ~func(E) ET.Either[L, A], L, E, A any](r GA) 
 }
 
 func MonadMap[GEA ~func(E) ET.Either[L, A], GEB ~func(E) ET.Either[L, B], L, E, A, B any](fa GEA, f func(A) B) GEB {
-	return readert.MonadMap[GEA, GEB](ET.MonadMap[L, A, B], fa, f)
+	return Map[GEA, GEB](f)(fa)
 }
 
 func Map[GEA ~func(E) ET.Either[L, A], GEB ~func(E) ET.Either[L, B], L, E, A, B any](f func(A) B) func(GEA) GEB {
@@ -76,8 +76,7 @@ func MonadChainReaderK[
 	GEB ~func(E) ET.Either[L, B],
 	GB ~func(E) B,
 	L, E, A, B any](ma GEA, f func(A) GB) GEB {
-
-	return MonadChain(ma, F.Flow2(f, FromReader[GB, GEB, L, E, B]))
+	return ChainReaderK[GEA, GEB](f)(ma)
 }
 
 func ChainReaderK[
@@ -85,11 +84,11 @@ func ChainReaderK[
 	GEB ~func(E) ET.Either[L, B],
 	GB ~func(E) B,
 	L, E, A, B any](f func(A) GB) func(GEA) GEB {
-	return Chain[GEA](F.Flow2(f, FromReader[GB, GEB, L, E, B]))
+	return FR.ChainReaderK(Chain[GEA, GEB, L, E, A, B], FromReader[GB, GEB, L, E, B], f)
 }
 
 func Of[GEA ~func(E) ET.Either[L, A], L, E, A any](a A) GEA {
-	return readert.MonadOf[GEA](ET.Of[L, A], a)
+	return Right[GEA](a)
 }
 
 func MonadAp[GEA ~func(E) ET.Either[L, A], GEB ~func(E) ET.Either[L, B], GEFAB ~func(E) ET.Either[L, func(A) B], L, E, A, B any](fab GEFAB, fa GEA) GEB {
@@ -155,7 +154,7 @@ func Flatten[GEA ~func(E) ET.Either[L, A], GGA ~func(E) ET.Either[L, GEA], L, E,
 }
 
 func MonadBiMap[GA ~func(E) ET.Either[E1, A], GB ~func(E) ET.Either[E2, B], E, E1, E2, A, B any](fa GA, f func(E1) E2, g func(A) B) GB {
-	return eithert.MonadBiMap(R.MonadMap[GA, GB, E, ET.Either[E1, A], ET.Either[E2, B]], fa, f, g)
+	return BiMap[GA, GB](f, g)(fa)
 }
 
 // BiMap maps a pair of functions over the two type arguments of the bifunctor.
