@@ -21,13 +21,7 @@ import (
 
 // MonadApFirst combines two effectful actions, keeping only the result of the first.
 func MonadApFirst[A, E, B any](first IOEither[E, A], second IOEither[E, B]) IOEither[E, A] {
-	return apply.MonadApFirst(
-		MonadAp[A, E, B],
-		MonadMap[E, A, func(B) A],
-
-		first,
-		second,
-	)
+	return ApFirst[A](second)(first)
 }
 
 // ApFirst combines two effectful actions, keeping only the result of the first.
@@ -42,13 +36,7 @@ func ApFirst[A, E, B any](second IOEither[E, B]) Operator[E, A, A] {
 
 // MonadApSecond combines two effectful actions, keeping only the result of the second.
 func MonadApSecond[A, E, B any](first IOEither[E, A], second IOEither[E, B]) IOEither[E, B] {
-	return apply.MonadApSecond(
-		MonadAp[B, E, B],
-		MonadMap[E, A, func(B) B],
-
-		first,
-		second,
-	)
+	return ApSecond[A](second)(first)
 }
 
 // ApSecond combines two effectful actions, keeping only the result of the second.

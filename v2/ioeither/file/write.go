@@ -18,6 +18,8 @@ package file
 import (
 	"io"
 
+	F "github.com/IBM/fp-go/v2/function"
+	I "github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/ioeither"
 )
 
@@ -43,14 +45,7 @@ func onWriteAll[W io.Writer](data []byte) Kleisli[error, W, []byte] {
 //	)
 //	result := writeOp() // Either[error, []byte]
 func WriteAll[W io.WriteCloser](data []byte) Operator[error, W, []byte] {
-	onWrite := onWriteAll[W](data)
-	return func(onCreate IOEither[error, W]) IOEither[error, []byte] {
-		return ioeither.WithResource[[]byte](
-			onCreate,
-			Close[W])(
-			onWrite,
-		)
-	}
+	return F.Flow2(Write[[]byte, W], I.Flap[IOEither[error, []byte]](onWriteAll[W](data)))
 }
 
 // Write creates a resource-safe writer that automatically manages the lifecycle of a WriteCloser.

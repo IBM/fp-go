@@ -51,7 +51,7 @@ var (
 	makeRequest = F.Bind13of3(MakeRequest)
 
 	// specialize
-	MakeGetRequest = makeRequest("GET", nil)
+	MakeGetRequest = makeRequest(http.MethodGet, nil)
 )
 
 // MakeBodyRequest creates a request that carries a body

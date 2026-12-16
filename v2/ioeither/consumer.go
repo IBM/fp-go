@@ -79,7 +79,7 @@ import "github.com/IBM/fp-go/v2/io"
 //	    ioeither.Map[error](func(struct{}) int { return len(successfulValues) }),
 //	)
 //	count := pipeline() // Returns Right(1), successfulValues contains [100]
-func ChainConsumer[E, A any](c Consumer[A]) Operator[E, A, struct{}] {
+func ChainConsumer[E, A any](c Consumer[A]) Operator[E, A, Void] {
 	return ChainIOK[E](io.FromConsumer(c))
 }
 
