@@ -16,15 +16,11 @@
 package statereaderioeither
 
 import (
+	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/pair"
 	"github.com/IBM/fp-go/v2/readerioeither"
 )
-
-func uncurryState[S, R, E, A, B any](f func(A) readerioeither.Kleisli[R, E, S, B]) readerioeither.Kleisli[R, E, Pair[S, A], B] {
-	return func(r Pair[S, A]) ReaderIOEither[R, E, B] {
-		return f(pair.Tail(r))(pair.Head(r))
-	}
-}
 
 // WithResource constructs a function that creates a resource with state management, operates on it, and then releases the resource.
 // This ensures proper resource cleanup even in the presence of errors, following the Resource Acquisition Is Initialization (RAII) pattern.
@@ -70,11 +66,8 @@ func WithResource[A, S, R, E, RES, ANY any](
 	onCreate StateReaderIOEither[S, R, E, RES],
 	onRelease Kleisli[S, R, E, RES, ANY],
 ) Kleisli[S, R, E, Kleisli[S, R, E, RES, A], A] {
-	release := uncurryState(onRelease)
+	withRelease := F.Bind2nd(readerioeither.WithResource[Pair[S, A], R, E, Pair[S, RES], Pair[S, ANY]], pair.Merge(onRelease))
 	return func(f Kleisli[S, R, E, RES, A]) StateReaderIOEither[S, R, E, A] {
-		use := uncurryState(f)
-		return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
-			return readerioeither.WithResource[Pair[S, A]](onCreate(s), release)(use)
-		}
+		return F.Flow3(onCreate, withRelease, identity.Ap[ReaderIOEither[R, E, Pair[S, A]]](pair.Merge(f)))
 	}
 }
