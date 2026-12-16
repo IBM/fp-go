@@ -51,7 +51,7 @@ func Ap[B, A any](fa A) Operator[func(A) B, B] {
 // Implements the Fantasy Land Functor specification:
 // https://github.com/fantasyland/fantasy-land?tab=readme-ov-file#functor
 func MonadMap[A, B any](fa A, f func(A) B) B {
-	return f(fa)
+	return Map(f)(fa)
 }
 
 // Map transforms a value using a function.
@@ -68,8 +68,8 @@ func Map[A, B any](f func(A) B) Operator[A, B] {
 // MonadMapTo replaces a value with a constant, ignoring the input.
 //
 // This is the uncurried version of MapTo.
-func MonadMapTo[A, B any](_ A, b B) B {
-	return b
+func MonadMapTo[A, B any](fa A, b B) B {
+	return MapTo[A](b)(fa)
 }
 
 // MapTo replaces any value with a constant value.
@@ -101,7 +101,7 @@ func Of[A any](a A) A {
 // Implements the Fantasy Land Chain specification:
 // https://github.com/fantasyland/fantasy-land?tab=readme-ov-file#chain
 func MonadChain[A, B any](ma A, f Kleisli[A, B]) B {
-	return f(ma)
+	return Chain(f)(ma)
 }
 
 // Chain applies a Kleisli arrow to a value.
@@ -123,7 +123,7 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 //
 // This is the uncurried version of ChainFirst.
 func MonadChainFirst[A, B any](fa A, f Kleisli[A, B]) A {
-	return chain.MonadChainFirst(MonadChain[A, A], MonadMap[B, A], fa, f)
+	return ChainFirst(f)(fa)
 }
 
 // ChainFirst executes a computation for its effect but returns the original value.
@@ -139,7 +139,7 @@ func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
 //
 // This is the uncurried version of Flap.
 func MonadFlap[B, A any](fab func(A) B, a A) B {
-	return functor.MonadFlap(MonadMap[func(A) B, B], fab, a)
+	return Flap[B](a)(fab)
 }
 
 // Flap applies a value to a function, flipping the normal application order.
