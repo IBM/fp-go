@@ -64,10 +64,5 @@ func Deref[A any](a *A) A {
 // Returns:
 //   - a function from *A to A that returns *a when a is non-nil, or zero() otherwise
 func DerefSafe[A any](zero func() A) func(*A) A {
-	return func(a *A) A {
-		if a == nil {
-			return zero()
-		}
-		return *a
-	}
+	return Ternary(IsNil[A], Ignore1of1[*A](zero), Deref[A])
 }
