@@ -62,11 +62,9 @@ import (
 func LoggingCallbacks(loggers ...*log.Logger) (func(string, ...any), func(string, ...any)) {
 	switch len(loggers) {
 	case 0:
-		def := log.Default()
-		return def.Printf, def.Printf
+		return LoggingCallbacks(log.Default())
 	case 1:
-		log0 := loggers[0]
-		return log0.Printf, log0.Printf
+		return LoggingCallbacks(loggers[0], loggers[0])
 	default:
 		return loggers[0].Printf, loggers[1].Printf
 	}
@@ -140,8 +138,6 @@ var (
 func GetLoggerFromContext(ctx context.Context) *slog.Logger {
 	return common.OptionGetOrElse(globalLogger.Load)(getLoggerFromContext(ctx))
 }
-
-func noop() {}
 
 // WithLogger returns a Kleisli arrow that adds a logger to a context.
 // A Kleisli arrow transforms a context into a ContextCancel pair containing

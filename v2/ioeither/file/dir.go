@@ -18,7 +18,7 @@ package file
 import (
 	"os"
 
-	"github.com/IBM/fp-go/v2/ioeither"
+	F "github.com/IBM/fp-go/v2/function"
 )
 
 // MkdirAll creates a directory and all necessary parent directories with the specified permissions.
@@ -38,9 +38,7 @@ import (
 //	mkdirOp := MkdirAll("/tmp/my/nested/dir", 0755)
 //	result := mkdirOp() // Either[error, string]
 func MkdirAll(path string, perm os.FileMode) IOEither[error, string] {
-	return ioeither.TryCatchError(func() (string, error) {
-		return path, os.MkdirAll(path, perm)
-	})
+	return fromErrorK(F.Bind2nd(os.MkdirAll, perm))(path)
 }
 
 // Mkdir creates a single directory with the specified permissions.
@@ -60,7 +58,5 @@ func MkdirAll(path string, perm os.FileMode) IOEither[error, string] {
 //	mkdirOp := Mkdir("/tmp/mydir", 0755)
 //	result := mkdirOp() // Either[error, string]
 func Mkdir(path string, perm os.FileMode) IOEither[error, string] {
-	return ioeither.TryCatchError(func() (string, error) {
-		return path, os.Mkdir(path, perm)
-	})
+	return fromErrorK(F.Bind2nd(os.Mkdir, perm))(path)
 }

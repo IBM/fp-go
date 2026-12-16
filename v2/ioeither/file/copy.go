@@ -19,9 +19,17 @@ import (
 	"io"
 	"os"
 
-	"github.com/IBM/fp-go/v2/either"
+	FL "github.com/IBM/fp-go/v2/file"
 	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/ioeither"
+	"github.com/IBM/fp-go/v2/reader"
+)
+
+// copyFrom copies everything from a source file into a destination file
+var copyFrom = F.Flow3(
+	FL.ToReader[*os.File],
+	F.Flip(F.Curry2(ioeither.Eitherize2(io.Copy))),
+	reader.Local[IOEither[error, int64]](FL.ToWriter[*os.File]),
 )
 
 // CopyFile copies a file from source to destination path with proper resource management.
@@ -58,18 +66,11 @@ import (
 //	    }),
 //	)("/path/to/destination.txt")()
 func CopyFile(src string) func(dst string) IOEither[error, string] {
-	withSrc := ioeither.WithResource[int64](Open(src), Close)
+	withSrc := ioeither.WithResource[int64](Open(src), Close[*os.File])
 	return func(dst string) IOEither[error, string] {
-		withDst := ioeither.WithResource[int64](Create(dst), Close)
-
-		return F.Pipe1(
-			withSrc(func(srcFile *os.File) IOEither[error, int64] {
-				return withDst(func(dstFile *os.File) IOEither[error, int64] {
-					return func() Either[error, int64] {
-						return either.TryCatchError(io.Copy(dstFile, srcFile))
-					}
-				})
-			}),
+		return F.Pipe2(
+			F.Flow2(copyFrom, ioeither.WithResource[int64](Create(dst), Close[*os.File])),
+			withSrc,
 			ioeither.MapTo[error, int64](dst),
 		)
 	}

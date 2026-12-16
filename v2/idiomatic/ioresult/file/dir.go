@@ -17,18 +17,16 @@ package file
 
 import (
 	"os"
+
+	F "github.com/IBM/fp-go/v2/function"
 )
 
 // MkdirAll create a sequence of directories, see [os.MkdirAll]
 func MkdirAll(path string, perm os.FileMode) IOResult[string] {
-	return func() (string, error) {
-		return path, os.MkdirAll(path, perm)
-	}
+	return fromErrorK(F.Bind2nd(os.MkdirAll, perm))(path)
 }
 
 // Mkdir create a directory, see [os.Mkdir]
 func Mkdir(path string, perm os.FileMode) IOResult[string] {
-	return func() (string, error) {
-		return path, os.Mkdir(path, perm)
-	}
+	return fromErrorK(F.Bind2nd(os.Mkdir, perm))(path)
 }

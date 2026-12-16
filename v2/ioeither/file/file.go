@@ -74,20 +74,23 @@ var (
 	UserHomeDir = ioeither.Eitherize0(os.UserHomeDir)()
 )
 
-// WriteFile writes a data blob to a file
-func WriteFile(dstName string, perm os.FileMode) Kleisli[error, []byte, []byte] {
-	return func(data []byte) IOEither[error, []byte] {
-		return ioeither.TryCatchError(func() ([]byte, error) {
-			return data, os.WriteFile(dstName, data, perm)
+// fromErrorK lifts a function that only reports an error into a [Kleisli] that yields its input on success
+func fromErrorK[A any](f func(A) error) Kleisli[error, A, A] {
+	return func(a A) IOEither[error, A] {
+		return ioeither.TryCatchError(func() (A, error) {
+			return a, f(a)
 		})
 	}
 }
 
+// WriteFile writes a data blob to a file
+func WriteFile(dstName string, perm os.FileMode) Kleisli[error, []byte, []byte] {
+	return fromErrorK(F.Bind13of3(os.WriteFile)(dstName, perm))
+}
+
 // Remove removes a file by name
 func Remove(name string) IOEither[error, string] {
-	return ioeither.TryCatchError(func() (string, error) {
-		return name, os.Remove(name)
-	})
+	return fromErrorK(os.Remove)(name)
 }
 
 // Close closes an object

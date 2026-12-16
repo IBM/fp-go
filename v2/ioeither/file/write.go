@@ -18,18 +18,22 @@ package file
 import (
 	"io"
 
+	FL "github.com/IBM/fp-go/v2/file"
 	F "github.com/IBM/fp-go/v2/function"
 	I "github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/ioeither"
 )
 
+// write is the eitherized [io.Writer.Write]
+var write = ioeither.Eitherize2(io.Writer.Write)
+
+// onWriteAll writes data into a writer and yields data on success
 func onWriteAll[W io.Writer](data []byte) Kleisli[error, W, []byte] {
-	return func(w W) IOEither[error, []byte] {
-		return ioeither.TryCatchError(func() ([]byte, error) {
-			_, err := w.Write(data)
-			return data, err
-		})
-	}
+	return F.Flow3(
+		FL.ToWriter[W],
+		F.Bind2nd(write, data),
+		ioeither.MapTo[error, int](data),
+	)
 }
 
 // WriteAll writes data to a WriteCloser and ensures it is properly closed.
