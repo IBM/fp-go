@@ -53,6 +53,7 @@ import (
 
 	F "github.com/IBM/fp-go/v2/function"
 	O "github.com/IBM/fp-go/v2/option"
+	"github.com/IBM/fp-go/v2/reader"
 	R "github.com/IBM/fp-go/v2/retry"
 	"github.com/IBM/fp-go/v2/tailrec"
 )
@@ -81,23 +82,17 @@ func applyAndDelay[HKTSTATUS any](
 
 	policy R.RetryPolicy,
 ) func(status R.RetryStatus) HKTSTATUS {
-
-	apStatus := F.Bind1st(R.ApplyPolicy, policy)
-
-	return func(status R.RetryStatus) HKTSTATUS {
-		newStatus := apStatus(status)
-		ofNewStatus := monadOf(newStatus)
-		return F.Pipe2(
-			newStatus,
-			R.PreviousDelayLens.Get,
-			O.Fold(
-				F.Constant(ofNewStatus),
-				func(delay time.Duration) HKTSTATUS {
-					return monadDelay(delay)(ofNewStatus)
-				},
+	return F.Flow2(
+		F.Bind1st(R.ApplyPolicy, policy),
+		// delay the lifted status by its previous delay, if any
+		F.Pipe1(
+			F.Flow2(
+				R.PreviousDelayLens.Get,
+				O.Fold(F.Constant(F.Identity[HKTSTATUS]), monadDelay),
 			),
-		)
-	}
+			reader.Ap[HKTSTATUS](monadOf),
+		),
+	)
 }
 
 // Retrying implements a generic retry combinator that works with any monadic type.
@@ -191,36 +186,30 @@ func Retrying[HKTTRAMPOLINE, HKTA, HKTSTATUS, A any](
 	// delay callback
 	applyDelay := applyAndDelay(monadOfStatus, monadDelay, policy)
 
-	// function to check if we need to retry or not
-	checkForRetry := O.FromPredicate(check)
+	// stop with the result
+	land := F.Flow2(tailrec.Land[R.RetryStatus, A], monadOf)
 
-	// need some lazy init because we reference it in the chain
+	// bounce to the next iteration if the policy returned a delay, otherwise stop with the result
+	next := func(a A) func(R.RetryStatus) tailrec.Trampoline[R.RetryStatus, A] {
+		return F.Ternary(
+			F.Flow2(R.PreviousDelayLens.Get, O.IsSome[time.Duration]),
+			tailrec.Bounce[A, R.RetryStatus],
+			F.Constant1[R.RetryStatus](tailrec.Land[R.RetryStatus](a)),
+		)
+	}
+
 	retryFct := func(status R.RetryStatus) HKTTRAMPOLINE {
 		return F.Pipe2(
 			status,
 			action,
-			monadChain(func(a A) HKTTRAMPOLINE {
-				return F.Pipe3(
-					a,
-					checkForRetry,
-					O.Map(func(a A) HKTTRAMPOLINE {
-						return F.Pipe1(
-							applyDelay(status),
-							monadMapStatus(func(status R.RetryStatus) tailrec.Trampoline[R.RetryStatus, A] {
-								return F.Pipe2(
-									status,
-									R.PreviousDelayLens.Get,
-									O.Fold(
-										F.Constant(tailrec.Land[R.RetryStatus](a)),
-										F.Constant1[time.Duration](tailrec.Bounce[A](status)),
-									),
-								)
-							}),
-						)
-					}),
-					O.GetOrElse(F.Constant(monadOf(tailrec.Land[R.RetryStatus](a)))),
-				)
-			}),
+			monadChain(F.Ternary(
+				check,
+				// retry, applying the policy to the current status
+				func(a A) HKTTRAMPOLINE {
+					return F.Pipe1(applyDelay(status), monadMapStatus(next(a)))
+				},
+				land,
+			)),
 		)
 	}
 

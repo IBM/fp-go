@@ -369,6 +369,14 @@ func TestExtendOpenCircuitFromMakeCircuit(t *testing.T) {
 	})
 }
 
+// isResetTimeExceeded is the option.Kleisli flavour of canaryAllowed. It returns
+// Some(openState) when the circuit may transition to half-open at the given time and
+// None when it has to stay fully open.
+var isResetTimeExceeded = F.Flow2(
+	canaryAllowed,
+	option.FromPredicate[openState],
+)
+
 // TestIsResetTimeExceeded tests the isResetTimeExceeded function
 func TestIsResetTimeExceeded(t *testing.T) {
 	t.Run("returns Some when reset time is exceeded and no canary active", func(t *testing.T) {

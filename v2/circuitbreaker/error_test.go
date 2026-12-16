@@ -494,6 +494,20 @@ func TestComplexErrorScenarios(t *testing.T) {
 
 		assert.False(t, result, "HTTP 4xx should not open circuit even if wrapped")
 	})
+
+	t.Run("the first recognised error type decides", func(t *testing.T) {
+		testURL, _ := url.Parse("http://example.com")
+		httpErr := FH.StatusCodeError(&http.Response{
+			StatusCode: 404,
+			Request:    &http.Request{URL: testURL},
+			Body:       http.NoBody,
+		})
+
+		// the HTTP status wins over the infrastructure error of the network operation error
+		assert.False(t, shouldOpenCircuit(&net.OpError{Op: "dial", Err: fmt.Errorf("%w %w", httpErr, syscall.ECONNREFUSED)}))
+		// a network operation error decides by its underlying error, not by later classifiers
+		assert.False(t, shouldOpenCircuit(&net.OpError{Op: "dial", Err: fmt.Errorf("%w %w", syscall.EINVAL, &x509.UnknownAuthorityError{})}))
+	})
 }
 
 // Helper type for testing timeout errors
