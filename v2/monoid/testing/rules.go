@@ -20,10 +20,11 @@ import (
 
 	AR "github.com/IBM/fp-go/v2/internal/array"
 	M "github.com/IBM/fp-go/v2/monoid"
+	ST "github.com/IBM/fp-go/v2/semigroup/testing"
 	"github.com/stretchr/testify/assert"
 )
 
-func assertLaws[A any](t *testing.T, m M.Monoid[A]) func(a A) bool {
+func assertIdentity[A any](t *testing.T, m M.Monoid[A]) func(a A) bool {
 	e := m.Empty()
 	return func(a A) bool {
 		return assert.Equal(t, a, m.Concat(a, e), "Monoid right identity") &&
@@ -31,13 +32,15 @@ func assertLaws[A any](t *testing.T, m M.Monoid[A]) func(a A) bool {
 	}
 }
 
-// AssertLaws asserts the monoid laws for a dataset
+// AssertLaws asserts the monoid laws for a dataset: left and right identity for every
+// element, and associativity for every triple of elements.
 func AssertLaws[A any](t *testing.T, m M.Monoid[A]) func(data []A) bool {
-	law := assertLaws(t, m)
+	law := assertIdentity(t, m)
+	assoc := ST.AssertAssociativity[A](t, m)
 
 	return func(data []A) bool {
 		return AR.Reduce(data, func(result bool, value A) bool {
 			return result && law(value)
-		}, true)
+		}, true) && assoc(data)
 	}
 }

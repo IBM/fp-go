@@ -33,14 +33,6 @@ type Semigroup[A any] interface {
 	M.Magma[A]
 }
 
-type semigroup[A any] struct {
-	c func(A, A) A
-}
-
-func (self semigroup[A]) Concat(x, y A) A {
-	return self.c(x, y)
-}
-
 // MakeSemigroup creates a Semigroup from a binary operation function.
 // The provided function must be associative to form a valid semigroup.
 //
@@ -52,7 +44,7 @@ func (self semigroup[A]) Concat(x, y A) A {
 //	})
 //	result := strConcat.Concat("Hello, ", "World!")  // "Hello, World!"
 func MakeSemigroup[A any](c func(A, A) A) Semigroup[A] {
-	return semigroup[A]{c: c}
+	return M.MakeMagma(c)
 }
 
 // Reverse returns the dual of a Semigroup, obtained by swapping the arguments of Concat.
@@ -65,7 +57,7 @@ func MakeSemigroup[A any](c func(A, A) A) Semigroup[A] {
 //	result1 := sub.Concat(10, 3)      // 10 - 3 = 7
 //	result2 := reversed.Concat(10, 3) // 3 - 10 = -7
 func Reverse[A any](m Semigroup[A]) Semigroup[A] {
-	return MakeSemigroup(M.Reverse(m).Concat)
+	return M.Reverse[A](m)
 }
 
 // FunctionSemigroup lifts a Semigroup to work with functions that return values in that semigroup.

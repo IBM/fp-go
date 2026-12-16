@@ -72,8 +72,5 @@ func ApplicativeMonoid[A, HKTA, HKTFA any](
 	m Monoid[A],
 ) Monoid[HKTA] {
 
-	return MakeMonoid(
-		S.ApplySemigroup(fmap, fap, m).Concat,
-		fof(m.Empty()),
-	)
+	return monoid[HKTA]{S.ApplySemigroup(fmap, fap, m), fof(m.Empty())}
 }
