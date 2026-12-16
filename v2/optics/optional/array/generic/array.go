@@ -20,8 +20,8 @@ import (
 
 	AR "github.com/IBM/fp-go/v2/array/generic"
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/lazy"
 	C "github.com/IBM/fp-go/v2/internal/common"
+	"github.com/IBM/fp-go/v2/lazy"
 	OP "github.com/IBM/fp-go/v2/optics/optional"
 	O "github.com/IBM/fp-go/v2/option"
 )

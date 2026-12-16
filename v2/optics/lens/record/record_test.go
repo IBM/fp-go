@@ -18,9 +18,12 @@ package record
 import (
 	"testing"
 
+	EQ "github.com/IBM/fp-go/v2/eq"
 	F "github.com/IBM/fp-go/v2/function"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	LT "github.com/IBM/fp-go/v2/optics/lens/testing"
 	O "github.com/IBM/fp-go/v2/option"
+	RR "github.com/IBM/fp-go/v2/record"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -38,4 +41,25 @@ func TestAtKey(t *testing.T) {
 	assert.Equal(t, S{"a": 2, "b": 2}, sa.Set(O.Some(2))(S{"a": 1, "b": 2}))
 	assert.Equal(t, S{"a": 1, "b": 2}, sa.Set(O.Some(1))(S{"b": 2}))
 	assert.Equal(t, S{"b": 2}, sa.Set(O.None[int]())(S{"a": 1, "b": 2}))
+}
+
+func TestAtRecord(t *testing.T) {
+	at := AtRecord[int]("a")
+
+	assert.Equal(t, O.Some(1), at.Get(S{"a": 1}))
+	assert.Equal(t, O.None[int](), at.Get(S{}))
+	assert.Equal(t, S{"a": 2}, at.Set(O.Some(2))(S{}))
+	assert.Equal(t, S{}, at.Set(O.None[int]())(S{"a": 1}))
+}
+
+func TestAtRecord_Laws(t *testing.T) {
+	eqs := RR.Eq[string](EQ.FromStrictEquals[int]())
+	laws := LT.AssertLaws(t, O.Eq(EQ.FromStrictEquals[int]()), eqs)(AtRecord[int]("a"))
+	setSet := LT.LensSetSet[S, O.Option[int]](t, eqs)(AtRecord[int]("a"))
+	for _, s := range []S{{}, {"a": 1}, {"b": 2}, {"a": 1, "b": 2}} {
+		for _, a := range []O.Option[int]{O.Some(5), O.None[int]()} {
+			assert.True(t, laws(s, a))
+			assert.True(t, setSet(s, a, O.Some(7)))
+		}
+	}
 }

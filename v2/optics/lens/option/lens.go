@@ -2,6 +2,7 @@ package option
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readeroption"
@@ -45,10 +46,5 @@ func Modify[S any, FCT ~func(A) A, A any](f FCT) func(LensO[S, A]) Endomorphism[
 //	nameLens := FromNillableRef(L.MakeLensRef((*Street).GetName, (*Street).SetName))
 //	updated := Set[*Street]("Main")(nameLens)(street)
 func Set[S any, A any](a A) func(LensO[S, A]) Endomorphism[S] {
-
-	oa := option.Of(a)
-
-	return func(la LensO[S, A]) Endomorphism[S] {
-		return la.Set(oa)
-	}
+	return common.LensSet[S](option.Of(a))
 }
