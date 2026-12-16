@@ -72,24 +72,17 @@ func Take[U any](n int) Operator[U, U] {
 	if n <= 0 {
 		return F.Constant1[Seq[U]](Empty[U]())
 	}
-	return func(s Seq[U]) Seq[U] {
-		return func(yield Predicate[U]) {
-			i := 0
-			for u := range s {
-				if i >= n || !yield(u) {
-					return
-				}
-				i += 1
-			}
-		}
-	}
+	// the n-th element (index n-1) is the last one, so it is emitted inclusively without pulling another one
+	return takeWhile(func(i int, _ U) bool { return i < n }, false)
 }
 
-func takeWhile[U any](p Predicate[U], inclusive bool) Operator[U, U] {
+// takeWhile emits elements while the indexed predicate holds, optionally including the first failing element
+func takeWhile[U any](p func(int, U) bool, inclusive bool) Operator[U, U] {
 	return func(s Seq[U]) Seq[U] {
 		return func(yield func(U) bool) {
+			var i int
 			for u := range s {
-				if !p(u) {
+				if !p(i, u) {
 					if inclusive {
 						yield(u)
 					}
@@ -98,6 +91,7 @@ func takeWhile[U any](p Predicate[U], inclusive bool) Operator[U, U] {
 				if !yield(u) {
 					return
 				}
+				i++
 			}
 		}
 	}
@@ -167,7 +161,7 @@ func takeWhile[U any](p Predicate[U], inclusive bool) Operator[U, U] {
 //	)
 //	// yields: 2, 4, 6, 8 (stops when doubled value reaches 10)
 func TakeWhile[U any](p Predicate[U]) Operator[U, U] {
-	return takeWhile(p, false)
+	return takeWhile(F.Ignore1of2[int](p), false)
 }
 
 // TakeWhileInclusive returns an operator that emits elements from a sequence while a predicate is satisfied, including the first element that fails the predicate.
@@ -240,7 +234,7 @@ func TakeWhile[U any](p Predicate[U]) Operator[U, U] {
 //   - Take: Takes a fixed number of elements
 //   - SkipWhile: Skips elements while predicate is satisfied
 func TakeWhileInclusive[U any](p Predicate[U]) Operator[U, U] {
-	return takeWhile(p, true)
+	return takeWhile(F.Ignore1of2[int](p), true)
 }
 
 // SkipWhile returns an operator that skips elements from a sequence while a predicate is satisfied.

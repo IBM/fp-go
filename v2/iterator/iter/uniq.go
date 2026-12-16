@@ -16,7 +16,6 @@
 package iter
 
 import (
-	"github.com/IBM/fp-go/v2/function"
 	F "github.com/IBM/fp-go/v2/function"
 )
 
@@ -106,7 +105,7 @@ func Uniq[A any, K comparable](f func(A) K) Operator[A, A] {
 			for a := range s {
 				k := f(a)
 				if _, ok := items[k]; !ok {
-					items[k] = function.VOID
+					items[k] = F.VOID
 					if !yield(a) {
 						return
 					}

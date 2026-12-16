@@ -1,6 +1,7 @@
 package iter
 
 import (
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/option"
 )
 
@@ -50,18 +51,5 @@ import (
 //	last := iter.Last(filtered)
 //	// Returns: Some(3)
 func Last[U any](it Seq[U]) IOOption[U] {
-	none := option.None[U]()
-	return func() Option[U] {
-		var last U
-		found := false
-
-		for last = range it {
-			found = true
-		}
-
-		if !found {
-			return none
-		}
-		return option.Some(last)
-	}
+	return MonadReduce(it, F.Ignore1of2[Option[U]](option.Some[U]), option.None[U]())
 }
