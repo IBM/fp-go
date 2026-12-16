@@ -99,9 +99,7 @@ func Of2[T1, T2 any](e T2) func(T1) Tuple2[T1, T2] {
 //	)
 //	result := mapper(t) // Returns Tuple2[string, int]{F1: "10", F2: 5}
 func BiMap[E, G, A, B any](mapSnd func(E) G, mapFst func(A) B) func(Tuple2[A, E]) Tuple2[B, G] {
-	return func(t Tuple2[A, E]) Tuple2[B, G] {
-		return MakeTuple2(mapFst(First(t)), mapSnd(Second(t)))
-	}
+	return Map2(mapFst, mapSnd)
 }
 
 // marshalJSON marshals the tuple into a JSON array

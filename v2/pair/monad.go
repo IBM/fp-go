@@ -21,23 +21,14 @@ import (
 	"github.com/IBM/fp-go/v2/internal/monad"
 	"github.com/IBM/fp-go/v2/internal/pointed"
 	"github.com/IBM/fp-go/v2/monoid"
-	"github.com/IBM/fp-go/v2/semigroup"
 )
 
 type (
-	pairFunctorHead[A, B, A1 any] struct {
-	}
-
 	pairMonadHead[A, B, A1 any] struct {
-		s Semigroup[B]
 		m monoid.Monoid[B]
 	}
 
-	pairFunctorTail[A, B, B1 any] struct {
-	}
-
 	pairMonadTail[A, B, B1 any] struct {
-		s semigroup.Semigroup[A]
 		m monoid.Monoid[A]
 	}
 )
@@ -51,15 +42,11 @@ func (o *pairMonadHead[A, B, A1]) Map(f func(A) A1) func(Pair[A, B]) Pair[A1, B]
 }
 
 func (o *pairMonadHead[A, B, A1]) Chain(f func(A) Pair[A1, B]) func(Pair[A, B]) Pair[A1, B] {
-	return ChainHead(o.s, f)
+	return ChainHead(o.m, f)
 }
 
 func (o *pairMonadHead[A, B, A1]) Ap(fa Pair[A, B]) func(Pair[func(A) A1, B]) Pair[A1, B] {
-	return ApHead[B, A, A1](o.s, fa)
-}
-
-func (o *pairFunctorHead[A, B, A1]) Map(f func(A) A1) func(Pair[A, B]) Pair[A1, B] {
-	return MapHead[B](f)
+	return ApHead[B, A, A1](o.m, fa)
 }
 
 // MonadHead implements the monadic operations for [Pair] operating on the head value.
@@ -77,7 +64,7 @@ func (o *pairFunctorHead[A, B, A1]) Map(f func(A) A1) func(Pair[A, B]) Pair[A1, 
 //	monad := pair.MonadHead[int, string, int](stringMonoid)
 //	p := monad.Of(42)  // Pair[int, string]{42, ""}
 func MonadHead[A, B, A1 any](m monoid.Monoid[B]) monad.Monad[A, A1, Pair[A, B], Pair[A1, B], Pair[func(A) A1, B]] {
-	return &pairMonadHead[A, B, A1]{s: monoid.ToSemigroup(m), m: m}
+	return &pairMonadHead[A, B, A1]{m}
 }
 
 // PointedHead implements the pointed operations for [Pair] operating on the head value.
@@ -106,7 +93,7 @@ func PointedHead[A, B any](m monoid.Monoid[B]) pointed.Pointed[A, Pair[A, B]] {
 //	p := pair.MakePair(42, "hello")
 //	p2 := mapper(p)  // Pair[string, string]{"42", "hello"}
 func FunctorHead[A, B, A1 any]() functor.Functor[A, A1, Pair[A, B], Pair[A1, B]] {
-	return &pairFunctorHead[A, B, A1]{}
+	return &pairMonadHead[A, B, A1]{}
 }
 
 // ApplicativeHead implements the applicative operations for [Pair] operating on the head value.
@@ -138,15 +125,11 @@ func (o *pairMonadTail[A, B, B1]) Map(f func(B) B1) Operator[A, B, B1] {
 }
 
 func (o *pairMonadTail[A, B, B1]) Chain(f Kleisli[A, B, B1]) Operator[A, B, B1] {
-	return ChainTail(o.s, f)
+	return ChainTail(o.m, f)
 }
 
 func (o *pairMonadTail[A, B, B1]) Ap(fa Pair[A, B]) Operator[A, func(B) B1, B1] {
-	return ApTail[A, B, B1](o.s, fa)
-}
-
-func (o *pairFunctorTail[A, B, B1]) Map(f func(B) B1) Operator[A, B, B1] {
-	return MapTail[A](f)
+	return ApTail[A, B, B1](o.m, fa)
 }
 
 // MonadTail implements the monadic operations for [Pair] operating on the tail value.
@@ -161,7 +144,7 @@ func (o *pairFunctorTail[A, B, B1]) Map(f func(B) B1) Operator[A, B, B1] {
 //	monad := pair.MonadTail[string, int, int](intSum)
 //	p := monad.Of("hello")  // Pair[int, string]{0, "hello"}
 func MonadTail[B, A, B1 any](m monoid.Monoid[A]) monad.Monad[B, B1, Pair[A, B], Pair[A, B1], Pair[A, func(B) B1]] {
-	return &pairMonadTail[A, B, B1]{s: monoid.ToSemigroup(m), m: m}
+	return &pairMonadTail[A, B, B1]{m}
 }
 
 // PointedTail implements the pointed operations for [Pair] operating on the tail value.
@@ -187,7 +170,7 @@ func PointedTail[B, A any](m monoid.Monoid[A]) pointed.Pointed[B, Pair[A, B]] {
 //	p := pair.MakePair(5, "hello")
 //	p2 := mapper(p)  // Pair[int, int]{5, 5}
 func FunctorTail[B, A, B1 any]() functor.Functor[B, B1, Pair[A, B], Pair[A, B1]] {
-	return &pairFunctorTail[A, B, B1]{}
+	return &pairMonadTail[A, B, B1]{}
 }
 
 // ApplicativeTail implements the applicative operations for [Pair] operating on the tail value.
