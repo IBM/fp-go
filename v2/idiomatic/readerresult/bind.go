@@ -20,10 +20,10 @@ import (
 	"github.com/IBM/fp-go/v2/idiomatic/result"
 	AP "github.com/IBM/fp-go/v2/internal/apply"
 	C "github.com/IBM/fp-go/v2/internal/chain"
+	L "github.com/IBM/fp-go/v2/internal/common"
 	FE "github.com/IBM/fp-go/v2/internal/fromeither"
 	FR "github.com/IBM/fp-go/v2/internal/fromreader"
 	FC "github.com/IBM/fp-go/v2/internal/functor"
-	L "github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/reader"
 	RES "github.com/IBM/fp-go/v2/result"
 )
@@ -453,9 +453,7 @@ func BindResultK[R, S1, S2, T any](
 		Chain[R, S1, S2],
 		Map[R, T, S2],
 		setter,
-		func(s1 S1) ReaderResult[R, T] {
-			return FromResult[R](f(s1))
-		},
+		fromResultK[R](f),
 	)
 }
 

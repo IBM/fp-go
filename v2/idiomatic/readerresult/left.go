@@ -42,11 +42,7 @@ import (
 //   - ChainFirstLeft: The curried version
 //   - OrElse: Recovers from the error instead of observing it
 func MonadChainFirstLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error, B]) ReaderResult[R, A] {
-	return func(r R) (A, error) {
-		return result.ChainFirstLeft[A](func(err error) (B, error) {
-			return f(err)(r)
-		})(ma(r))
-	}
+	return ChainFirstLeft[A](f)(ma)
 }
 
 // ChainFirstLeft runs f on the error of a failed computation for its side effect and keeps
@@ -73,7 +69,7 @@ func MonadChainFirstLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error,
 //
 //go:inline
 func ChainFirstLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
-	return function.Bind2nd(MonadChainFirstLeft[R, A, B], f)
+	return fromOperatorReader(function.Flow2(runK(f), result.ChainFirstLeft[A, B]))
 }
 
 // MonadTapLeft is an alias for MonadChainFirstLeft.

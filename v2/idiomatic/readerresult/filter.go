@@ -15,7 +15,7 @@
 
 package readerresult
 
-import "github.com/IBM/fp-go/v2/either"
+import "github.com/IBM/fp-go/v2/idiomatic/result"
 
 // FilterOrElse filters a ReaderResult value based on a predicate in an idiomatic style.
 // If the ReaderResult computation succeeds and the predicate returns true, returns the original success value.
@@ -47,5 +47,5 @@ import "github.com/IBM/fp-go/v2/either"
 //
 //go:inline
 func FilterOrElse[R, A any](pred Predicate[A], onFalse func(A) error) Operator[R, A, A] {
-	return ChainEitherK[R](either.FromPredicate(pred, onFalse))
+	return ChainReaderK[R](result.FromPredicate(pred, onFalse))
 }

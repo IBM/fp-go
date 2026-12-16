@@ -17,7 +17,6 @@ package readerresult
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/idiomatic/result"
 	"github.com/IBM/fp-go/v2/reader"
 )
 
@@ -174,17 +173,7 @@ func SequenceReader[R1, R2, A any](ma ReaderResult[R2, Reader[R1, A]]) Kleisli[R
 func Traverse[R2, R1, A, B any](
 	f Kleisli[R1, A, B],
 ) func(ReaderResult[R2, A]) Kleisli[R2, R1, B] {
-	return func(rr ReaderResult[R2, A]) Kleisli[R2, R1, B] {
-		return func(r1 R1) ReaderResult[R2, B] {
-			return func(r2 R2) (B, error) {
-				a, err := rr(r2)
-				if err != nil {
-					return result.Left[B](err)
-				}
-				return f(a)(r1)
-			}
-		}
-	}
+	return function.Flip(function.Flow2(runK(f), ChainReaderK[R2, A, B]))
 }
 
 // TraverseReader transforms a ReaderResult computation by applying a Reader-based Kleisli arrow,
