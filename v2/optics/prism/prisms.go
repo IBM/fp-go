@@ -27,8 +27,10 @@ import (
 	A "github.com/IBM/fp-go/v2/array"
 	"github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/common"
 	J "github.com/IBM/fp-go/v2/json"
 	"github.com/IBM/fp-go/v2/option"
+	"github.com/IBM/fp-go/v2/result"
 	S "github.com/IBM/fp-go/v2/string"
 )
 
@@ -73,12 +75,7 @@ import (
 //   - Validating and transforming base64 data in pipelines
 //   - Using different encodings (Standard, URL-safe, RawStd, RawURL)
 func FromEncoding(enc *base64.Encoding) Prism[string, []byte] {
-	return MakePrismWithName(F.Flow2(
-		either.Eitherize1(enc.DecodeString),
-		either.ToOption[error, []byte],
-	), enc.EncodeToString,
-		"PrismFromEncoding",
-	)
+	return MakePrismWithName(getFromEither(enc.DecodeString), enc.EncodeToString, "PrismFromEncoding")
 }
 
 // ParseURL creates a prism for parsing and formatting URLs.
@@ -122,12 +119,7 @@ func FromEncoding(enc *base64.Encoding) Prism[string, []byte] {
 //   - Transforming URL strings in data pipelines
 //   - Extracting and modifying URL components safely
 func ParseURL() Prism[string, *url.URL] {
-	return MakePrismWithName(F.Flow2(
-		either.Eitherize1(url.Parse),
-		either.ToOption[error, *url.URL],
-	), (*url.URL).String,
-		"PrismParseURL",
-	)
+	return MakePrismWithName(getFromEither(url.Parse), (*url.URL).String, "PrismParseURL")
 }
 
 // InstanceOf creates a prism for type assertions on any/any values.
@@ -223,10 +215,9 @@ func InstanceOf[T any]() Prism[any, T] {
 //   - Converting between date formats
 //   - Safely handling user-provided date inputs
 func ParseDate(layout string) Prism[string, time.Time] {
-	return MakePrismWithName(F.Flow2(
-		F.Bind1st(either.Eitherize2(time.Parse), layout),
-		either.ToOption[error, time.Time],
-	), F.Bind2nd(time.Time.Format, layout),
+	return MakePrismWithName(
+		F.Flow2(result.Curry2(time.Parse)(layout), result.ToOption[time.Time]),
+		F.Bind2nd(time.Time.Format, layout),
 		"PrismParseDate",
 	)
 }
@@ -573,37 +564,40 @@ func (m Match) Group(n int) string {
 // Note: This prism is bijective - you can always reconstruct the original
 // string from a Match, making it suitable for round-trip transformations.
 func RegexMatcher(re *regexp.Regexp) Prism[string, Match] {
-	noMatch := option.None[Match]()
-
 	return MakePrismWithName(
-		// String -> Option[Match]
-		func(s string) Option[Match] {
-			loc := re.FindStringSubmatchIndex(s)
-			if loc == nil {
-				return noMatch
-			}
-
-			// Extract all capture groups
-			groups := make([]string, 0)
-			for i := 0; i < len(loc); i += 2 {
-				if loc[i] >= 0 {
-					groups = append(groups, s[loc[i]:loc[i+1]])
-				} else {
-					groups = append(groups, "")
-				}
-			}
-
-			match := Match{
+		matchWith(re, func(s string, loc []int) Match {
+			return Match{
 				Before: s[:loc[0]],
-				Groups: groups,
+				Groups: A.MakeBy(len(loc)/2, submatch(s, loc)),
 				After:  s[loc[1]:],
 			}
-
-			return option.Some(match)
-		},
+		}),
 		Match.Reconstruct,
 		fmt.Sprintf("PrismRegex[%s]", re),
 	)
+}
+
+// matchWith returns an option Kleisli arrow that finds the leftmost match of re in a string
+// and converts the string together with the submatch indices of that match using f.
+func matchWith[T any](re *regexp.Regexp, f func(string, []int) T) option.Kleisli[string, T] {
+	return func(s string) Option[T] {
+		return F.Pipe2(
+			re.FindStringSubmatchIndex(s),
+			option.FromPredicate(A.IsNonEmpty[int]),
+			option.Map(F.Bind1st(f, s)),
+		)
+	}
+}
+
+// submatch returns the text of the i-th capture group given the submatch indices loc,
+// or the empty string if the group did not participate in the match.
+func submatch(s string, loc []int) func(int) string {
+	return func(i int) string {
+		if loc[2*i] < 0 {
+			return ""
+		}
+		return s[loc[2*i]:loc[2*i+1]]
+	}
 }
 
 // NamedMatch represents a regex match result with named capture groups.
@@ -715,43 +709,30 @@ func (nm NamedMatch) Reconstruct() string {
 // are not included. The Full field always contains the complete matched text.
 func RegexNamedMatcher(re *regexp.Regexp) Prism[string, NamedMatch] {
 	names := re.SubexpNames()
-	noMatch := option.None[NamedMatch]()
 
 	return MakePrism(
-		func(s string) Option[NamedMatch] {
-			loc := re.FindStringSubmatchIndex(s)
-			if loc == nil {
-				return noMatch
-			}
-
+		matchWith(re, func(s string, loc []int) NamedMatch {
 			groups := make(map[string]string)
 			for i := 1; i < len(loc)/2; i++ {
 				if S.IsNonEmpty(names[i]) && loc[2*i] >= 0 {
-					groups[names[i]] = s[loc[2*i]:loc[2*i+1]]
+					groups[names[i]] = submatch(s, loc)(i)
 				}
 			}
-
-			match := NamedMatch{
+			return NamedMatch{
 				Before: s[:loc[0]],
 				Groups: groups,
 				Full:   s[loc[0]:loc[1]],
 				After:  s[loc[1]:],
 			}
-
-			return option.Some(match)
-		},
+		}),
 		NamedMatch.Reconstruct,
 	)
 }
 
-func getFromEither[A, B any](f func(A) (B, error)) func(A) Option[B] {
-	return func(a A) Option[B] {
-		b, err := f(a)
-		if err != nil {
-			return option.None[B]()
-		}
-		return option.Of(b)
-	}
+// getFromEither lifts a function returning a value and an error into an option Kleisli arrow,
+// discarding the error.
+func getFromEither[T, B any](f func(T) (B, error)) option.Kleisli[T, B] {
+	return F.Flow2(result.Eitherize1(f), result.ToOption[B])
 }
 
 func atoi64(s string) (int64, error) {
@@ -896,12 +877,12 @@ func atof64(s string) (float64, error) {
 	return strconv.ParseFloat(s, 64)
 }
 
-func atof32(s string) (float32, error) {
-	f32, err := strconv.ParseFloat(s, 32)
-	if err != nil {
-		return 0, err
-	}
-	return float32(f32), nil
+func atof32(s string) (float64, error) {
+	return strconv.ParseFloat(s, 32)
+}
+
+func toFloat32(f float64) float32 {
+	return float32(f)
 }
 
 func f32toa(f float32) string {
@@ -953,7 +934,7 @@ func f64toa(f float64) string {
 //
 //go:inline
 func ParseFloat32() Prism[string, float32] {
-	return MakePrismWithName(getFromEither(atof32), f32toa, "ParseFloat32")
+	return MakePrismWithName(F.Flow2(getFromEither(atof32), option.Map(toFloat32)), f32toa, "ParseFloat32")
 }
 
 // ParseFloat64 creates a prism for parsing and formatting 64-bit floating-point numbers.
@@ -1059,11 +1040,7 @@ func ParseFloat64() Prism[string, float64] {
 //
 //go:inline
 func FromOption[T any]() Prism[Option[T], T] {
-	return MakePrismWithName(
-		F.Identity[Option[T]],
-		option.Some[T],
-		"PrismFromOption",
-	)
+	return common.PrismFromOption[T]()
 }
 
 // NonEmptyString creates a prism that matches non-empty strings.

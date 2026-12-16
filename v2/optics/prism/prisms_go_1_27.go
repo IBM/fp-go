@@ -17,12 +17,7 @@
 
 package prism
 
-import (
-	"uuid"
-
-	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/result"
-)
+import "uuid"
 
 // ParseUUID creates a prism for parsing and formatting UUIDs.
 // It provides a safe way to work with UUID strings, handling parsing
@@ -66,12 +61,5 @@ import (
 //   - ParseInt: the analogous prism for integer strings
 //   - MakePrismWithName: the constructor used to build this prism
 func ParseUUID() Prism[string, uuid.UUID] {
-	return MakePrismWithName(
-		F.Flow2(
-			result.Eitherize1(uuid.Parse),
-			result.ToOption,
-		),
-		uuid.UUID.String,
-		"PrismParseUUID",
-	)
+	return MakePrismWithName(getFromEither(uuid.Parse), uuid.UUID.String, "PrismParseUUID")
 }
