@@ -22,6 +22,17 @@ type (
 	Kleisli[A, B any]  = func(A) (B, bool)
 )
 
+// match is the primitive eliminator for Options returning an Option:
+// it calls onSome with the value if the Option is Some, and onNone otherwise.
+func match[A, B any](onNone func() (B, bool), onSome Kleisli[A, B]) Operator[A, B] {
+	return func(a A, aok bool) (B, bool) {
+		if aok {
+			return onSome(a)
+		}
+		return onNone()
+	}
+}
+
 // IsSome checks if an Option contains a value.
 //
 // Parameters:

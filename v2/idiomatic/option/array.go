@@ -31,20 +31,9 @@ package option
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArrayG[GA ~[]A, GB ~[]B, A, B any](f Kleisli[A, B]) Kleisli[GA, GB] {
-	return func(g GA) (GB, bool) {
-		if len(g) == 0 {
-			return nil, true
-		}
-		bs := make(GB, len(g))
-		for i, a := range g {
-			b, bok := f(a)
-			if !bok {
-				return bs, false
-			}
-			bs[i] = b
-		}
-		return bs, true
-	}
+	return TraverseArrayWithIndexG[GA, GB](func(_ int, a A) (B, bool) {
+		return f(a)
+	})
 }
 
 // TraverseArray transforms an array by applying a function that returns an Option to each element.

@@ -1,4 +1,4 @@
-// Copyright (c) 2025 IBM Corp.
+// Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -16,15 +16,15 @@
 package testing
 
 import (
-	"fmt"
+	"strconv"
 	"testing"
 
 	EQ "github.com/IBM/fp-go/v2/eq"
+	S "github.com/IBM/fp-go/v2/string"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestMonadLaws(t *testing.T) {
-	// some comparison
 	eqa := EQ.FromStrictEquals[bool]()
 	eqb := EQ.FromStrictEquals[int]()
 	eqc := EQ.FromStrictEquals[string]()
@@ -35,13 +35,18 @@ func TestMonadLaws(t *testing.T) {
 		}
 		return 0
 	}
-
-	bc := func(b int) string {
-		return fmt.Sprintf("value %d", b)
-	}
+	bc := S.Format[int]("value %d")
 
 	laws := AssertLaws(t, eqa, eqb, eqc, ab, bc)
 
 	assert.True(t, laws(true))
 	assert.True(t, laws(false))
+}
+
+func TestMonadLaws_Integration(t *testing.T) {
+	laws := AssertLaws(t, EQ.FromStrictEquals[int](), EQ.FromStrictEquals[string](), EQ.FromStrictEquals[int](),
+		strconv.Itoa, S.Size)
+	for i := range 5 {
+		assert.True(t, laws(i))
+	}
 }
