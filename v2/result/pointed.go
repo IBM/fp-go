@@ -16,14 +16,9 @@
 package result
 
 import (
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/internal/pointed"
 )
-
-type eitherPointed[A any] struct{}
-
-func (o *eitherPointed[A]) Of(a A) Result[A] {
-	return Of(a)
-}
 
 // Pointed implements the pointed functor operations for Either.
 // A pointed functor provides the Of operation to lift a value into the Either context.
@@ -33,5 +28,5 @@ func (o *eitherPointed[A]) Of(a A) Result[A] {
 //	p := either.Pointed[error, int]()
 //	result := p.Of(42) // Right(42)
 func Pointed[A any]() pointed.Pointed[A, Result[A]] {
-	return &eitherPointed[A]{}
+	return either.Pointed[error, A]()
 }

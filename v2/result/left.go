@@ -43,13 +43,7 @@ import (
 //
 //go:inline
 func MonadChainFirstLeft[A, B any](ma Result[A], f Kleisli[error, B]) Result[A] {
-	return eithert.MonadChainFirstLeft(
-		identity.MonadChain[Result[A], Result[A]],
-		identity.MonadMap[Result[B], Result[A]],
-		identity.Of[Result[A]],
-		ma,
-		f,
-	)
+	return ChainFirstLeft[A](f)(ma)
 }
 
 // ChainFirstLeft runs f on the error of a failed Result for its side effect and keeps the

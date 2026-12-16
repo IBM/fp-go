@@ -16,26 +16,9 @@
 package result
 
 import (
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/internal/monad"
 )
-
-type eitherMonad[A, B any] struct{}
-
-func (o *eitherMonad[A, B]) Of(a A) Result[A] {
-	return Of(a)
-}
-
-func (o *eitherMonad[A, B]) Map(f func(A) B) Operator[A, B] {
-	return Map(f)
-}
-
-func (o *eitherMonad[A, B]) Chain(f func(A) Result[B]) Operator[A, B] {
-	return Chain(f)
-}
-
-func (o *eitherMonad[A, B]) Ap(fa Result[A]) Operator[func(A) B, B] {
-	return Ap[B](fa)
-}
 
 // Monad implements the monadic operations for Either.
 // A monad combines the capabilities of Functor (Map), Applicative (Ap), and Chain (flatMap/bind).
@@ -52,5 +35,5 @@ func (o *eitherMonad[A, B]) Ap(fa Result[A]) Operator[func(A) B, B] {
 //	})(either.Right[error](42))
 //	// result is Right("42")
 func Monad[A, B any]() monad.Monad[A, B, Result[A], Result[B], Result[func(A) B]] {
-	return &eitherMonad[A, B]{}
+	return either.Monad[error, A, B]()
 }
