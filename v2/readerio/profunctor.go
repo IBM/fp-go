@@ -276,10 +276,5 @@ func ContraMap[A, R1, R2 any](f func(R2) R1) Kleisli[R2, ReaderIO[R1, A], A] {
 //	result := LocalIOK[string, Config, string](loadConfig)(useConfig)
 //	output := result("config.json")() // Loads config and uses it
 func LocalIOK[A, R1, R2 any](f io.Kleisli[R2, R1]) Kleisli[R2, ReaderIO[R1, A], A] {
-	return func(ri ReaderIO[R1, A]) ReaderIO[R2, A] {
-		return F.Flow2(
-			f,
-			io.Chain(ri),
-		)
-	}
+	return F.Flow2(io.Chain[R1, A], reader.Local[IO[A]](f))
 }

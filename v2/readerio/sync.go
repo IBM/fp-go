@@ -18,11 +18,11 @@ package readerio
 import (
 	"context"
 
-	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/io"
+	"github.com/IBM/fp-go/v2/reader"
 )
 
 // WithLock executes the provided IO operation in the scope of a lock
 func WithLock[R, A any](lock func() context.CancelFunc) Operator[R, A, A] {
-	return function.Bind2nd(function.Flow2[ReaderIO[R, A]], io.WithLock[A](lock))
+	return reader.Map[R](io.WithLock[A](lock))
 }

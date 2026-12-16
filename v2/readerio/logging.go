@@ -49,14 +49,7 @@ import (
 //	    processUser,
 //	)(Config{AppName: "MyApp"})()
 func Logf[R, A any](prefix string) Kleisli[R, A, A] {
-	return func(a A) ReaderIO[R, A] {
-		return func(r R) IO[A] {
-			return func() A {
-				log.Printf(prefix, r, a)
-				return a
-			}
-		}
-	}
+	return handlePrintf[R, A](log.Printf, prefix)
 }
 
 // Printf constructs a printer function that can be used with ChainFirst or similar operations.
@@ -84,17 +77,23 @@ func Logf[R, A any](prefix string) Kleisli[R, A, A] {
 //	    processData,
 //	)(Config{Debug: true})()
 func Printf[R, A any](prefix string) Kleisli[R, A, A] {
+	return handlePrintf[R, A](func(format string, v ...any) { fmt.Printf(format, v...) }, prefix)
+}
+
+// handlePrintf creates a Kleisli arrow that formats the reader context and the value
+// with the given printf-style function and returns the original value unchanged.
+func handlePrintf[R, A any](printf func(string, ...any), prefix string) Kleisli[R, A, A] {
 	return func(a A) ReaderIO[R, A] {
 		return func(r R) IO[A] {
 			return func() A {
-				fmt.Printf(prefix, r, a)
+				printf(prefix, r, a)
 				return a
 			}
 		}
 	}
 }
 
-// handleLoggingG is a generic helper function that creates a Kleisli arrow for logging/printing
+// handleLogging is a helper function that creates a Kleisli arrow for logging/printing
 // values using Go template syntax. It lazily compiles the template on first use and
 // executes it with a context struct containing both the reader context (R) and value (A).
 //
@@ -105,9 +104,10 @@ func Printf[R, A any](prefix string) Kleisli[R, A, A] {
 //
 // The template is compiled lazily using sync.Once to ensure it's only parsed once.
 // The template receives a context struct with fields R (reader context) and A (value).
-// The function always returns the original value unchanged, making it suitable for
-// use with ChainFirst or similar operations.
-func handleLoggingG(onSuccess func(string), onError func(error), prefix string) Kleisli[any, any, any] {
+//
+// Returns:
+//   - A Kleisli arrow that formats and outputs the value, then returns it unchanged
+func handleLogging[R, A any](onSuccess func(string), onError func(error), prefix string) Kleisli[R, A, A] {
 	var tmp *template.Template
 	var err error
 	var once sync.Once
@@ -120,9 +120,9 @@ func handleLoggingG(onSuccess func(string), onError func(error), prefix string) 
 	init := func() {
 		tmp, err = template.New("").Parse(prefix)
 	}
-	return func(a any) ReaderIO[any, any] {
-		return func(r any) IO[any] {
-			return func() any {
+	return func(a A) ReaderIO[R, A] {
+		return func(r R) IO[A] {
+			return func() A {
 				// make sure to compile lazily
 				once.Do(init)
 				if err == nil {
@@ -139,30 +139,6 @@ func handleLoggingG(onSuccess func(string), onError func(error), prefix string) 
 					onSuccess(fmt.Sprintf("%v: %v", r, a))
 				}
 				// in any case return the original value
-				return a
-			}
-		}
-	}
-}
-
-// handleLogging is a typed wrapper around handleLoggingG that creates a Kleisli arrow
-// for logging/printing values using Go template syntax.
-//
-// Parameters:
-//   - onSuccess: callback function to handle successfully formatted output
-//   - onError: callback function to handle template parsing or execution errors
-//   - prefix: Go template string to format the context and value
-//
-// Returns:
-//   - A Kleisli arrow that formats and outputs the value, then returns it unchanged
-func handleLogging[R, A any](onSuccess func(string), onError func(error), prefix string) Kleisli[R, A, A] {
-	generic := handleLoggingG(onSuccess, onError, prefix)
-	return func(a A) ReaderIO[R, A] {
-		ga := generic(a)
-		return func(r R) IO[A] {
-			gr := ga(r)
-			return func() A {
-				gr()
 				return a
 			}
 		}
