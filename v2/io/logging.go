@@ -23,7 +23,7 @@ import (
 	"sync"
 	"text/template"
 
-	"github.com/IBM/fp-go/v2/function"
+	F "github.com/IBM/fp-go/v2/function"
 	L "github.com/IBM/fp-go/v2/logging"
 )
 
@@ -46,9 +46,7 @@ func Logger[A any](loggers ...*log.Logger) func(string) Kleisli[A, A] {
 
 // sideEffect lifts an impure function into a Kleisli arrow that returns its input unchanged.
 func sideEffect[A any](f func(A)) Kleisli[A, A] {
-	return func(a A) IO[A] {
-		return MonadMapTo(FromConsumer(f)(a), a)
-	}
+	return F.Flow2(Of[A], Tap(FromConsumer(f)))
 }
 
 // Logf constructs a logger function that can be used with ChainFirst or similar operations.
@@ -139,10 +137,7 @@ func handleLoggingG(onSuccess func(string), onError func(error), prefix string) 
 func handleLogging[A any](onSuccess func(string), onError func(error), prefix string) Kleisli[A, A] {
 	generic := handleLoggingG(onSuccess, onError, prefix)
 	return func(a A) IO[A] {
-		return function.Pipe1(
-			generic(a),
-			MapTo[any](a),
-		)
+		return MonadMapTo(generic(a), a)
 	}
 }
 

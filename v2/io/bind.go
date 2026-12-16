@@ -19,8 +19,8 @@ import (
 	F "github.com/IBM/fp-go/v2/function"
 	INTA "github.com/IBM/fp-go/v2/internal/apply"
 	INTC "github.com/IBM/fp-go/v2/internal/chain"
-	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	INTF "github.com/IBM/fp-go/v2/internal/functor"
 )
 
 // Do creates an empty context of type S to be used with the Bind operation.

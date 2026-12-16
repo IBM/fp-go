@@ -25,12 +25,8 @@ import (
 	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/functor"
 	INTL "github.com/IBM/fp-go/v2/internal/lazy"
+	G "github.com/IBM/fp-go/v2/io/generic"
 	"github.com/IBM/fp-go/v2/pair"
-)
-
-const (
-	// useParallel is the feature flag to control if we use the parallel or the sequential implementation of ap
-	useParallel = true
 )
 
 // Of wraps a pure value in an IO context, creating a computation that returns that value.
@@ -67,7 +63,7 @@ func FromImpure[ANY ~func()](f ANY) IO[Void] {
 //
 //go:inline
 func MonadOf[A any](a A) IO[A] {
-	return F.Constant(a)
+	return Of(a)
 }
 
 // MonadMap transforms the result of an IO computation by applying a function to it.
@@ -80,10 +76,7 @@ func MonadOf[A any](a A) IO[A] {
 //
 //go:inline
 func MonadMap[A, B any](fa IO[A], f func(A) B) IO[B] {
-	//go:inline
-	return func() B {
-		return f(fa())
-	}
+	return G.MonadMap[IO[A], IO[B]](fa, f)
 }
 
 // Map returns an operator that transforms the result of an IO computation.
@@ -116,17 +109,14 @@ func MonadMapTo[A, B any](fa IO[A], b B) IO[B] {
 //
 //go:inline
 func MapTo[A, B any](b B) Operator[A, B] {
-	return Map(F.Constant1[A](b))
+	return F.Bind2nd(MonadMapTo[A, B], b)
 }
 
 // MonadChain composes computations in sequence, using the return value of one computation to determine the next computation.
 //
 //go:inline
 func MonadChain[A, B any](fa IO[A], f Kleisli[A, B]) IO[B] {
-	//go:inline
-	return func() B {
-		return f(fa())()
-	}
+	return G.MonadChain(fa, f)
 }
 
 // Chain composes computations in sequence, using the return value of one computation to determine the next computation.
@@ -140,31 +130,20 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 //
 //go:inline
 func MonadApSeq[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
-	return MonadChain(mab, F.Bind1st(MonadMap[A, B], ma))
+	return G.MonadApSeq[IO[A], IO[B]](mab, ma)
 }
 
 // MonadApPar implements the applicative on two threads, the main thread executes mab and the actuall
 // apply operation and the second thread computes ma. Communication between the threads happens via a channel
 func MonadApPar[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
-	return func() B {
-		c := make(chan A, 1)
-		go func() {
-			c <- ma()
-			close(c)
-		}()
-		return mab()(<-c)
-	}
+	return G.MonadApPar[IO[A], IO[B]](mab, ma)
 }
 
-// MonadAp implements the `ap` operation. Depending on a feature flag this will be sequential or parallel, the preferred implementation
-// is parallel
+// MonadAp implements the `ap` operation using the parallel implementation MonadApPar, the preferred implementation
 //
 //go:inline
 func MonadAp[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
-	if useParallel {
-		return MonadApPar(mab, ma)
-	}
-	return MonadApSeq(mab, ma)
+	return MonadApPar(mab, ma)
 }
 
 // Ap returns an operator that applies a function wrapped in IO to a value wrapped in IO.
@@ -185,11 +164,11 @@ func Ap[B, A any](ma IO[A]) Operator[func(A) B, B] {
 //
 //go:inline
 func ApSeq[B, A any](ma IO[A]) Operator[func(A) B, B] {
-	return Chain(F.Bind1st(MonadMap[A, B], ma))
+	return F.Bind2nd(MonadApSeq[A, B], ma)
 }
 
 // ApPar returns an operator that applies a function wrapped in IO to a value wrapped in IO in parallel.
-// This explicitly uses parallel execution (same as Ap when useParallel is true).
+// This explicitly uses parallel execution (same as Ap).
 //
 //go:inline
 func ApPar[B, A any](ma IO[A]) Operator[func(A) B, B] {
@@ -218,7 +197,7 @@ func Memoize[A any](ma IO[A]) IO[A] {
 // MonadChainFirst composes computations in sequence, using the return value of one computation to determine the next computation and
 // keeping only the result of the first.
 func MonadChainFirst[A, B any](fa IO[A], f Kleisli[A, B]) IO[A] {
-	return chain.MonadChainFirst(MonadChain[A, A], MonadMap[B, A], fa, f)
+	return ChainFirst(f)(fa)
 }
 
 // ChainFirst composes computations in sequence, using the return value of one computation to determine the next computation and
@@ -245,13 +224,7 @@ func Breakpoint[A any]() Operator[A, A] {
 
 // MonadApFirst combines two effectful actions, keeping only the result of the first.
 func MonadApFirst[A, B any](first IO[A], second IO[B]) IO[A] {
-	return apply.MonadApFirst(
-		MonadAp[B, A],
-		MonadMap[A, func(B) A],
-
-		first,
-		second,
-	)
+	return ApFirst[A](second)(first)
 }
 
 // ApFirst combines two effectful actions, keeping only the result of the first.
@@ -266,13 +239,7 @@ func ApFirst[A, B any](second IO[B]) Operator[A, A] {
 
 // MonadApSecond combines two effectful actions, keeping only the result of the second.
 func MonadApSecond[A, B any](first IO[A], second IO[B]) IO[B] {
-	return apply.MonadApSecond(
-		MonadAp[B, B],
-		MonadMap[A, func(B) B],
-
-		first,
-		second,
-	)
+	return ApSecond[A](second)(first)
 }
 
 // ApSecond combines two effectful actions, keeping only the result of the second.
@@ -292,7 +259,7 @@ func MonadChainTo[A, B any](fa IO[A], fb IO[B]) IO[B] {
 
 // ChainTo composes computations in sequence, ignoring the return value of the first computation
 func ChainTo[A, B any](fb IO[B]) Operator[A, B] {
-	return Chain(F.Constant1[A](fb))
+	return F.Bind2nd(MonadChainTo[A, B], fb)
 }
 
 // Now is an IO computation that returns the current timestamp when executed.
@@ -327,7 +294,7 @@ func Defer[A any](gen func() IO[A]) IO[A] {
 //	addFive := io.Of(N.Add(5))
 //	result := io.MonadFlap(addFive, 10) // returns IO[15]
 func MonadFlap[B, A any](fab IO[func(A) B], a A) IO[B] {
-	return functor.MonadFlap(MonadMap[func(A) B, B], fab, a)
+	return Flap[B](a)(fab)
 }
 
 // Flap returns an operator that applies a pure value to a function wrapped in IO.
@@ -344,17 +311,7 @@ func Flap[B, A any](a A) Operator[func(A) B, B] {
 //	delayed := io.Delay(time.Second)(io.Of(42))
 //	result := delayed() // waits 1 second, then returns 42
 func Delay[A any](delay time.Duration) Operator[A, A] {
-	return F.Bind1st(MonadChainTo[Void, A], FromImpure(func() { time.Sleep(delay) }))
-}
-
-func after(timestamp time.Time) func() {
-	return func() {
-		// check if we need to wait
-		current := time.Now()
-		if current.Before(timestamp) {
-			time.Sleep(timestamp.Sub(current))
-		}
-	}
+	return G.Delay[IO[A]](delay)
 }
 
 // After creates an operator that delays execution until after the given timestamp.
@@ -366,7 +323,7 @@ func after(timestamp time.Time) func() {
 //	scheduled := io.After(future)(io.Of(42))
 //	result := scheduled() // waits until future time, then returns 42
 func After[A any](timestamp time.Time) Operator[A, A] {
-	return F.Bind1st(MonadChainTo[Void, A], FromImpure(after(timestamp)))
+	return G.After[IO[A]](timestamp)
 }
 
 // WithTime returns an IO that measures the start and end time.Time of the operation.
@@ -405,10 +362,5 @@ func WithTime[A any](a IO[A]) IO[Pair[Pair[time.Time, time.Time], A]] {
 //	result := pair.Tail(p)
 //	fmt.Printf("Took %v\n", duration)
 func WithDuration[A any](a IO[A]) IO[Pair[time.Duration, A]] {
-	return func() Pair[time.Duration, A] {
-		t0 := time.Now()
-		res := a()
-		t1 := time.Now()
-		return pair.MakePair(t1.Sub(t0), res)
-	}
+	return G.WithDuration[IO[Pair[time.Duration, A]]](a)
 }
