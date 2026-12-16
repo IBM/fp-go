@@ -17,8 +17,10 @@ package either
 
 import (
 	"iter"
+	"slices"
 
-	C "github.com/IBM/fp-go/v2/internal/common"
+	F "github.com/IBM/fp-go/v2/function"
+	RA "github.com/IBM/fp-go/v2/internal/array"
 )
 
 // TraverseArrayG transforms an array by applying a function that returns an Either to each element.
@@ -39,7 +41,7 @@ import (
 //
 //go:inline
 func TraverseArrayG[GA ~[]A, GB ~[]B, E, A, B any](f Kleisli[E, A, B]) Kleisli[E, GA, GB] {
-	return C.EitherTraverseArrayG[GA, GB](f)
+	return TraverseArrayWithIndexG[GA, GB](F.Ignore1of2[int](f))
 }
 
 // TraverseArray transforms an array by applying a function that returns an Either to each element.
@@ -59,7 +61,7 @@ func TraverseArrayG[GA ~[]A, GB ~[]B, E, A, B any](f Kleisli[E, A, B]) Kleisli[E
 //
 //go:inline
 func TraverseArray[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, []A, []B] {
-	return C.EitherTraverseArray[E](f)
+	return TraverseArrayG[[]A, []B](f)
 }
 
 // TraverseArrayWithIndexG transforms an array by applying an indexed function that returns an Either.
@@ -82,7 +84,21 @@ func TraverseArray[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, []A, []B] {
 //
 //go:inline
 func TraverseArrayWithIndexG[GA ~[]A, GB ~[]B, E, A, B any](f func(int, A) Either[E, B]) Kleisli[E, GA, GB] {
-	return C.EitherTraverseArrayWithIndexG[GA, GB](f)
+	return func(ga GA) Either[E, GB] {
+		if len(ga) == 0 {
+			return Of[E](GB(nil))
+		}
+		bs := make(GB, len(ga))
+		for i, a := range ga {
+			fb := f(i, a)
+			b, e := Unwrap(fb)
+			if IsLeft(fb) {
+				return Left[GB](e)
+			}
+			bs[i] = b
+		}
+		return Of[E](bs)
+	}
 }
 
 // TraverseArrayWithIndex transforms an array by applying an indexed function that returns an Either.
@@ -104,14 +120,14 @@ func TraverseArrayWithIndexG[GA ~[]A, GB ~[]B, E, A, B any](f func(int, A) Eithe
 //
 //go:inline
 func TraverseArrayWithIndex[E, A, B any](f func(int, A) Either[E, B]) Kleisli[E, []A, []B] {
-	return C.EitherTraverseArrayWithIndex[E](f)
+	return TraverseArrayWithIndexG[[]A, []B](f)
 }
 
 // For an empty input array the resulting array is nil, the canonical empty array.
 //
 //go:inline
 func SequenceArrayG[GA ~[]A, GOA ~[]Either[E, A], E, A any](ma GOA) Either[E, GA] {
-	return C.EitherSequenceArrayG[GA](ma)
+	return TraverseArrayG[GOA, GA](F.Identity[Either[E, A]])(ma)
 }
 
 // SequenceArray converts a homogeneous sequence of Either into an Either of sequence.
@@ -132,7 +148,7 @@ func SequenceArrayG[GA ~[]A, GOA ~[]Either[E, A], E, A any](ma GOA) Either[E, GA
 //
 //go:inline
 func SequenceArray[E, A any](ma []Either[E, A]) Either[E, []A] {
-	return C.EitherSequenceArray[E](ma)
+	return SequenceArrayG[[]A](ma)
 }
 
 // CompactArrayG discards all Left values and keeps only the Right values.
@@ -150,7 +166,9 @@ func SequenceArray[E, A any](ma []Either[E, A]) Either[E, []A] {
 //
 //go:inline
 func CompactArrayG[A1 ~[]Either[E, A], A2 ~[]A, E, A any](fa A1) A2 {
-	return C.EitherCompactArrayG[A1, A2](fa)
+	return RA.EmptyToNil(RA.Reduce(fa, func(out A2, value Either[E, A]) A2 {
+		return MonadFold(value, F.Constant1[E](out), F.Bind1st(RA.Append[A2, A], out))
+	}, make(A2, 0, len(fa))))
 }
 
 // CompactArray discards all Left values and keeps only the Right values.
@@ -167,7 +185,7 @@ func CompactArrayG[A1 ~[]Either[E, A], A2 ~[]A, E, A any](fa A1) A2 {
 //
 //go:inline
 func CompactArray[E, A any](fa []Either[E, A]) []A {
-	return C.EitherCompactArray[E](fa)
+	return CompactArrayG[[]Either[E, A], []A](fa)
 }
 
 // TraverseSeq transforms an iterator by applying a function that returns an Either to each element.
@@ -208,7 +226,18 @@ func CompactArray[E, A any](fa []Either[E, A]) []A {
 //   - TraverseArray: For slice-based traversal
 //   - SequenceSeq: For sequencing iterators of Either values
 func TraverseSeq[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, iter.Seq[A], iter.Seq[B]] {
-	return C.EitherTraverseSeq[E](f)
+	return func(ga iter.Seq[A]) Either[E, iter.Seq[B]] {
+		var bs []B
+		for a := range ga {
+			fb := f(a)
+			b, e := Unwrap(fb)
+			if IsLeft(fb) {
+				return Left[iter.Seq[B]](e)
+			}
+			bs = append(bs, b)
+		}
+		return Of[E](slices.Values(bs))
+	}
 }
 
 // SequenceSeq converts an iterator of Either into an Either of iterator.
@@ -246,9 +275,9 @@ func TraverseSeq[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, iter.Seq[A], iter.S
 //   - SequenceArray: For slice-based sequencing
 //   - TraverseSeq: For transforming and sequencing in one step
 func SequenceSeq[E, A any](ma iter.Seq[Either[E, A]]) Either[E, iter.Seq[A]] {
-	return C.EitherSequenceSeq[E](ma)
+	return TraverseSeq(F.Identity[Either[E, A]])(ma)
 }
 
 func TraversableArray[E, A, B any]() Traversable[E, A, B, []A, []B] {
-	return C.EitherTraversableArray[E, A, B]()
+	return TraverseArrayG[[]A, []B, E, A, B]
 }

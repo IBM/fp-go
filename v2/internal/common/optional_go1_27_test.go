@@ -419,7 +419,7 @@ func TestOptionalComposePrism_MethodEquivalentToFreeFunction(t *testing.T) {
 	wrappers := []Wrapper{
 		{cfg: &Config{Timeout: 5, Retries: 3}},
 		{cfg: &Config{Timeout: 0, Retries: 3}}, // prism misses
-		{cfg: nil},                              // outer misses
+		{cfg: nil},                             // outer misses
 	}
 	for _, w := range wrappers {
 		t.Run("GetOption parity", func(t *testing.T) {

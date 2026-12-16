@@ -16,11 +16,11 @@
 package either
 
 import (
+	FN "github.com/IBM/fp-go/v2/function"
 	A "github.com/IBM/fp-go/v2/internal/apply"
 	C "github.com/IBM/fp-go/v2/internal/chain"
-	F "github.com/IBM/fp-go/v2/internal/functor"
 	L "github.com/IBM/fp-go/v2/internal/common"
-	FN "github.com/IBM/fp-go/v2/function"
+	F "github.com/IBM/fp-go/v2/internal/functor"
 )
 
 // Do creates an empty context of type S to be used with the Bind operation.

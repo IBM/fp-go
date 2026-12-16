@@ -15,7 +15,7 @@
 
 package option
 
-import "github.com/IBM/fp-go/v2/internal/common"
+import F "github.com/IBM/fp-go/v2/function"
 
 // Exists creates a predicate that tests whether an Option value is Some and its value satisfies the given predicate.
 // It returns a function that takes an Option[T] and returns true only if the Option is Some and the predicate p
@@ -77,7 +77,7 @@ import "github.com/IBM/fp-go/v2/internal/common"
 //   - Filter: Converts Some values that fail a predicate to None
 //   - IsSome: Tests if Option is Some without checking the value
 func Exists[T any](p Predicate[T]) Predicate[Option[T]] {
-	return common.OptionExists(p)
+	return Fold(F.ConstFalse, p)
 }
 
 // ForAll creates a predicate that tests whether an Option value is None or its Some value satisfies the given predicate.
@@ -171,5 +171,5 @@ func Exists[T any](p Predicate[T]) Predicate[Option[T]] {
 //   - Filter: Converts Some values that fail a predicate to None
 //   - IsSome: Tests if Option is Some without checking the value
 func ForAll[T any](p Predicate[T]) Predicate[Option[T]] {
-	return common.OptionForAll(p)
+	return Fold(F.ConstTrue, p)
 }

@@ -22,20 +22,10 @@ type (
 		e E
 		l bool
 	}
-
-	// EitherKleisli represents a Kleisli arrow for the Either monad.
-	// It's a function from A to Either[E, B], used for composing operations that may fail.
-	EitherKleisli[E, A, B any] = func(A) Either[E, B]
-
-	// EitherOperator represents a function that transforms one Either into another.
-	// It takes an Either[E, A] and produces an Either[E, B].
-	EitherOperator[E, A, B any] = EitherKleisli[E, Either[E, A], B]
-
-	EitherTraversable[E, A, B, GA, GB any] = func(EitherKleisli[E, A, B]) EitherKleisli[E, GA, GB]
 )
 
 // EitherIsLeft tests if the Either is a Left value.
-// Rather use [EitherFold] or [EitherMonadFold] if you need to access the values.
+// Rather use [EitherMonadFold] if you need to access the values.
 // Inverse is [EitherIsRight].
 //
 // Example:
@@ -49,7 +39,7 @@ func EitherIsLeft[E, A any](val Either[E, A]) bool {
 }
 
 // EitherIsRight tests if the Either is a Right value.
-// Rather use [EitherFold] or [EitherMonadFold] if you need to access the values.
+// Rather use [EitherMonadFold] if you need to access the values.
 // Inverse is [EitherIsLeft].
 //
 // Example:

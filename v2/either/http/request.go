@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	E "github.com/IBM/fp-go/v2/either"
+	F "github.com/IBM/fp-go/v2/function"
 )
 
 var (
@@ -66,7 +67,5 @@ func bodyRequest(method string) func(string) func([]byte) E.Either[error, *http.
 }
 
 func noBodyRequest(method string) func(string) E.Either[error, *http.Request] {
-	return func(url string) E.Either[error, *http.Request] {
-		return E.TryCatchError(http.NewRequest(method, url, nil))
-	}
+	return F.Bind13of3(E.Eitherize3(http.NewRequest))(method, nil)
 }

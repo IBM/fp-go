@@ -23,11 +23,11 @@ type (
 
 	// Kleisli represents a Kleisli arrow for the Either monad.
 	// It's a function from A to Either[E, B], used for composing operations that may fail.
-	Kleisli[E, A, B any] = common.EitherKleisli[E, A, B]
+	Kleisli[E, A, B any] = func(A) Either[E, B]
 
 	// Operator represents a function that transforms one Either into another.
 	// It takes an Either[E, A] and produces an Either[E, B].
-	Operator[E, A, B any] = common.EitherOperator[E, A, B]
+	Operator[E, A, B any] = Kleisli[E, Either[E, A], B]
 )
 
 // IsLeft tests if the Either is a Left value.

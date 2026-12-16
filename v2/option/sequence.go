@@ -37,7 +37,7 @@ func Sequence[A, HKTA, HKTOA any](
 	mof func(Option[A]) HKTOA,
 	mmap func(Kleisli[A, A]) func(HKTA) HKTOA,
 ) func(Option[HKTA]) HKTOA {
-	return Fold(F.Nullary2(None[A], mof), mmap(Some[A]))
+	return MakeTraversable[HKTA](mof, mmap)(F.Identity[HKTA])
 }
 
 // Traverse converts an Option by applying a function that produces a higher kinded type,

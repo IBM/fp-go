@@ -15,7 +15,7 @@
 
 package either
 
-import C "github.com/IBM/fp-go/v2/internal/common"
+import F "github.com/IBM/fp-go/v2/function"
 
 // Exists creates a predicate that tests whether an Either value is Right and its value satisfies the given predicate.
 // It returns a function that takes an Either[E, T] and returns true only if the Either is Right and the predicate p
@@ -45,7 +45,7 @@ import C "github.com/IBM/fp-go/v2/internal/common"
 //   - ExistsLeft: Tests if Either is Left and satisfies a predicate
 //   - Filter: Converts Right values that fail a predicate to Left
 func Exists[E, T any](p Predicate[T]) Predicate[Either[E, T]] {
-	return C.EitherExists[E, T](p)
+	return Fold(F.Constant1[E](false), p)
 }
 
 // ExistsLeft creates a predicate that tests whether an Either value is Left and its value satisfies the given predicate.
@@ -72,7 +72,7 @@ func Exists[E, T any](p Predicate[T]) Predicate[Either[E, T]] {
 //   - Exists: Tests if Either is Right and satisfies a predicate
 //   - IsLeft: Tests if Either is Left without checking the value
 func ExistsLeft[T, E any](p Predicate[E]) Predicate[Either[E, T]] {
-	return C.EitherExistsLeft[T, E](p)
+	return Fold(p, F.Constant1[T](false))
 }
 
 // ForAll creates a predicate that tests whether an Either value is Left or its Right value satisfies the given predicate.
@@ -100,5 +100,5 @@ func ExistsLeft[T, E any](p Predicate[E]) Predicate[Either[E, T]] {
 //   - ExistsLeft: Tests if Either is Left and satisfies a predicate
 //   - Filter: Converts Right values that fail a predicate to Left
 func ForAll[E, T any](p Predicate[T]) Predicate[Either[E, T]] {
-	return C.EitherForAll[E, T](p)
+	return Fold(F.Constant1[E](true), p)
 }

@@ -22,7 +22,10 @@
 // data structures based on predicates and mapping functions.
 package either
 
-import "github.com/IBM/fp-go/v2/internal/common"
+import (
+	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/pair"
+)
 
 // Partition separates an [Either] value into a [Pair] based on a predicate function.
 // It returns a function that takes an Either and produces a Pair of Either values,
@@ -81,7 +84,14 @@ import "github.com/IBM/fp-go/v2/internal/common"
 //	left3, right3 := P.Unpack(result3)
 //	// left3 = Left("error"), right3 = Left("error")
 func Partition[E, A any](p Predicate[A], empty E) func(Either[E, A]) Pair[Either[E, A], Either[E, A]] {
-	return common.EitherPartition[E, A](p, empty)
+	l := Left[A](empty)
+	return Fold(
+		F.Flow2(Left[A, E], pair.Of[Either[E, A]]),
+		F.Ternary(p,
+			F.Flow2(Right[E, A], F.Bind1st(pair.MakePair[Either[E, A], Either[E, A]], l)),
+			F.Flow2(Right[E, A], F.Bind2nd(pair.MakePair[Either[E, A], Either[E, A]], l)),
+		),
+	)
 }
 
 // Filter creates a filtering operation for [Either] values based on a predicate function.
@@ -145,7 +155,7 @@ func Partition[E, A any](p Predicate[A], empty E) func(Either[E, A]) Pair[Either
 //	result5 := filterEven(filterPositive(E.Right[string](3)))
 //	// result5 = Left("not even") - passes first, fails second
 func Filter[E, A any](p Predicate[A], empty E) Operator[E, A, A] {
-	return common.EitherFilter[E, A](p, empty)
+	return FilterOrElse(p, F.Constant1[A](empty))
 }
 
 // FilterMap combines filtering and mapping operations for [Either] values using an [Option]-returning function.
@@ -218,7 +228,7 @@ func Filter[E, A any](p Predicate[A], empty E) Operator[E, A, A] {
 //	result5 := filterMapEmail(E.Right[string](Person{Name: "Bob", Email: O.None[string]()}))
 //	// result5 = Left("no email")
 func FilterMap[E, A, B any](f func(A) Option[B], empty E) Operator[E, A, B] {
-	return common.EitherFilterMap[E, A, B](f, empty)
+	return ChainOptionK[A, B](F.Constant(empty))(f)
 }
 
 // PartitionMap separates and transforms an [Either] value into a [Pair] of Either values using a mapping function.
@@ -311,5 +321,13 @@ func FilterMap[E, A, B any](f func(A) Option[B], empty E) Operator[E, A, B] {
 //	result5 := partitionUsers(E.Right[string](invalidInput))
 //	// result5 = Pair(Right(ValidationError{"age", "missing"}), Left(ValidationError{"", "not processed"}))
 func PartitionMap[E, A, B, C any](f Kleisli[B, A, C], empty E) func(Either[E, A]) Pair[Either[E, B], Either[E, C]] {
-	return common.EitherPartitionMap[E, A, B, C](f, empty)
+	return Fold(
+		func(e E) Pair[Either[E, B], Either[E, C]] {
+			return pair.MakePair(Left[B](e), Left[C](e))
+		},
+		F.Flow2(f, Fold(
+			F.Flow2(Right[E, B], F.Bind2nd(pair.MakePair[Either[E, B], Either[E, C]], Left[C](empty))),
+			F.Flow2(Right[E, C], F.Bind1st(pair.MakePair[Either[E, B], Either[E, C]], Left[B](empty))),
+		)),
+	)
 }

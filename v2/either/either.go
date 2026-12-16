@@ -20,7 +20,11 @@
 package either
 
 import (
-	"github.com/IBM/fp-go/v2/internal/common"
+	F "github.com/IBM/fp-go/v2/function"
+	C "github.com/IBM/fp-go/v2/internal/chain"
+	FC "github.com/IBM/fp-go/v2/internal/functor"
+	O "github.com/IBM/fp-go/v2/option"
+	T "github.com/IBM/fp-go/v2/tuple"
 )
 
 // Of constructs a Right value containing the given value.
@@ -33,7 +37,7 @@ import (
 //
 //go:inline
 func Of[E, A any](value A) Either[E, A] {
-	return common.EitherOf[E](value)
+	return Right[E](value)
 }
 
 // FromIO executes an IO operation and wraps the result in a Right value.
@@ -46,7 +50,7 @@ func Of[E, A any](value A) Either[E, A] {
 //
 // go: inline
 func FromIO[E any, IO ~func() A, A any](f IO) Either[E, A] {
-	return common.EitherFromIO[E, IO](f)
+	return Of[E](f())
 }
 
 // MonadAp applies a function wrapped in Either to a value wrapped in Either.
@@ -59,7 +63,7 @@ func FromIO[E any, IO ~func() A, A any](f IO) Either[E, A] {
 //	fa := either.Right[error](21)
 //	result := either.MonadAp(fab, fa) // Right(42)
 func MonadAp[B, E, A any](fab Either[E, func(a A) B], fa Either[E, A]) Either[E, B] {
-	return common.EitherMonadAp[B](fab, fa)
+	return MonadChain(fab, F.Bind1st(MonadMap[E, A, B], fa))
 }
 
 // Ap is the curried version of [MonadAp].
@@ -67,7 +71,7 @@ func MonadAp[B, E, A any](fab Either[E, func(a A) B], fa Either[E, A]) Either[E,
 //
 //go:inline
 func Ap[B, E, A any](fa Either[E, A]) Operator[E, func(A) B, B] {
-	return common.EitherAp[B](fa)
+	return F.Bind2nd(MonadAp[B, E, A], fa)
 }
 
 // MonadMap transforms the Right value using the provided function.
@@ -83,7 +87,7 @@ func Ap[B, E, A any](fa Either[E, A]) Operator[E, func(A) B, B] {
 //
 //go:inline
 func MonadMap[E, A, B any](fa Either[E, A], f func(A) B) Either[E, B] {
-	return common.EitherMonadMap(fa, f)
+	return Map[E](f)(fa)
 }
 
 // MonadBiMap applies two functions: one to transform a Left value, another to transform a Right value.
@@ -97,13 +101,13 @@ func MonadMap[E, A, B any](fa Either[E, A], f func(A) B) Either[E, B] {
 //	    func(n int) string { return fmt.Sprint(n) },
 //	) // Left("error")
 func MonadBiMap[E1, E2, A, B any](fa Either[E1, A], f func(E1) E2, g func(a A) B) Either[E2, B] {
-	return common.EitherMonadBiMap(fa, f, g)
+	return BiMap(f, g)(fa)
 }
 
 // BiMap is the curried version of [MonadBiMap].
 // Maps a pair of functions over the two type arguments of the bifunctor.
 func BiMap[E1, E2, A, B any](f func(E1) E2, g func(a A) B) func(Either[E1, A]) Either[E2, B] {
-	return common.EitherBiMap(f, g)
+	return Fold(F.Flow2(f, Left[B, E2]), F.Flow2(g, Right[E2, B]))
 }
 
 // MonadMapTo replaces the Right value with a constant value.
@@ -113,12 +117,12 @@ func BiMap[E1, E2, A, B any](f func(E1) E2, g func(a A) B) func(Either[E1, A]) E
 //
 //	result := either.MonadMapTo(either.Right[error](21), "success") // Right("success")
 func MonadMapTo[E, A, B any](fa Either[E, A], b B) Either[E, B] {
-	return common.EitherMonadMapTo(fa, b)
+	return MapTo[E, A](b)(fa)
 }
 
 // MapTo is the curried version of [MonadMapTo].
 func MapTo[E, A, B any](b B) Operator[E, A, B] {
-	return common.EitherMapTo[E, A](b)
+	return Map[E](F.Constant1[A](b))
 }
 
 // MonadMapLeft applies a transformation function to the Left (error) value.
@@ -131,19 +135,19 @@ func MapTo[E, A, B any](b B) Operator[E, A, B] {
 //	    error.Error,
 //	) // Left("error")
 func MonadMapLeft[E1, A, E2 any](fa Either[E1, A], f func(E1) E2) Either[E2, A] {
-	return common.EitherMonadMapLeft(fa, f)
+	return MapLeft[A](f)(fa)
 }
 
 // Map is the curried version of [MonadMap].
 // Transforms the Right value using the provided function.
 func Map[E, A, B any](f func(A) B) Operator[E, A, B] {
-	return common.EitherMap[E](f)
+	return Fold(Left[B, E], F.Flow2(f, Right[E, B]))
 }
 
 // MapLeft is the curried version of [MonadMapLeft].
 // Applies a mapping function to the Left (error) channel.
 func MapLeft[A, E1, E2 any](f func(E1) E2) func(fa Either[E1, A]) Either[E2, A] {
-	return common.EitherMapLeft[A](f)
+	return BiMap(f, F.Identity[A])
 }
 
 // MonadChain sequences two computations, where the second depends on the result of the first.
@@ -161,7 +165,7 @@ func MapLeft[A, E1, E2 any](f func(E1) E2) func(fa Either[E1, A]) Either[E2, A] 
 //
 //go:inline
 func MonadChain[E, A, B any](fa Either[E, A], f Kleisli[E, A, B]) Either[E, B] {
-	return common.EitherMonadChain(fa, f)
+	return Chain(f)(fa)
 }
 
 // MonadChainLeft sequences a computation on the Left (error) value, allowing error recovery or transformation.
@@ -207,7 +211,7 @@ func MonadChain[E, A, B any](fa Either[E, A], f Kleisli[E, A, B]) Either[E, B] {
 //
 //go:inline
 func MonadChainLeft[EA, EB, A any](fa Either[EA, A], f Kleisli[EB, EA, A]) Either[EB, A] {
-	return common.EitherMonadChainLeft(fa, f)
+	return ChainLeft(f)(fa)
 }
 
 // ChainLeft is the curried version of [MonadChainLeft].
@@ -236,7 +240,7 @@ func MonadChainLeft[EA, EB, A any](fa Either[EA, A], f Kleisli[EB, EA, A]) Eithe
 //
 //go:inline
 func ChainLeft[EA, EB, A any](f Kleisli[EB, EA, A]) Kleisli[EB, Either[EA, A], A] {
-	return common.EitherChainLeft(f)
+	return Fold(f, Right[EB, A])
 }
 
 // MonadChainFirst executes a side-effect computation but returns the original value.
@@ -252,13 +256,13 @@ func ChainLeft[EA, EB, A any](f Kleisli[EB, EA, A]) Kleisli[EB, Either[EA, A], A
 //	    },
 //	) // Right(42) - original value preserved
 func MonadChainFirst[E, A, B any](ma Either[E, A], f Kleisli[E, A, B]) Either[E, A] {
-	return common.EitherMonadChainFirst(ma, f)
+	return ChainFirst(f)(ma)
 }
 
 // MonadChainTo ignores the first Either and returns the second.
 // Useful for sequencing operations where you don't need the first result.
 func MonadChainTo[A, E, B any](ma Either[E, A], mb Either[E, B]) Either[E, B] {
-	return common.EitherMonadChainTo[A](ma, mb)
+	return ChainTo[A](mb)(ma)
 }
 
 // MonadChainOptionK chains a function that returns an Option, converting None to Left.
@@ -274,28 +278,31 @@ func MonadChainTo[A, E, B any](ma Either[E, A], mb Either[E, B]) Either[E, B] {
 //	    },
 //	) // Right("positive")
 func MonadChainOptionK[A, B, E any](onNone func() E, ma Either[E, A], f func(A) Option[B]) Either[E, B] {
-	return common.EitherMonadChainOptionK[A, B](onNone, ma, f)
+	return ChainOptionK[A, B](onNone)(f)(ma)
 }
 
 // ChainOptionK is the curried version of [MonadChainOptionK].
 func ChainOptionK[A, B, E any](onNone func() E) func(func(A) Option[B]) Operator[E, A, B] {
-	return common.EitherChainOptionK[A, B](onNone)
+	from := FromOption[B](onNone)
+	return func(f func(A) Option[B]) Operator[E, A, B] {
+		return Chain(F.Flow2(f, from))
+	}
 }
 
 // ChainTo is the curried version of [MonadChainTo].
 func ChainTo[A, E, B any](mb Either[E, B]) Operator[E, A, B] {
-	return common.EitherChainTo[A](mb)
+	return F.Constant1[Either[E, A]](mb)
 }
 
 // Chain is the curried version of [MonadChain].
 // Sequences two computations where the second depends on the first.
 func Chain[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, B] {
-	return common.EitherChain(f)
+	return Fold(Left[B, E], f)
 }
 
 // ChainFirst is the curried version of [MonadChainFirst].
 func ChainFirst[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, A] {
-	return common.EitherChainFirst(f)
+	return C.ChainFirst(Chain[E, A, A], Map[E, B, A], f)
 }
 
 // Flatten removes one level of nesting from a nested Either.
@@ -305,7 +312,7 @@ func ChainFirst[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, A] {
 //	nested := either.Right[error](either.Right[error](42))
 //	result := either.Flatten(nested) // Right(42)
 func Flatten[E, A any](mma Either[E, Either[E, A]]) Either[E, A] {
-	return common.EitherFlatten(mma)
+	return MonadChain(mma, F.Identity[Either[E, A]])
 }
 
 // TryCatch converts a (value, error) tuple into an Either, applying a transformation to the error.
@@ -317,7 +324,10 @@ func Flatten[E, A any](mma Either[E, Either[E, A]]) Either[E, A] {
 //	    func(err error) string { return err.Error() },
 //	) // Right(42)
 func TryCatch[FE func(error) E, E, A any](val A, err error, onThrow FE) Either[E, A] {
-	return common.EitherTryCatch[FE](val, err, onThrow)
+	if err != nil {
+		return Left[A](onThrow(err))
+	}
+	return Right[E](val)
 }
 
 // TryCatchError is a specialized version of [TryCatch] for error types.
@@ -328,7 +338,7 @@ func TryCatch[FE func(error) E, E, A any](val A, err error, onThrow FE) Either[E
 //	result := either.TryCatchError(42, nil) // Right(42)
 //	result := either.TryCatchError(0, errors.New("fail")) // Left(error)
 func TryCatchError[A any](val A, err error) Either[error, A] {
-	return common.EitherTryCatchError[A](val, err)
+	return TryCatch(val, err, F.Identity[error])
 }
 
 // Wrap converts an idiomatic Go (value, error) tuple into an Either[error, A].
@@ -363,13 +373,13 @@ func Wrap[A any](a A, err error) Either[error, A] {
 // Sequence2 sequences two Either values using a combining function.
 // Short-circuits on the first Left encountered.
 func Sequence2[E, T1, T2, R any](f func(T1, T2) Either[E, R]) func(Either[E, T1], Either[E, T2]) Either[E, R] {
-	return common.EitherSequence2(f)
+	return F.Bind3of3(MonadSequence2[E, T1, T2, R])(f)
 }
 
 // Sequence3 sequences three Either values using a combining function.
 // Short-circuits on the first Left encountered.
 func Sequence3[E, T1, T2, T3, R any](f func(T1, T2, T3) Either[E, R]) func(Either[E, T1], Either[E, T2], Either[E, T3]) Either[E, R] {
-	return common.EitherSequence3(f)
+	return F.Bind4of4(MonadSequence3[E, T1, T2, T3, R])(f)
 }
 
 // FromOption converts an Option to an Either, using the provided function to generate a Left value for None.
@@ -379,7 +389,7 @@ func Sequence3[E, T1, T2, T3, R any](f func(T1, T2, T3) Either[E, R]) func(Eithe
 //	opt := option.Some(42)
 //	result := either.FromOption[int](func() error { return errors.New("none") })(opt) // Right(42)
 func FromOption[A, E any](onNone func() E) func(Option[A]) Either[E, A] {
-	return common.EitherFromOption[A](onNone)
+	return O.Fold(F.Nullary2(onNone, Left[A, E]), Right[E, A])
 }
 
 // ToOption converts an Either to an Option, discarding the Left value.
@@ -391,7 +401,7 @@ func FromOption[A, E any](onNone func() E) func(Option[A]) Either[E, A] {
 //
 //go:inline
 func ToOption[E, A any](ma Either[E, A]) Option[A] {
-	return common.EitherToOption(ma)
+	return MonadFold(ma, F.Ignore1of1[E](O.None[A]), O.Some[A])
 }
 
 // FromError creates an Either from a function that may return an error.
@@ -405,7 +415,9 @@ func ToOption[E, A any](ma Either[E, A]) Option[A] {
 //	toEither := either.FromError(validate)
 //	result := toEither(42) // Right(42)
 func FromError[A any](f func(a A) error) func(A) Either[error, A] {
-	return common.EitherFromError(f)
+	return func(a A) Either[error, A] {
+		return TryCatchError(a, f(a))
+	}
 }
 
 // ToError converts an Either[error, A] to an error, returning nil for Right values.
@@ -415,7 +427,7 @@ func FromError[A any](f func(a A) error) func(A) Either[error, A] {
 //	err := either.ToError(either.Left[int](errors.New("fail"))) // error
 //	err := either.ToError(either.Right[error](42)) // nil
 func ToError[A any](e Either[error, A]) error {
-	return common.EitherToError(e)
+	return MonadFold(e, F.Identity[error], F.Constant1[A, error](nil))
 }
 
 // Fold is the curried version of [MonadFold].
@@ -430,7 +442,7 @@ func ToError[A any](e Either[error, A]) error {
 //
 //go:inline
 func Fold[E, A, B any](onLeft func(E) B, onRight func(A) B) func(Either[E, A]) B {
-	return common.EitherFold(onLeft, onRight)
+	return F.Bind23of3(MonadFold[E, A, B])(onLeft, onRight)
 }
 
 // UnwrapError converts an Either[error, A] into the idiomatic Go tuple (A, error).
@@ -442,7 +454,7 @@ func Fold[E, A, B any](onLeft func(E) B, onRight func(A) B) func(Either[E, A]) B
 //
 //go:inline
 func UnwrapError[A any](ma Either[error, A]) (A, error) {
-	return common.EitherUnwrapError(ma)
+	return Unwrap(ma)
 }
 
 // FromPredicate creates an Either based on a predicate.
@@ -457,7 +469,7 @@ func UnwrapError[A any](ma Either[error, A]) (A, error) {
 //	result := isPositive(42) // Right(42)
 //	result := isPositive(-1) // Left(error)
 func FromPredicate[E, A any](pred Predicate[A], onFalse func(A) E) Kleisli[E, A, A] {
-	return common.EitherFromPredicate(pred, onFalse)
+	return F.Ternary(pred, Right[E, A], F.Flow2(onFalse, Left[A, E]))
 }
 
 // FromNillable creates an Either from a pointer, using the provided error for nil pointers.
@@ -469,7 +481,7 @@ func FromPredicate[E, A any](pred Predicate[A], onFalse func(A) E) Kleisli[E, A,
 //	val := 42
 //	result := either.FromNillable[int](errors.New("nil"))(&val) // Right(&42)
 func FromNillable[A, E any](e E) Kleisli[E, *A, *A] {
-	return common.EitherFromNillable[A](e)
+	return FromPredicate(F.IsNonNil[A], F.Constant1[*A](e))
 }
 
 // GetOrElse extracts the Right value or computes a default from the Left value.
@@ -479,13 +491,13 @@ func FromNillable[A, E any](e E) Kleisli[E, *A, *A] {
 //	result := either.GetOrElse(func(err error) int { return 0 })(either.Right[error](42)) // 42
 //	result := either.GetOrElse(func(err error) int { return 0 })(either.Left[int](err)) // 0
 func GetOrElse[E, A any](onLeft func(E) A) func(Either[E, A]) A {
-	return common.EitherGetOrElse(onLeft)
+	return Fold(onLeft, F.Identity[A])
 }
 
 // Reduce folds an Either into a single value using a reducer function.
 // Returns the initial value for Left, or applies the reducer to the Right value.
 func Reduce[E, A, B any](f func(B, A) B, initial B) func(Either[E, A]) B {
-	return common.EitherReduce[E](f, initial)
+	return Fold(F.Constant1[E](initial), F.Bind1st(f, initial))
 }
 
 // AltW provides an alternative Either if the first is Left, allowing different error types.
@@ -498,7 +510,7 @@ func Reduce[E, A, B any](f func(B, A) B, initial B) func(Either[E, A]) B {
 //	})
 //	result := alternative(either.Left[int](errors.New("fail"))) // Right(99)
 func AltW[E, E1, A any](that Lazy[Either[E1, A]]) Kleisli[E1, Either[E, A], A] {
-	return common.EitherAltW[E](that)
+	return Fold(F.Ignore1of1[E](that), Right[E1, A])
 }
 
 // Alt provides an alternative Either if the first is Left.
@@ -510,7 +522,7 @@ func AltW[E, E1, A any](that Lazy[Either[E1, A]]) Kleisli[E1, Either[E, A], A] {
 //	})
 //	result := alternative(either.Left[int](errors.New("fail"))) // Right(99)
 func Alt[E, A any](that Lazy[Either[E, A]]) Operator[E, A, A] {
-	return common.EitherAlt(that)
+	return AltW[E](that)
 }
 
 // OrElse recovers from a Left (error) by providing an alternative computation.
@@ -537,7 +549,7 @@ func Alt[E, A any](that Lazy[Either[E, A]]) Operator[E, A, A] {
 //
 //go:inline
 func OrElse[E1, E2, A any](onLeft Kleisli[E2, E1, A]) Kleisli[E2, Either[E1, A], A] {
-	return common.EitherOrElse(onLeft)
+	return ChainLeft(onLeft)
 }
 
 // ToType attempts to convert an any value to a specific type, returning Either.
@@ -550,24 +562,30 @@ func OrElse[E1, E2, A any](onLeft Kleisli[E2, E1, A]) Kleisli[E2, Either[E1, A],
 //	result := convert(42) // Right(42)
 //	result := convert("string") // Left(error)
 func ToType[A, E any](onError func(any) E) func(any) Either[E, A] {
-	return common.EitherToType[A](onError)
+	return func(value any) Either[E, A] {
+		return F.Pipe2(
+			value,
+			O.InstanceOf[A],
+			O.Fold(F.Nullary3(F.Constant(value), onError, Left[A, E]), Right[E, A]),
+		)
+	}
 }
 
 // Memoize returns the Either unchanged (Either values are already memoized).
 func Memoize[E, A any](val Either[E, A]) Either[E, A] {
-	return common.EitherMemoize(val)
+	return val
 }
 
 // MonadSequence2 sequences two Either values using a combining function.
 // Short-circuits on the first Left encountered.
 func MonadSequence2[E, T1, T2, R any](e1 Either[E, T1], e2 Either[E, T2], f func(T1, T2) Either[E, R]) Either[E, R] {
-	return common.EitherMonadSequence2(e1, e2, f)
+	return MonadChain(SequenceT2(e1, e2), T.Tupled2(f))
 }
 
 // MonadSequence3 sequences three Either values using a combining function.
 // Short-circuits on the first Left encountered.
 func MonadSequence3[E, T1, T2, T3, R any](e1 Either[E, T1], e2 Either[E, T2], e3 Either[E, T3], f func(T1, T2, T3) Either[E, R]) Either[E, R] {
-	return common.EitherMonadSequence3(e1, e2, e3, f)
+	return MonadChain(SequenceT3(e1, e2, e3), T.Tupled3(f))
 }
 
 // Swap exchanges the Left and Right type parameters.
@@ -579,24 +597,24 @@ func MonadSequence3[E, T1, T2, T3, R any](e1 Either[E, T1], e2 Either[E, T2], e3
 //
 //go:inline
 func Swap[E, A any](val Either[E, A]) Either[A, E] {
-	return common.EitherSwap(val)
+	return MonadFold(val, Right[A, E], Left[E, A])
 }
 
 // MonadFlap applies a value to a function wrapped in Either.
 // This is the reverse of [MonadAp].
 func MonadFlap[E, B, A any](fab Either[E, func(A) B], a A) Either[E, B] {
-	return common.EitherMonadFlap[E, B](fab, a)
+	return Flap[E, B](a)(fab)
 }
 
 // Flap is the curried version of [MonadFlap].
 func Flap[E, B, A any](a A) Operator[E, func(A) B, B] {
-	return common.EitherFlap[E, B](a)
+	return FC.Flap(Map[E, func(A) B, B], a)
 }
 
 // MonadAlt provides an alternative Either if the first is Left.
 // This is the monadic version of [Alt].
 func MonadAlt[E, A any](fa Either[E, A], that Lazy[Either[E, A]]) Either[E, A] {
-	return common.EitherMonadAlt(fa, that)
+	return Alt(that)(fa)
 }
 
 // Zero returns the zero value of an [Either], which is a Right containing the zero value of type A.
@@ -634,5 +652,5 @@ func MonadAlt[E, A any](fa Either[E, A], that Lazy[Either[E, A]]) Either[E, A] {
 //	assert.True(t, either.IsRight(e))  // true
 //	assert.False(t, either.IsLeft(e))  // false
 func Zero[E, A any]() Either[E, A] {
-	return common.EitherZero[E, A]()
+	return Either[E, A]{}
 }

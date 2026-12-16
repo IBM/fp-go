@@ -15,7 +15,7 @@
 
 package either
 
-import C "github.com/IBM/fp-go/v2/internal/common"
+import AP "github.com/IBM/fp-go/v2/internal/apply"
 
 // WithResource constructs a function that creates a resource, operates on it, and then releases it.
 // This ensures proper resource cleanup even if operations fail.
@@ -45,5 +45,9 @@ func WithResource[A, E, R, ANY any](
 	onCreate func() Either[E, R],
 	onRelease Kleisli[E, R, ANY],
 ) Kleisli[E, Kleisli[E, R, A], A] {
-	return C.EitherWithResource[A, E, R, ANY](onCreate, onRelease)
+	return func(f Kleisli[E, R, A]) Either[E, A] {
+		return MonadChain(onCreate(), func(r R) Either[E, A] {
+			return AP.MonadApFirst(MonadAp[A, E, ANY], MonadMap[E, A, func(ANY) A], f(r), onRelease(r))
+		})
+	}
 }

@@ -30,13 +30,7 @@ import (
 //	input := map[string]int{"a": 1, "b": 2}
 //	result := TraverseRecordG[map[string]int, map[string]int](validate)(input) // Some(map[a:2 b:4])
 func TraverseRecordG[GA ~map[K]A, GB ~map[K]B, K comparable, A, B any](f Kleisli[A, B]) Kleisli[GA, GB] {
-	return RR.Traverse[GA](
-		Of[GB],
-		Map[GB, func(B) GB],
-		Ap[GB, B],
-
-		f,
-	)
+	return TraverseRecordWithIndexG[GA, GB](F.Ignore1of2[K](f))
 }
 
 // TraverseRecord transforms a record (map) by applying a function that returns an Option to each value.

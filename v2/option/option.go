@@ -18,7 +18,11 @@ package option
 
 import (
 	"github.com/IBM/fp-go/v2/eq"
+	F "github.com/IBM/fp-go/v2/function"
+	C "github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/common"
+	FC "github.com/IBM/fp-go/v2/internal/functor"
+	P "github.com/IBM/fp-go/v2/predicate"
 )
 
 // FromPredicate returns a function that creates an Option based on a predicate.
@@ -37,22 +41,22 @@ func FromPredicate[A any](pred Predicate[A]) Kleisli[A, A] {
 
 //go:inline
 func FromZero[A comparable]() Kleisli[A, A] {
-	return common.OptionFromZero[A]()
+	return FromPredicate(P.IsZero[A]())
 }
 
 //go:inline
 func FromNonZero[A comparable]() Kleisli[A, A] {
-	return common.OptionFromNonZero[A]()
+	return FromPredicate(P.IsNonZero[A]())
 }
 
 //go:inline
 func FromEq[A any](pred eq.Eq[A]) func(A) Kleisli[A, A] {
-	return common.OptionFromEq(pred)
+	return F.Flow2(P.IsEqual(pred), FromPredicate[A])
 }
 
 //go:inline
 func FromStrictEq[A comparable]() func(A) Kleisli[A, A] {
-	return common.OptionFromStrictEq[A]()
+	return FromEq(eq.FromStrictEquals[A]())
 }
 
 // FromNillable converts a pointer to an Option wrapping the pointer itself.
@@ -64,7 +68,7 @@ func FromStrictEq[A comparable]() func(A) Kleisli[A, A] {
 //
 //go:inline
 func FromNillable[A any](a *A) Option[*A] {
-	return common.OptionFromNillable(a)
+	return FromPredicate(F.IsNonNil[A])(a)
 }
 
 // FromNillable2 converts a pointer to an Option of the pointed-to value.
@@ -89,7 +93,7 @@ func FromNillable[A any](a *A) Option[*A] {
 //
 //go:inline
 func FromNillable2[A any](a *A) Option[A] {
-	return common.OptionFromNillable2(a)
+	return F.Pipe2(a, FromPredicate(F.IsNonNil[A]), Map(F.Deref[A]))
 }
 
 // ToNillable2 converts an Option[A] back to a nullable pointer.
@@ -112,7 +116,7 @@ func FromNillable2[A any](a *A) Option[A] {
 //
 //go:inline
 func ToNillable2[A any](fa Option[A]) *A {
-	return common.OptionToNillable2(fa)
+	return MonadFold(fa, F.ConstNil[A], F.Ref[A])
 }
 
 // FromValidation converts a validation function (returning value and bool) to an Option-returning function.
@@ -128,7 +132,7 @@ func ToNillable2[A any](fa Option[A]) *A {
 //
 //go:inline
 func FromValidation[A, B any](f func(A) (B, bool)) Kleisli[A, B] {
-	return common.OptionFromValidation(f)
+	return Optionize1(f)
 }
 
 // MonadAp applies a function wrapped in an Option to a value wrapped in an Option.
@@ -143,7 +147,7 @@ func FromValidation[A, B any](f func(A) (B, bool)) Kleisli[A, B] {
 //
 //go:inline
 func MonadAp[B, A any](fab Option[func(A) B], fa Option[A]) Option[B] {
-	return common.OptionMonadAp[B, A](fab, fa)
+	return Ap[B](fa)(fab)
 }
 
 // Ap is the curried applicative functor for Option.
@@ -158,7 +162,7 @@ func MonadAp[B, A any](fab Option[func(A) B], fa Option[A]) Option[B] {
 //
 //go:inline
 func Ap[B, A any](fa Option[A]) Operator[func(A) B, B] {
-	return common.OptionAp[B, A](fa)
+	return Chain(F.Bind1st(MonadMap[A, B], fa))
 }
 
 // MonadMap applies a function to the value inside an Option.
@@ -171,7 +175,7 @@ func Ap[B, A any](fa Option[A]) Operator[func(A) B, B] {
 //
 //go:inline
 func MonadMap[A, B any](fa Option[A], f func(A) B) Option[B] {
-	return common.OptionMonadMap(fa, f)
+	return Map(f)(fa)
 }
 
 // Map returns a function that applies a transformation to the value inside an Option.
@@ -198,7 +202,7 @@ func Map[A, B any](f func(a A) B) Operator[A, B] {
 //
 //go:inline
 func MonadMapTo[A, B any](fa Option[A], b B) Option[B] {
-	return common.OptionMonadMapTo(fa, b)
+	return MapTo[A](b)(fa)
 }
 
 // MapTo returns a function that replaces the value inside an Option with a constant.
@@ -210,7 +214,7 @@ func MonadMapTo[A, B any](fa Option[A], b B) Option[B] {
 //
 //go:inline
 func MapTo[A, B any](b B) Operator[A, B] {
-	return common.OptionMapTo[A, B](b)
+	return Map(F.Constant1[A](b))
 }
 
 // TryCatch executes a function that may return an error and converts the result to an Option.
@@ -224,7 +228,8 @@ func MapTo[A, B any](b B) Operator[A, B] {
 //
 //go:inline
 func TryCatch[A any](f func() (A, error)) Option[A] {
-	return common.OptionTryCatch(f)
+	a, err := f()
+	return Wrap(a, err == nil)
 }
 
 // Fold provides a way to handle both Some and None cases of an Option.
@@ -286,7 +291,7 @@ func Fold[A, B any](onNone func() B, onSome func(a A) B) func(Option[A]) B {
 //
 //go:inline
 func MonadGetOrElse[A any](fa Option[A], onNone func() A) A {
-	return common.OptionMonadGetOrElse(fa, onNone)
+	return GetOrElse(onNone)(fa)
 }
 
 // GetOrElse returns a function that extracts the value from an Option or returns a default.
@@ -312,7 +317,7 @@ func GetOrElse[A any](onNone func() A) func(Option[A]) A {
 //
 //go:inline
 func MonadChain[A, B any](fa Option[A], f Kleisli[A, B]) Option[B] {
-	return common.OptionMonadChain(fa, f)
+	return Chain(f)(fa)
 }
 
 // Chain returns a function that applies an Option-returning function to an Option value.
@@ -337,7 +342,7 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainTo[A, B any](ma Option[A], mb Option[B]) Option[B] {
-	return common.OptionMonadChainTo(ma, mb)
+	return ChainTo[A](mb)(ma)
 }
 
 // ChainTo returns a function that ignores its input Option and returns a fixed Option.
@@ -349,7 +354,7 @@ func MonadChainTo[A, B any](ma Option[A], mb Option[B]) Option[B] {
 //
 //go:inline
 func ChainTo[A, B any](mb Option[B]) Operator[A, B] {
-	return common.OptionChainTo[A, B](mb)
+	return Chain(F.Constant1[A](mb))
 }
 
 // MonadChainFirst applies a function that returns an Option but keeps the original value.
@@ -363,7 +368,7 @@ func ChainTo[A, B any](mb Option[B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainFirst[A, B any](ma Option[A], f Kleisli[A, B]) Option[A] {
-	return common.OptionMonadChainFirst(ma, f)
+	return ChainFirst(f)(ma)
 }
 
 // ChainFirst returns a function that applies an Option-returning function but keeps the original value.
@@ -378,7 +383,7 @@ func MonadChainFirst[A, B any](ma Option[A], f Kleisli[A, B]) Option[A] {
 //
 //go:inline
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return common.OptionChainFirst(f)
+	return C.ChainFirst(Chain[A, A], Map[B, A], f)
 }
 
 // Flatten removes one level of nesting from a nested Option.
@@ -392,7 +397,7 @@ func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func Flatten[A any](mma Option[Option[A]]) Option[A] {
-	return common.OptionFlatten(mma)
+	return MonadChain(mma, F.Identity[Option[A]])
 }
 
 // MonadAlt returns the first Option if it's Some, otherwise returns the alternative.
@@ -405,7 +410,7 @@ func Flatten[A any](mma Option[Option[A]]) Option[A] {
 //
 //go:inline
 func MonadAlt[A any](fa Option[A], that func() Option[A]) Option[A] {
-	return common.OptionMonadAlt(fa, that)
+	return Alt(that)(fa)
 }
 
 // Alt returns a function that provides an alternative Option if the input is None.
@@ -418,7 +423,7 @@ func MonadAlt[A any](fa Option[A], that func() Option[A]) Option[A] {
 //
 //go:inline
 func Alt[A any](that func() Option[A]) Operator[A, A] {
-	return common.OptionAlt(that)
+	return Fold(that, Of[A])
 }
 
 // MonadSequence2 sequences two Options and applies a function to their values.
@@ -432,7 +437,7 @@ func Alt[A any](that func() Option[A]) Operator[A, A] {
 //
 //go:inline
 func MonadSequence2[T1, T2, R any](o1 Option[T1], o2 Option[T2], f func(T1, T2) Option[R]) Option[R] {
-	return common.OptionMonadSequence2(o1, o2, f)
+	return Flatten(MonadAp(MonadMap(o1, F.Curry2(f)), o2))
 }
 
 // Sequence2 returns a function that sequences two Options with a combining function.
@@ -444,7 +449,7 @@ func MonadSequence2[T1, T2, R any](o1 Option[T1], o2 Option[T2], f func(T1, T2) 
 //
 //go:inline
 func Sequence2[T1, T2, R any](f func(T1, T2) Option[R]) func(Option[T1], Option[T2]) Option[R] {
-	return common.OptionSequence2(f)
+	return F.Bind3of3(MonadSequence2[T1, T2, R])(f)
 }
 
 // Reduce folds an Option into a single value using a reducer function.
@@ -458,7 +463,7 @@ func Sequence2[T1, T2, R any](f func(T1, T2) Option[R]) func(Option[T1], Option[
 //
 //go:inline
 func Reduce[A, B any](f func(B, A) B, initial B) func(Option[A]) B {
-	return common.OptionReduce(f, initial)
+	return Fold(F.Constant(initial), F.Bind1st(f, initial))
 }
 
 // Filter keeps the Option if it's Some and the predicate is satisfied, otherwise returns None.
@@ -472,7 +477,7 @@ func Reduce[A, B any](f func(B, A) B, initial B) func(Option[A]) B {
 //
 //go:inline
 func Filter[A any](pred Predicate[A]) Operator[A, A] {
-	return common.OptionFilter(pred)
+	return Chain(FromPredicate(pred))
 }
 
 // MonadFlap applies a value to a function wrapped in an Option.
@@ -485,7 +490,7 @@ func Filter[A any](pred Predicate[A]) Operator[A, A] {
 //
 //go:inline
 func MonadFlap[B, A any](fab Option[func(A) B], a A) Option[B] {
-	return common.OptionMonadFlap[B, A](fab, a)
+	return Flap[B](a)(fab)
 }
 
 // Flap returns a function that applies a value to an Option-wrapped function.
@@ -498,7 +503,7 @@ func MonadFlap[B, A any](fab Option[func(A) B], a A) Option[B] {
 //
 //go:inline
 func Flap[B, A any](a A) Operator[func(A) B, B] {
-	return common.OptionFlap[B, A](a)
+	return FC.Flap(Map[func(A) B, B], a)
 }
 
 // Zero returns the zero value of an [Option], which is None.
@@ -538,7 +543,7 @@ func Flap[B, A any](a A) Operator[func(A) B, B] {
 //
 //go:inline
 func Zero[A any]() Option[A] {
-	return common.OptionZero[A]()
+	return None[A]()
 }
 
 // ChainNone is the curried version that sequences a computation on the None (empty) value.
@@ -577,5 +582,5 @@ func Zero[A any]() Option[A] {
 //
 //go:inline
 func ChainNone[A any](onNone func() Option[A]) Operator[A, A] {
-	return common.OptionChainOptionNone(onNone)
+	return Alt(onNone)
 }

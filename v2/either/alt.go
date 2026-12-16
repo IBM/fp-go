@@ -15,7 +15,11 @@
 
 package either
 
-import "github.com/IBM/fp-go/v2/internal/common"
+import (
+	"slices"
+
+	F "github.com/IBM/fp-go/v2/function"
+)
 
 // AltAllArray combines multiple Either values from an array using the Alt operation.
 // It starts with an initial Either and iteratively applies Alt with each Either
@@ -73,7 +77,7 @@ import "github.com/IBM/fp-go/v2/internal/common"
 //   - AltAllSeq: Similar function for iterator sequences
 //   - AltMonoid: Monoid that uses Alt operation
 func AltAllArray[E, A any](startWith Either[E, A]) Kleisli[E, []Either[E, A], A] {
-	return common.EitherAltAllArray(startWith)
+	return F.Flow2(slices.Values[[]Either[E, A]], AltAllSeq(startWith))
 }
 
 // AltAllSeq combines multiple Either values from an iterator sequence using the Alt operation.
@@ -129,5 +133,17 @@ func AltAllArray[E, A any](startWith Either[E, A]) Kleisli[E, []Either[E, A], A]
 //   - AltAllArray: Similar function for arrays
 //   - AltMonoid: Monoid that uses Alt operation
 func AltAllSeq[E, A any](startWith Either[E, A]) Kleisli[E, Seq[Either[E, A]], A] {
-	return common.EitherAltAllSeq(startWith)
+	if IsRight(startWith) {
+		return F.Constant1[Seq[Either[E, A]]](startWith)
+	}
+	return func(as Seq[Either[E, A]]) Either[E, A] {
+		last := startWith
+		for e := range as {
+			if IsRight(e) {
+				return e
+			}
+			last = e
+		}
+		return last
+	}
 }
