@@ -15,7 +15,7 @@
 
 package readerioresult
 
-import "github.com/IBM/fp-go/v2/either"
+import RIOE "github.com/IBM/fp-go/v2/readerioeither"
 
 // FilterOrElse filters a ReaderIOResult value based on a predicate.
 // If the predicate returns true for the Right value, it passes through unchanged.
@@ -58,5 +58,5 @@ import "github.com/IBM/fp-go/v2/either"
 //
 //go:inline
 func FilterOrElse[R, A any](pred Predicate[A], onFalse func(A) error) Operator[R, A, A] {
-	return ChainEitherK[R](either.FromPredicate(pred, onFalse))
+	return RIOE.FilterOrElse[R](pred, onFalse)
 }
