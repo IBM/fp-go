@@ -106,11 +106,7 @@ func IsNonNil[GA ~[]A, A any](as GA) bool {
 }
 
 func Reduce[GA ~[]A, A, B any](fa GA, f func(B, A) B, initial B) B {
-	current := initial
-	for i := range len(fa) {
-		current = f(current, fa[i])
-	}
-	return current
+	return ReduceWithIndex(fa, F.Ignore1of3[int](f), initial)
 }
 
 func ReduceWithIndex[GA ~[]A, A, B any](fa GA, f func(int, B, A) B, initial B) B {
@@ -122,12 +118,7 @@ func ReduceWithIndex[GA ~[]A, A, B any](fa GA, f func(int, B, A) B, initial B) B
 }
 
 func ReduceRight[GA ~[]A, A, B any](fa GA, f func(A, B) B, initial B) B {
-	current := initial
-	count := len(fa)
-	for i := count - 1; i >= 0; i-- {
-		current = f(fa[i], current)
-	}
-	return current
+	return ReduceRightWithIndex(fa, F.Ignore1of3[int](f), initial)
 }
 
 func ReduceRightWithIndex[GA ~[]A, A, B any](fa GA, f func(int, A, B) B, initial B) B {
@@ -174,17 +165,7 @@ func UpsertAt[GA ~[]A, A any](a A) func(GA) GA {
 // MonadMap applies f to every element of as and returns the results.
 // Returns nil (representing an empty array) when as is empty.
 func MonadMap[GA ~[]A, GB ~[]B, A, B any](as GA, f func(a A) B) GB {
-	count := len(as)
-	// shortcut for empty list
-	if count == 0 {
-		return nil
-	}
-	// traverse the map
-	bs := make(GB, count)
-	for i := range count {
-		bs[i] = f(as[i])
-	}
-	return bs
+	return MonadMapWithIndex[GA, GB](as, F.Ignore1of2[int](f))
 }
 
 // Map returns a curried form of MonadMap.

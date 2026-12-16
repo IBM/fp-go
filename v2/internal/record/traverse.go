@@ -17,13 +17,8 @@ package record
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 )
-
-// createEmpty creates a new empty, read-write map
-// this is different to Empty which creates a new read-only empty map
-func createEmpty[N ~map[K]A, K comparable, A any]() N {
-	return make(N)
-}
 
 // inserts the key/value pair into a read-write map for performance
 // order of parameters is adjusted to be curryable
@@ -32,51 +27,36 @@ func addKey[N ~map[K]A, K comparable, A any](key K, m N, value A) N {
 	return m
 }
 
-/*
-*
-We need to pass the members of the applicative explicitly, because golang does neither support higher kinded types nor template methods on structs or interfaces
-
-HKTRB = HKT<MB>
-HKTA = HKT<A>
-HKTB = HKT<B>
-HKTAB = HKT<func(A)B>
-*/
-func traverseWithIndex[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB, HKTRB any](
-	fof func(MB) HKTRB,
-	fmap func(func(MB) func(B) MB) func(HKTRB) HKTAB,
-	fap func(HKTB) func(HKTAB) HKTRB,
-
-	ta MA, f func(K, A) HKTB) HKTRB {
-	// this function inserts a value into a map with a given key
-	mmap := F.Flow2(F.Curry3(addKey[MB, K, B]), fmap)
-
-	return ReduceWithIndex(ta, func(k K, r HKTRB, a A) HKTRB {
-		return F.Pipe2(
-			r,
-			mmap(k),
-			fap(f(k, a)),
-		)
-	}, fof(createEmpty[MB]()))
-}
-
-func MonadTraverse[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB, HKTRB any](
-	fof func(MB) HKTRB,
-	fmap func(func(MB) func(B) MB) func(HKTRB) HKTAB,
-	fap func(HKTB) func(HKTAB) HKTRB,
-
-	r MA, f func(A) HKTB) HKTRB {
-	return traverseWithIndex(fof, fmap, fap, r, F.Ignore1of2[K](f))
-}
-
+// MonadTraverseWithIndex maps each key/value pair of a map to an effect and collects the
+// results into an effect of a new map. The empty map traverses to the effect of a new,
+// empty, non-nil map.
+//
+// We need to pass the members of the applicative explicitly, because golang does neither
+// support higher kinded types nor template methods on structs or interfaces.
+//
+// HKTRB = HKT<MB>
+// HKTB = HKT<B>
+// HKTAB = HKT<func(B)MB>
 func MonadTraverseWithIndex[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB, HKTRB any](
 	fof func(MB) HKTRB,
 	fmap func(func(MB) func(B) MB) func(HKTRB) HKTAB,
 	fap func(HKTB) func(HKTAB) HKTRB,
 
 	r MA, f func(K, A) HKTB) HKTRB {
-	return traverseWithIndex(fof, fmap, fap, r, f)
+	return ReduceWithIndex(r, INTA.TraverseStep(F.Flow2(F.Curry3(addKey[MB, K, B]), fmap), fap, f), fof(make(MB)))
 }
 
+// MonadTraverse is like MonadTraverseWithIndex but the transformation ignores the key.
+func MonadTraverse[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB, HKTRB any](
+	fof func(MB) HKTRB,
+	fmap func(func(MB) func(B) MB) func(HKTRB) HKTAB,
+	fap func(HKTB) func(HKTAB) HKTRB,
+
+	r MA, f func(A) HKTB) HKTRB {
+	return MonadTraverseWithIndex(fof, fmap, fap, r, F.Ignore1of2[K](f))
+}
+
+// TraverseWithIndex is the curried version of MonadTraverseWithIndex.
 func TraverseWithIndex[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB, HKTRB any](
 	fof func(MB) HKTRB,
 	fmap func(func(MB) func(B) MB) func(HKTRB) HKTAB,
@@ -85,26 +65,22 @@ func TraverseWithIndex[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB
 	f func(K, A) HKTB) func(MA) HKTRB {
 
 	return func(ma MA) HKTRB {
-		return traverseWithIndex(fof, fmap, fap, ma, f)
+		return MonadTraverseWithIndex(fof, fmap, fap, ma, f)
 	}
 }
 
-// HKTA = HKT<A>
-// HKTB = HKT<B>
-// HKTAB = HKT<func(A)B>
-// HKTRB = HKT<MB>
+// Traverse is the curried version of MonadTraverse.
 func Traverse[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB, HKTRB any](
 	fof func(MB) HKTRB,
 	fmap func(func(MB) func(B) MB) func(HKTRB) HKTAB,
 	fap func(HKTB) func(HKTAB) HKTRB,
 
 	f func(A) HKTB) func(MA) HKTRB {
-
-	return func(ma MA) HKTRB {
-		return MonadTraverse(fof, fmap, fap, ma, f)
-	}
+	return TraverseWithIndex[MA, MB](fof, fmap, fap, F.Ignore1of2[K](f))
 }
 
+// Sequence turns a map of effects into an effect of a map, i.e. MonadTraverse with the identity.
+//
 // HKTA = HKT[A]
 // HKTAA = HKT[func(A)MA]
 // HKTRA = HKT[MA]
@@ -117,6 +93,7 @@ func Sequence[MA ~map[K]A, MKTA ~map[K]HKTA, K comparable, A, HKTA, HKTAA, HKTRA
 	return MonadTraverse(fof, fmap, fap, ma, F.Identity[HKTA])
 }
 
+// MakeTraversable returns Traverse as a function of the transformation, for the given applicative.
 func MakeTraversable[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB, HKTRB any](
 	fof func(MB) HKTRB,
 	fmap func(func(MB) func(B) MB) func(HKTRB) HKTAB,

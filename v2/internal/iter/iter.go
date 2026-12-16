@@ -91,13 +91,7 @@ func MonadReduceWithIndex[GB ~func() B, GA ~func(yield func(A) bool), A, B any](
 //	    return acc + val
 //	}, 0) // Returns: 6
 func MonadReduce[GB ~func() B, GA ~func(yield func(A) bool), A, B any](fa GA, f func(B, A) B, initial B) GB {
-	return func() B {
-		current := initial
-		for a := range fa {
-			current = f(current, a)
-		}
-		return current
-	}
+	return MonadReduceWithIndex[GB](fa, F.Ignore1of3[int](f), initial)
 }
 
 // Concat concatenates two iterator sequences, yielding all elements from left followed by all elements from right.
@@ -289,11 +283,7 @@ func ToArray[GA ~func(yield func(A) bool), GB ~[]A, A any](fa GA) GB {
 //	    return x * 2
 //	}) // Returns: []int{2, 4, 6}
 func MonadMapToArray[GA ~func(yield func(A) bool), GB ~[]B, A, B any](fa GA, f func(A) B) GB {
-	var bs GB
-	for a := range fa {
-		bs = append(bs, f(a))
-	}
-	return bs
+	return MonadMapToArrayWithIndex[GA, GB](fa, F.Ignore1of2[int](f))
 }
 
 // MapToArray returns a function that maps each element through a function and collects the results into a slice.
