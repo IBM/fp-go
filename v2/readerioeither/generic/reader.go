@@ -39,13 +39,7 @@ func MakeReader[GEA ~func(R) GIOA, GIOA ~func() either.Either[E, A], R, E, A any
 
 // Deprecated:
 func MonadAlt[LAZY ~func() GEA, GEA ~func(R) GIOA, GIOA ~func() either.Either[E, A], R, E, A any](first GEA, second LAZY) GEA {
-	return eithert.MonadAlt(
-		G.Of[GEA],
-		G.MonadChain[GEA, GEA],
-
-		first,
-		second,
-	)
+	return eithert.MonadAlt(G.Of[GEA], G.MonadChain[GEA, GEA], first, second)
 }
 
 // Deprecated:
@@ -103,12 +97,7 @@ func ChainFirst[GEA ~func(R) GIOA, GEB ~func(R) GIOB, GIOA ~func() either.Either
 
 // Deprecated:
 func MonadChainEitherK[GEA ~func(R) GIOA, GEB ~func(R) GIOB, GIOA ~func() either.Either[E, A], GIOB ~func() either.Either[E, B], R, E, A, B any](ma GEA, f func(A) either.Either[E, B]) GEB {
-	return FE.MonadChainEitherK(
-		MonadChain[GEA, GEB, GIOA, GIOB, R, E, A, B],
-		FromEither[GEB, GIOB, R, E, B],
-		ma,
-		f,
-	)
+	return FE.MonadChainEitherK(MonadChain[GEA, GEB, GIOA, GIOB, R, E, A, B], FromEither[GEB, GIOB, R, E, B], ma, f)
 }
 
 // Deprecated:
@@ -150,21 +139,12 @@ func ChainFirstIOK[GEA ~func(R) GIOA, GIOA ~func() either.Either[E, A], GIO ~fun
 
 // Deprecated:
 func MonadChainReaderK[GEA ~func(R) GIOA, GEB ~func(R) GIOB, GIOA ~func() either.Either[E, A], GIOB ~func() either.Either[E, B], GB ~func(R) B, R, E, A, B any](ma GEA, f func(A) GB) GEB {
-	return FR.MonadChainReaderK(
-		MonadChain[GEA, GEB, GIOA, GIOB, R, E, A, B],
-		FromReader[GB, GEB, GIOB, R, E, B],
-		ma,
-		f,
-	)
+	return FR.MonadChainReaderK(MonadChain[GEA, GEB, GIOA, GIOB, R, E, A, B], FromReader[GB, GEB, GIOB, R, E, B], ma, f)
 }
 
 // Deprecated:
 func ChainReaderK[GEA ~func(R) GIOA, GEB ~func(R) GIOB, GIOA ~func() either.Either[E, A], GIOB ~func() either.Either[E, B], GB ~func(R) B, R, E, A, B any](f func(A) GB) func(GEA) GEB {
-	return FR.ChainReaderK(
-		Chain[GEA, GEB, GIOA, GIOB, R, E, A, B],
-		FromReader[GB, GEB, GIOB, R, E, B],
-		f,
-	)
+	return FR.ChainReaderK(Chain[GEA, GEB, GIOA, GIOB, R, E, A, B], FromReader[GB, GEB, GIOB, R, E, B], f)
 }
 
 // Deprecated:
@@ -179,21 +159,12 @@ func MonadChainReaderIOK[GEA ~func(R) GIOEA, GEB ~func(R) GIOEB, GIOEA ~func() e
 
 // Deprecated:
 func ChainReaderIOK[GEA ~func(R) GIOEA, GEB ~func(R) GIOEB, GIOEA ~func() either.Either[E, A], GIOEB ~func() either.Either[E, B], GIOB ~func() B, GB ~func(R) GIOB, R, E, A, B any](f func(A) GB) func(GEA) GEB {
-	return FR.ChainReaderK(
-		Chain[GEA, GEB, GIOEA, GIOEB, R, E, A, B],
-		RightReaderIO[GEB, GIOEB, GB, GIOB, R, E, B],
-		f,
-	)
+	return FR.ChainReaderK(Chain[GEA, GEB, GIOEA, GIOEB, R, E, A, B], RightReaderIO[GEB, GIOEB, GB, GIOB, R, E, B], f)
 }
 
 // Deprecated:
 func MonadChainIOEitherK[GEA ~func(R) GIOA, GEB ~func(R) GIOB, GIOA ~func() either.Either[E, A], GIOB ~func() either.Either[E, B], R, E, A, B any](ma GEA, f func(A) GIOB) GEB {
-	return FIOE.MonadChainIOEitherK(
-		MonadChain[GEA, GEB, GIOA, GIOB, R, E, A, B],
-		FromIOEither[GEB, GIOB, R, E, B],
-		ma,
-		f,
-	)
+	return FIOE.MonadChainIOEitherK(MonadChain[GEA, GEB, GIOA, GIOB, R, E, A, B], FromIOEither[GEB, GIOB, R, E, B], ma, f)
 }
 
 // Deprecated:
@@ -203,12 +174,7 @@ func ChainIOEitherK[GEA ~func(R) GIOA, GEB ~func(R) GIOB, GIOA ~func() either.Ei
 
 // Deprecated:
 func MonadChainIOK[GEA ~func(R) GIOA, GEB ~func(R) GIOB, GIOA ~func() either.Either[E, A], GIOB ~func() either.Either[E, B], GIO ~func() B, R, E, A, B any](ma GEA, f func(A) GIO) GEB {
-	return FIO.MonadChainIOK(
-		MonadChain[GEA, GEB, GIOA, GIOB, R, E, A, B],
-		FromIO[GEB, GIOB, GIO, R, E, B],
-		ma,
-		f,
-	)
+	return FIO.MonadChainIOK(MonadChain[GEA, GEB, GIOA, GIOB, R, E, A, B], FromIO[GEB, GIOB, GIO, R, E, B], ma, f)
 }
 
 // Deprecated:
@@ -364,11 +330,7 @@ func FromReader[GA ~func(R) A, GEA ~func(R) GIOA, GIOA ~func() either.Either[E, 
 
 // Deprecated:
 func MonadFromReaderIO[GEA ~func(R) GIOA, GIOA ~func() either.Either[E, A], GRIO ~func(R) GIO, GIO ~func() A, R, E, A any](a A, f func(A) GRIO) GEA {
-	return F.Pipe2(
-		a,
-		f,
-		RightReaderIO[GEA, GIOA, GRIO, GIO, R, E, A],
-	)
+	return F.Pipe2(a, f, RightReaderIO[GEA, GIOA, GRIO, GIO, R, E, A])
 }
 
 // Deprecated:
@@ -378,18 +340,12 @@ func FromReaderIO[GEA ~func(R) GIOA, GIOA ~func() either.Either[E, A], GRIO ~fun
 
 // Deprecated:
 func RightReaderIO[GEA ~func(R) GIOA, GIOA ~func() either.Either[E, A], GRIO ~func(R) GIO, GIO ~func() A, R, E, A any](ma GRIO) GEA {
-	return eithert.RightF(
-		G.MonadMap[GRIO, GEA, GIO, GIOA, R, A, either.Either[E, A]],
-		ma,
-	)
+	return eithert.RightF(G.MonadMap[GRIO, GEA, GIO, GIOA, R, A, either.Either[E, A]], ma)
 }
 
 // Deprecated:
 func LeftReaderIO[GEA ~func(R) GIOA, GIOA ~func() either.Either[E, A], GRIO ~func(R) GIO, GIO ~func() E, R, E, A any](me GRIO) GEA {
-	return eithert.LeftF(
-		G.MonadMap[GRIO, GEA, GIO, GIOA, R, E, either.Either[E, A]],
-		me,
-	)
+	return eithert.LeftF(G.MonadMap[GRIO, GEA, GIO, GIOA, R, E, either.Either[E, A]], me)
 }
 
 // Deprecated:
@@ -483,9 +439,7 @@ func Defer[GEA ~func(R) GA, GA ~func() either.Either[E, A], R, E, A any](gen fun
 // TryCatch wraps a reader returning a tuple as an error into ReaderIOEither
 // Deprecated:
 func TryCatch[GEA ~func(R) GA, GA ~func() either.Either[E, A], R, E, A any](f func(R) func() (A, error), onThrow func(error) E) GEA {
-	return func(r R) GA {
-		return IOE.TryCatch[GA](f(r), onThrow)
-	}
+	return F.Flow2(f, F.Bind2nd(IOE.TryCatch[GA, E, A], onThrow))
 }
 
 // Memoize computes the value of the provided monad lazily but exactly once

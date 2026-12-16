@@ -17,6 +17,8 @@ package readerioeither
 
 import (
 	"github.com/IBM/fp-go/v2/either"
+	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/readerio"
 	"github.com/IBM/fp-go/v2/tailrec"
 )
 
@@ -228,23 +230,19 @@ import (
 //   - [Ask]: For accessing the environment
 //   - [Left]/[Right]: For creating error/success values
 func TailRec[R, E, A, B any](f Kleisli[R, E, A, tailrec.Trampoline[A, B]]) Kleisli[R, E, A, B] {
-	return func(a A) ReaderIOEither[R, E, B] {
-		initialReader := f(a)
-		return func(r R) IOEither[E, B] {
-			initialB := initialReader(r)
-			return func() either.Either[E, B] {
-				current := initialB()
-				for {
-					rec, e := either.Unwrap(current)
-					if either.IsLeft(current) {
-						return either.Left[B](e)
-					}
-					if rec.Landed {
-						return either.Right[E](rec.Land)
-					}
-					current = f(rec.Bounce)(r)()
-				}
+	return readerio.TailRec(F.Flow2(f, readerio.Map[R](landLeft[E, A, B])))
+}
+
+// landLeft turns a failed step into a landing with the error, so that the
+// ReaderIO recursion terminates on the first Left.
+func landLeft[E, A, B any](step Either[E, tailrec.Trampoline[A, B]]) tailrec.Trampoline[A, Either[E, B]] {
+	return either.MonadFold(step,
+		F.Flow2(either.Left[B, E], tailrec.Land[A, Either[E, B]]),
+		func(t tailrec.Trampoline[A, B]) tailrec.Trampoline[A, Either[E, B]] {
+			if t.Landed {
+				return tailrec.Land[A](either.Right[E](t.Land))
 			}
-		}
-	}
+			return tailrec.Bounce[Either[E, B]](t.Bounce)
+		},
+	)
 }

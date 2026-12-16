@@ -56,15 +56,7 @@ func TraverseArray[R, E, A, B any](f Kleisli[R, E, A, B]) Kleisli[R, E, []A, []B
 
 //go:inline
 func TraverseIter[R, E, A, B any](f Kleisli[R, E, A, B]) Kleisli[R, E, Seq[A], Seq[B]] {
-	return INTI.Traverse[Seq[A]](
-		Map[R, E, B],
-
-		Of[R, E, Seq[B]],
-		Map[R, E, Seq[B]],
-		Ap[Seq[B], R, E],
-
-		f,
-	)
+	return INTI.Traverse[Seq[A]](Map[R, E, B], Of[R, E, Seq[B]], Map[R, E, Seq[B]], Ap[Seq[B], R, E], f)
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the transformation function also receives the index.
