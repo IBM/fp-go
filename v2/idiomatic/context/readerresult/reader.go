@@ -624,14 +624,11 @@ func Alt[A any](second Lazy[ReaderResult[A]]) Operator[A, A] {
 //	)
 func Local[A any](f func(context.Context) (context.Context, context.CancelFunc)) Operator[A, A] {
 	return func(rr ReaderResult[A]) ReaderResult[A] {
-		return func(ctx context.Context) (A, error) {
-			if ctx.Err() != nil {
-				return result.Left[A](context.Cause(ctx))
-			}
+		return WithContext(func(ctx context.Context) (A, error) {
 			otherCtx, otherCancel := f(ctx)
 			defer otherCancel()
 			return rr(otherCtx)
-		}
+		})
 	}
 }
 

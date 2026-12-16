@@ -20,9 +20,9 @@ import (
 
 	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/endomorphism"
+	"github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/lazy"
 	"github.com/IBM/fp-go/v2/monoid"
-	"github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/predicate"
 	"github.com/IBM/fp-go/v2/reader"
@@ -74,5 +74,6 @@ type (
 	// It's used to implement stack-safe recursion.
 	Trampoline[A, B any] = tailrec.Trampoline[A, B]
 
+	// Predicate represents a function that tests a value of type A.
 	Predicate[A any] = predicate.Predicate[A]
 )
