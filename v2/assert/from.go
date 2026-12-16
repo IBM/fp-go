@@ -19,6 +19,8 @@ import (
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/io"
+	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/result"
 )
 
@@ -65,12 +67,12 @@ import (
 //	    assertion(t)
 //	}
 func FromReaderIOResult(ri ReaderIOResult[Reader]) Reader {
-	return func(t *testing.T) bool {
-		return F.Pipe1(
-			ri(t.Context())(),
-			result.GetOrElse(NoError),
-		)(t)
-	}
+	return reader.Flatten(F.Flow4(
+		(*testing.T).Context,
+		ri,
+		io.Run[Result[Reader]],
+		result.GetOrElse(NoError),
+	))
 }
 
 // FromReaderIO converts a ReaderIO[Reader] into a Reader.
@@ -116,7 +118,9 @@ func FromReaderIOResult(ri ReaderIOResult[Reader]) Reader {
 //	    assertion(t)
 //	}
 func FromReaderIO(ri ReaderIO[Reader]) Reader {
-	return func(t *testing.T) bool {
-		return ri(t.Context())()(t)
-	}
+	return reader.Flatten(F.Flow3(
+		(*testing.T).Context,
+		ri,
+		io.Run[Reader],
+	))
 }

@@ -16,10 +16,12 @@
 package assert
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
-	"github.com/IBM/fp-go/v2/pair"
-	"github.com/IBM/fp-go/v2/reader"
+	F "github.com/IBM/fp-go/v2/function"
+	I "github.com/IBM/fp-go/v2/iterator/iter"
 )
 
 // TraverseArray transforms an array of values into a test suite by applying a function
@@ -154,19 +156,12 @@ import (
 //   - Haskell traverse: https://hackage.haskell.org/package/base/docs/Data-Traversable.html#v:traverse
 //   - Go subtests: https://go.dev/blog/subtests
 func TraverseArray[T any](f func(T) Pair[string, Reader]) Kleisli[[]T] {
-	return func(ts []T) Reader {
-		return func(t *testing.T) bool {
-			ok := true
-			for _, src := range ts {
-				test := f(src)
-				res := t.Run(pair.Head(test), func(t *testing.T) {
-					pair.Tail(test)(t)
-				})
-				ok = ok && res
-			}
-			return ok
-		}
-	}
+	return F.Flow4(
+		slices.Values[[]T],
+		I.Map(f),
+		I.FromSeqPair[string, Reader],
+		SequenceSeq2[T],
+	)
 }
 
 // SequenceSeq2 executes a sequence of named test cases provided as a Go iterator.
@@ -470,18 +465,12 @@ func SequenceSeq2[T any](s Seq2[string, Reader]) Reader {
 //   - Haskell traverse: https://hackage.haskell.org/package/base/docs/Data-Traversable.html#v:traverse
 //   - Go subtests: https://go.dev/blog/subtests
 func TraverseRecord[T any](f Kleisli[T]) Kleisli[map[string]T] {
-	return func(m map[string]T) Reader {
-		return func(t *testing.T) bool {
-			ok := true
-			for name, src := range m {
-				res := t.Run(name, func(t *testing.T) {
-					f(src)(t)
-				})
-				ok = ok && res
-			}
-			return ok
-		}
-	}
+	// Curry2(Uncurry2(f)) defers the call of f until the subtest runs
+	return F.Flow3(
+		maps.All[map[string]T],
+		I.MapWithKey(F.Ignore1of2[string](F.Curry2(F.Uncurry2(f)))),
+		SequenceSeq2[T],
+	)
 }
 
 // SequenceRecord executes a map of named test cases as subtests.
@@ -646,5 +635,5 @@ func TraverseRecord[T any](f Kleisli[T]) Kleisli[map[string]T] {
 //   - Go subtests: https://go.dev/blog/subtests
 //   - Haskell sequence: https://hackage.haskell.org/package/base/docs/Data-Traversable.html#v:sequence
 func SequenceRecord(m map[string]Reader) Reader {
-	return TraverseRecord(reader.Ask[Reader]())(m)
+	return SequenceSeq2[Reader](maps.All(m))
 }

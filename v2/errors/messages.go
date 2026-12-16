@@ -57,17 +57,8 @@ func OnNone(msg string, args ...any) func() error {
 //	makeError2 := OnSome[string]("failed to process %s in file %s", "data.txt")
 //	err2 := makeError2("record123") // returns error: "failed to process record123 in file data.txt"
 func OnSome[T any](msg string, args ...any) func(T) error {
-	l := len(args)
-	if l == 0 {
-		return func(value T) error {
-			return fmt.Errorf(msg, value)
-		}
-	}
 	return func(value T) error {
-		data := make([]any, l+1)
-		data[0] = value
-		copy(data[1:], args)
-		return fmt.Errorf(msg, data...)
+		return fmt.Errorf(msg, slices.Concat([]any{value}, args)...)
 	}
 }
 
