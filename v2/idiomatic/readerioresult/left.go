@@ -43,7 +43,7 @@ import (
 //
 //go:inline
 func MonadChainLeft[R, A any](ma ReaderIOResult[R, A], f Kleisli[R, error, A]) ReaderIOResult[R, A] {
-	return readert.MonadChain[ReaderIOResult[R, A], ReaderIOResult[R, A]](ioresult.MonadChainLeft[A], ma, f)
+	return ChainLeft(f)(ma)
 }
 
 // ChainLeft recovers from the error of a failed computation.
@@ -112,7 +112,7 @@ func OrElse[R, A any](onLeft Kleisli[R, error, A]) Operator[R, A, A] {
 //
 //go:inline
 func MonadMapLeft[R, A any](ma ReaderIOResult[R, A], f Endomorphism[error]) ReaderIOResult[R, A] {
-	return readert.MonadMap[ReaderIOResult[R, A], ReaderIOResult[R, A]](ioresult.MonadMapLeft[A], ma, f)
+	return MapLeft[R, A](f)(ma)
 }
 
 // MapLeft transforms the error of a failed computation.
@@ -162,7 +162,7 @@ func MapLeft[R, A any](f Endomorphism[error]) Operator[R, A, A] {
 //
 //go:inline
 func MonadChainFirstLeft[R, A, B any](ma ReaderIOResult[R, A], f Kleisli[R, error, B]) ReaderIOResult[R, A] {
-	return readert.MonadChainFirst[ReaderIOResult[R, A], ReaderIOResult[R, B]](ioresult.MonadChainFirstLeft[A, B], ma, f)
+	return ChainFirstLeft[A](f)(ma)
 }
 
 // ChainFirstLeft runs f on the error of a failed computation for its side effect and keeps
