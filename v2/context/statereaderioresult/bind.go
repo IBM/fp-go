@@ -16,10 +16,12 @@
 package statereaderioresult
 
 import (
+	"context"
+
 	"github.com/IBM/fp-go/v2/function"
 	A "github.com/IBM/fp-go/v2/internal/apply"
 	C "github.com/IBM/fp-go/v2/internal/chain"
-	F "github.com/IBM/fp-go/v2/internal/functor"
+	SRIOE "github.com/IBM/fp-go/v2/statereaderioeither"
 )
 
 // Do starts a do-notation chain for building computations in a fluent style.
@@ -95,11 +97,7 @@ func Let[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[ST, S1, S2] {
-	return F.Let(
-		Map[ST, S1, S2],
-		key,
-		f,
-	)
+	return SRIOE.Let[ST, context.Context, error](key, f)
 }
 
 // LetTo binds a constant value to a field in the accumulator state.
@@ -121,11 +119,7 @@ func LetTo[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	b T,
 ) Operator[ST, S1, S2] {
-	return F.LetTo(
-		Map[ST, S1, S2],
-		key,
-		b,
-	)
+	return SRIOE.LetTo[ST, context.Context, error](key, b)
 }
 
 // BindTo wraps a value in a simple constructor, typically used to start a do-notation chain
@@ -142,10 +136,7 @@ func LetTo[ST, S1, S2, T any](
 func BindTo[ST, S1, T any](
 	setter func(T) S1,
 ) Operator[ST, T, S1] {
-	return C.BindTo(
-		Map[ST, T, S1],
-		setter,
-	)
+	return SRIOE.BindTo[ST, context.Context, error](setter)
 }
 
 // ApS applies a computation in sequence and binds the result to a field.
@@ -194,7 +185,7 @@ func LetL[ST, S, T any](
 	lens Lens[S, T],
 	f Endomorphism[T],
 ) Endomorphism[StateReaderIOResult[ST, S]] {
-	return Let[ST](lens.Set, function.Flow2(lens.Get, f))
+	return SRIOE.LetL[ST, context.Context, error](lens, f)
 }
 
 // LetToL is a lens-based variant of LetTo for working with nested structures.
@@ -205,5 +196,5 @@ func LetToL[ST, S, T any](
 	lens Lens[S, T],
 	b T,
 ) Endomorphism[StateReaderIOResult[ST, S]] {
-	return LetTo[ST](lens.Set, b)
+	return SRIOE.LetToL[ST, context.Context, error](lens, b)
 }

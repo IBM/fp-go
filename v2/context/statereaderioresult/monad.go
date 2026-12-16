@@ -32,46 +32,31 @@ type stateReaderIOResultFunctor[
 
 type stateReaderIOResultApplicative[
 	S, A, B any,
-] struct{}
+] struct {
+	stateReaderIOResultPointed[S, A]
+	stateReaderIOResultFunctor[S, A, B]
+}
 
 type stateReaderIOResultMonad[
 	S, A, B any,
-] struct{}
+] struct {
+	stateReaderIOResultApplicative[S, A, B]
+}
 
 func (o *stateReaderIOResultPointed[S, A]) Of(a A) StateReaderIOResult[S, A] {
 	return Of[S](a)
-}
-
-func (o *stateReaderIOResultMonad[S, A, B]) Of(a A) StateReaderIOResult[S, A] {
-	return Of[S](a)
-}
-
-func (o *stateReaderIOResultApplicative[S, A, B]) Of(a A) StateReaderIOResult[S, A] {
-	return Of[S](a)
-}
-
-func (o *stateReaderIOResultMonad[S, A, B]) Map(f func(A) B) Operator[S, A, B] {
-	return Map[S](f)
-}
-
-func (o *stateReaderIOResultApplicative[S, A, B]) Map(f func(A) B) Operator[S, A, B] {
-	return Map[S](f)
 }
 
 func (o *stateReaderIOResultFunctor[S, A, B]) Map(f func(A) B) Operator[S, A, B] {
 	return Map[S](f)
 }
 
-func (o *stateReaderIOResultMonad[S, A, B]) Chain(f Kleisli[S, A, B]) Operator[S, A, B] {
-	return Chain(f)
-}
-
-func (o *stateReaderIOResultMonad[S, A, B]) Ap(fa StateReaderIOResult[S, A]) Operator[S, func(A) B, B] {
-	return Ap[B](fa)
-}
-
 func (o *stateReaderIOResultApplicative[S, A, B]) Ap(fa StateReaderIOResult[S, A]) Operator[S, func(A) B, B] {
 	return Ap[B](fa)
+}
+
+func (o *stateReaderIOResultMonad[S, A, B]) Chain(f Kleisli[S, A, B]) Operator[S, A, B] {
+	return Chain(f)
 }
 
 // Pointed implements the [pointed.Pointed] operations for [StateReaderIOResult]

@@ -67,7 +67,7 @@ func chainFirstLeft[A, S, B any](f Kleisli[S, error, B]) Operator[S, A, A] {
 //
 //go:inline
 func MonadChainLeft[S, A any](ma StateReaderIOResult[S, A], f Kleisli[S, error, A]) StateReaderIOResult[S, A] {
-	return readert.MonadChain[StateReaderIOResult[S, A], StateReaderIOResult[S, A]](RIOR.MonadChainLeft[context.Context, Pair[S, A]], ma, withContextK(f))
+	return ChainLeft(f)(ma)
 }
 
 // ChainLeft recovers from the error of a failed computation.
@@ -137,7 +137,7 @@ func OrElse[S, A any](onLeft Kleisli[S, error, A]) Operator[S, A, A] {
 //
 //go:inline
 func MonadMapLeft[S, A any](ma StateReaderIOResult[S, A], f Endomorphism[error]) StateReaderIOResult[S, A] {
-	return readert.MonadMap[StateReaderIOResult[S, A], StateReaderIOResult[S, A]](RIORES.MonadMapLeft[Pair[S, A]], ma, f)
+	return MapLeft[S, A](f)(ma)
 }
 
 // MapLeft transforms the error of a failed computation.
@@ -188,7 +188,7 @@ func MapLeft[S, A any](f Endomorphism[error]) Operator[S, A, A] {
 //
 //go:inline
 func MonadChainFirstLeft[S, A, B any](ma StateReaderIOResult[S, A], f Kleisli[S, error, B]) StateReaderIOResult[S, A] {
-	return readert.MonadChainFirst[StateReaderIOResult[S, A], StateReaderIOResult[S, B]](RIOR.MonadChainFirstLeft[Pair[S, A], context.Context, Pair[S, B]], ma, withContextK(f))
+	return ChainFirstLeft[A](f)(ma)
 }
 
 // ChainFirstLeft runs f on the error of a failed computation for its side effect and keeps
