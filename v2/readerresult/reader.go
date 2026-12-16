@@ -16,16 +16,10 @@
 package readerresult
 
 import (
-	ET "github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
 	OI "github.com/IBM/fp-go/v2/idiomatic/option"
 	RRI "github.com/IBM/fp-go/v2/idiomatic/readerresult"
 	RI "github.com/IBM/fp-go/v2/idiomatic/result"
-	"github.com/IBM/fp-go/v2/internal/eithert"
-	"github.com/IBM/fp-go/v2/internal/fromeither"
-	"github.com/IBM/fp-go/v2/internal/fromreader"
-	"github.com/IBM/fp-go/v2/internal/functor"
-	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/lazy"
 	"github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/reader"
@@ -37,14 +31,6 @@ func fromReaderResultKleisliI[R, A, B any](f RRI.Kleisli[R, A, B]) Kleisli[R, A,
 	return function.Flow2(f, FromReaderResultI[R, B])
 }
 
-func fromResultKleisliI[A, B any](f RI.Kleisli[A, B]) result.Kleisli[A, B] {
-	return result.Eitherize1(f)
-}
-
-func fromOptionKleisliI[A, B any](f OI.Kleisli[A, B]) option.Kleisli[A, B] {
-	return option.Optionize1(f)
-}
-
 // FromEither lifts a Result[A] into a ReaderResult[R, A] that ignores the environment.
 // The resulting computation will always produce the same result regardless of the environment provided.
 //
@@ -54,13 +40,13 @@ func fromOptionKleisliI[A, B any](f OI.Kleisli[A, B]) option.Kleisli[A, B] {
 //	rr := readerresult.FromEither[Config](res)
 //	// rr(anyConfig) will always return result.Of(42)
 func FromEither[R, A any](e Result[A]) ReaderResult[R, A] {
-	return reader.Of[R](e)
+	return readereither.FromEither[R](e)
 }
 
 // FromResult is an alias for FromEither.
 // It lifts a Result[A] into a ReaderResult[R, A] that ignores the environment.
 func FromResult[R, A any](e Result[A]) ReaderResult[R, A] {
-	return reader.Of[R](e)
+	return FromEither[R](e)
 }
 
 // FromIdiomatic lifts a plain Go function of the form func(R) (A, error) into a
@@ -85,9 +71,7 @@ func FromResult[R, A any](e Result[A]) ReaderResult[R, A] {
 //   - FromReaderResultI: equivalent conversion for the RRI.ReaderResult type alias
 //   - FromResultI: lifts an already-evaluated (A, error) pair, ignoring the environment
 func FromIdiomatic[R, A any](f func(R) (A, error)) ReaderResult[R, A] {
-	return func(r R) Result[A] {
-		return result.TryCatchError(f(r))
-	}
+	return readereither.Curry0(f)
 }
 
 // FromResultI lifts an idiomatic Go (value, error) pair into a ReaderResult[R, A] that ignores the environment.
@@ -101,7 +85,7 @@ func FromIdiomatic[R, A any](f func(R) (A, error)) ReaderResult[R, A] {
 //	rr := readerresult.FromResultI[Config](value, err)
 //	// rr(anyConfig) will return result.Of(42) if err is nil
 func FromResultI[R, A any](a A, err error) ReaderResult[R, A] {
-	return reader.Of[R](result.TryCatchError(a, err))
+	return FromResult[R](result.TryCatchError(a, err))
 }
 
 // FromReaderResultI converts an idiomatic ReaderResult (that returns (A, error)) into a functional ReaderResult (that returns Result[A]).
@@ -121,9 +105,7 @@ func FromResultI[R, A any](a A, err error) ReaderResult[R, A] {
 //	rr := readerresult.FromReaderResultI(getUserID)
 //	// rr is now a functional ReaderResult[Config, int]
 func FromReaderResultI[R, A any](rr RRI.ReaderResult[R, A]) ReaderResult[R, A] {
-	return func(r R) Result[A] {
-		return result.TryCatchError(rr(r))
-	}
+	return FromIdiomatic(rr)
 }
 
 // RightReader lifts a Reader[R, A] into a ReaderResult[R, A] that always succeeds.
@@ -135,7 +117,7 @@ func FromReaderResultI[R, A any](rr RRI.ReaderResult[R, A]) ReaderResult[R, A] {
 //	rr := readerresult.RightReader[Config](getPort)
 //	// rr(cfg) returns result.Of(cfg.Port)
 func RightReader[R, A any](r Reader[R, A]) ReaderResult[R, A] {
-	return eithert.RightF(reader.MonadMap[R, A, Result[A]], r)
+	return readereither.RightReader[error](r)
 }
 
 // LeftReader lifts a Reader[R, error] into a ReaderResult[R, A] that always fails.
@@ -147,7 +129,7 @@ func RightReader[R, A any](r Reader[R, A]) ReaderResult[R, A] {
 //	rr := readerresult.LeftReader[User](getError)
 //	// rr(cfg) returns result.Left[User](cfg.InitError)
 func LeftReader[A, R any](l Reader[R, error]) ReaderResult[R, A] {
-	return eithert.LeftF(reader.MonadMap[R, error, Result[A]], l)
+	return readereither.LeftReader[A](l)
 }
 
 // Left creates a ReaderResult that always fails with the given error, ignoring the environment.
@@ -157,7 +139,7 @@ func LeftReader[A, R any](l Reader[R, error]) ReaderResult[R, A] {
 //	rr := readerresult.Left[Config, User](errors.New("not found"))
 //	// rr(anyConfig) always returns result.Left[User](error)
 func Left[R, A any](l error) ReaderResult[R, A] {
-	return eithert.Left(reader.Of[R, Result[A]], l)
+	return readereither.Left[R, A](l)
 }
 
 // Right creates a ReaderResult that always succeeds with the given value, ignoring the environment.
@@ -168,13 +150,13 @@ func Left[R, A any](l error) ReaderResult[R, A] {
 //	rr := readerresult.Right[Config](42)
 //	// rr(anyConfig) always returns result.Of(42)
 func Right[R, A any](r A) ReaderResult[R, A] {
-	return eithert.Right(reader.Of[R, Result[A]], r)
+	return readereither.Right[R, error](r)
 }
 
 // FromReader is an alias for RightReader.
 // It lifts a Reader[R, A] into a ReaderResult[R, A] that always succeeds.
 func FromReader[R, A any](r Reader[R, A]) ReaderResult[R, A] {
-	return RightReader(r)
+	return readereither.FromReader[error](r)
 }
 
 // MonadMap transforms the success value of a ReaderResult using the given function.
@@ -186,7 +168,7 @@ func FromReader[R, A any](r Reader[R, A]) ReaderResult[R, A] {
 //	doubled := readerresult.MonadMap(rr, N.Mul(2))
 //	// doubled(cfg) returns result.Of(10)
 func MonadMap[R, A, B any](fa ReaderResult[R, A], f func(A) B) ReaderResult[R, B] {
-	return readert.MonadMap[ReaderResult[R, A], ReaderResult[R, B]](ET.MonadMap[error, A, B], fa, f)
+	return readereither.MonadMap(fa, f)
 }
 
 // Map is the curried version of MonadMap.
@@ -197,7 +179,7 @@ func MonadMap[R, A, B any](fa ReaderResult[R, A], f func(A) B) ReaderResult[R, B
 //	double := readerresult.Map[Config](N.Mul(2))
 //	result := F.Pipe1(readerresult.Of[Config](5), double)
 func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
-	return readert.Map[ReaderResult[R, A], ReaderResult[R, B]](ET.Map[error, A, B], f)
+	return readereither.Map[R, error](f)
 }
 
 // MonadChain sequences two ReaderResult computations, where the second depends on the result of the first.
@@ -209,7 +191,7 @@ func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
 //	getPosts := func(user User) readerresult.ReaderResult[DB, []Post] { ... }
 //	userPosts := readerresult.MonadChain(getUser(42), getPosts)
 func MonadChain[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, A, B]) ReaderResult[R, B] {
-	return readert.MonadChain(ET.MonadChain[error, A, B], ma, f)
+	return readereither.MonadChain(ma, f)
 }
 
 // MonadChainReaderK sequences a ReaderResult with a plain Reader-returning Kleisli arrow.
@@ -223,7 +205,7 @@ func MonadChain[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, A, B]) ReaderRe
 //	}
 //	result := readerresult.MonadChainReaderK(readerresult.Of[Config]("ok"), getPort)
 func MonadChainReaderK[R, A, B any](ma ReaderResult[R, A], f reader.Kleisli[R, A, B]) ReaderResult[R, B] {
-	return readert.MonadChain(ET.MonadChain[error, A, B], ma, function.Flow2(f, FromReader[R, B]))
+	return readereither.MonadChainReaderK[error](ma, f)
 }
 
 // Chain is the curried version of MonadChain.
@@ -234,7 +216,7 @@ func MonadChainReaderK[R, A, B any](ma ReaderResult[R, A], f reader.Kleisli[R, A
 //	getPosts := func(user User) readerresult.ReaderResult[DB, []Post] { ... }
 //	result := F.Pipe1(getUser(42), readerresult.Chain[DB](getPosts))
 func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
-	return readert.Chain[ReaderResult[R, A]](ET.Chain[error, A, B], f)
+	return readereither.Chain(f)
 }
 
 // ChainReaderK is the curried version of MonadChainReaderK.
@@ -247,7 +229,7 @@ func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
 //	}
 //	result := F.Pipe1(readerresult.Of[Config]("ok"), readerresult.ChainReaderK[Config](getPort))
 func ChainReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, B] {
-	return readert.Chain[ReaderResult[R, A]](ET.Chain[error, A, B], function.Flow2(f, FromReader[R, B]))
+	return readereither.ChainReaderK[error](f)
 }
 
 // MonadChainI sequences two ReaderResult computations, where the second is an idiomatic Kleisli arrow.
@@ -266,7 +248,7 @@ func ChainReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, B] {
 //	}
 //	result := readerresult.MonadChainI(getUserID, fetchUser)
 func MonadChainI[R, A, B any](ma ReaderResult[R, A], f RRI.Kleisli[R, A, B]) ReaderResult[R, B] {
-	return MonadChain(ma, fromReaderResultKleisliI(f))
+	return ChainI(f)(ma)
 }
 
 // ChainI is the curried version of MonadChainI.
@@ -293,7 +275,7 @@ func ChainI[R, A, B any](f RRI.Kleisli[R, A, B]) Operator[R, A, B] {
 //	rr := readerresult.Of[Config](42)
 //	// rr(anyConfig) always returns result.Of(42)
 func Of[R, A any](a A) ReaderResult[R, A] {
-	return readert.MonadOf[ReaderResult[R, A]](ET.Of[error, A], a)
+	return readereither.Of[R, error](a)
 }
 
 // OfLazy converts a lazy computation into a ReaderResult that ignores its environment.
@@ -350,7 +332,7 @@ func OfLazy[R, A any](r Lazy[A]) ReaderResult[R, A] {
 //	fa := readerresult.Of[Config](3)
 //	result := readerresult.MonadAp(fabr, fa)  // Returns Of(8)
 func MonadAp[B, R, A any](fab ReaderResult[R, func(A) B], fa ReaderResult[R, A]) ReaderResult[R, B] {
-	return readert.MonadAp[ReaderResult[R, A], ReaderResult[R, B], ReaderResult[R, func(A) B], R, A](ET.MonadAp[B, error, A], fab, fa)
+	return readereither.MonadAp(fab, fa)
 }
 
 // MonadApReader applies a function wrapped in a ReaderResult to a value produced by a plain Reader.
@@ -364,13 +346,13 @@ func MonadAp[B, R, A any](fab ReaderResult[R, func(A) B], fa ReaderResult[R, A])
 //	fa := func(cfg Config) int { return cfg.Port }
 //	result := readerresult.MonadApReader(fab, fa)
 func MonadApReader[B, R, A any](fab ReaderResult[R, func(A) B], fa Reader[R, A]) ReaderResult[R, B] {
-	return MonadAp(fab, FromReader(fa))
+	return ApReader[B](fa)(fab)
 }
 
 // Ap is the curried version of MonadAp.
 // It returns an Operator that can be used in function composition pipelines.
 func Ap[B, R, A any](fa ReaderResult[R, A]) Operator[R, func(A) B, B] {
-	return readert.Ap[ReaderResult[R, A], ReaderResult[R, B], ReaderResult[R, func(A) B], R, A](ET.Ap[B, error, A], fa)
+	return readereither.Ap[B](fa)
 }
 
 // ApReader is the curried version of MonadApReader.
@@ -398,7 +380,7 @@ func ApReader[B, R, A any](fa Reader[R, A]) Operator[R, func(A) B, B] {
 //	fa := result.Of(3)  // Pre-computed Result, independent of environment
 //	result := readerresult.MonadApResult(fabr, fa)  // Returns Of(8)
 func MonadApResult[B, R, A any](fab ReaderResult[R, func(A) B], fa result.Result[A]) ReaderResult[R, B] {
-	return MonadAp(fab, FromResult[R](fa))
+	return ApResult[B, R](fa)(fab)
 }
 
 // ApResult is the curried version of MonadApResult.
@@ -430,7 +412,7 @@ func ApResult[B, R, A any](fa Result[A]) Operator[R, func(A) B, B] {
 //	)
 //	// result(cfg) returns result.Of(20)
 func ApResultI[B, R, A any](a A, err error) Operator[R, func(A) B, B] {
-	return Ap[B](FromResultI[R](a, err))
+	return ApResult[B, R](result.TryCatchError(a, err))
 }
 
 // MonadApI applies a function wrapped in a ReaderResult to a value wrapped in an idiomatic ReaderResult.
@@ -445,7 +427,7 @@ func ApResultI[B, R, A any](a A, err error) Operator[R, func(A) B, B] {
 //	fa := func(cfg Config) (int, error) { return cfg.Port, nil }
 //	result := readerresult.MonadApI(fabr, fa)
 func MonadApI[B, R, A any](fab ReaderResult[R, func(A) B], fa RRI.ReaderResult[R, A]) ReaderResult[R, B] {
-	return MonadAp(fab, FromReaderResultI(fa))
+	return ApI[B](fa)(fab)
 }
 
 // ApI is the curried version of MonadApI.
@@ -473,7 +455,7 @@ func ApI[B, R, A any](fa RRI.ReaderResult[R, A]) Operator[R, func(A) B, B] {
 //	result := isPositive(5)  // Returns ReaderResult that succeeds with 5
 //	result := isPositive(-1) // Returns ReaderResult that fails with error
 func FromPredicate[R, A any](pred func(A) bool, onFalse func(A) error) Kleisli[R, A, A] {
-	return fromeither.FromPredicate(FromEither[R, A], pred, onFalse)
+	return readereither.FromPredicate[R](pred, onFalse)
 }
 
 // Fold handles both success and failure cases by providing functions for each.
@@ -490,7 +472,7 @@ func FromPredicate[R, A any](pred func(A) bool, onFalse func(A) error) Kleisli[R
 //	}
 //	result := readerresult.Fold[Config, User, string](handleError, handleSuccess)(getUserRR)
 func Fold[R, A, B any](onLeft reader.Kleisli[R, error, B], onRight reader.Kleisli[R, A, B]) func(ReaderResult[R, A]) Reader[R, B] {
-	return eithert.MatchE(reader.MonadChain[R, Result[A], B], onLeft, onRight)
+	return readereither.Fold(onLeft, onRight)
 }
 
 // GetOrElse extracts the success value or computes a default value from the error.
@@ -503,7 +485,7 @@ func Fold[R, A, B any](onLeft reader.Kleisli[R, error, B], onRight reader.Kleisl
 //	}
 //	result := readerresult.GetOrElse[Config](defaultUser)(getUserRR)
 func GetOrElse[R, A any](onLeft reader.Kleisli[R, error, A]) func(ReaderResult[R, A]) Reader[R, A] {
-	return eithert.GetOrElse(reader.MonadChain[R, Result[A], A], reader.Of[R, A], onLeft)
+	return readereither.GetOrElse(onLeft)
 }
 
 // OrElse provides an alternative ReaderResult computation if the first one fails.
@@ -517,7 +499,7 @@ func GetOrElse[R, A any](onLeft reader.Kleisli[R, error, A]) func(ReaderResult[R
 //	}
 //	result := F.Pipe1(getPrimaryUser(42), readerresult.OrElse[DB](getBackupUser))
 func OrElse[R, A any](onLeft Kleisli[R, error, A]) Operator[R, A, A] {
-	return eithert.OrElse(reader.MonadChain[R, Result[A], Result[A]], reader.Of[R, Result[A]], onLeft)
+	return readereither.OrElse(onLeft)
 }
 
 // OrElseI provides an alternative ReaderResult computation using an idiomatic Kleisli arrow if the first one fails.
@@ -550,12 +532,7 @@ func OrElseI[R, A any](onLeft RRI.Kleisli[R, error, A]) Operator[R, A, A] {
 //	}
 //	result := F.Pipe1(getUserRR, readerresult.OrLeft[Config](enrichError))
 func OrLeft[R, A any](onLeft reader.Kleisli[R, error, error]) Operator[R, A, A] {
-	return eithert.OrLeft(
-		reader.MonadChain[R, Result[A], Result[A]],
-		reader.MonadMap[R, error, Result[A]],
-		reader.Of[R, Result[A]],
-		onLeft,
-	)
+	return readereither.OrLeft[A](onLeft)
 }
 
 // Ask retrieves the current environment as a successful ReaderResult.
@@ -569,7 +546,7 @@ func OrLeft[R, A any](onLeft reader.Kleisli[R, error, error]) Operator[R, A, A] 
 //	)
 //	// result(cfg) returns result.Of(cfg.Port)
 func Ask[R any]() ReaderResult[R, R] {
-	return fromreader.Ask(FromReader[R, R])()
+	return readereither.Ask[R, error]()
 }
 
 // Identity is the identity arrow of the ReaderResult category: it hands back
@@ -614,7 +591,7 @@ func Identity[R any]() ReaderResult[R, R] {
 //	result := readerresult.Asks[Config](getPort)
 //	// result(cfg) returns result.Of(cfg.Port)
 func Asks[R, A any](r Reader[R, A]) ReaderResult[R, A] {
-	return fromreader.Asks(FromReader[R, A])(r)
+	return readereither.Asks[error](r)
 }
 
 // MonadChainEitherK chains a ReaderResult with a function that returns a plain Result.
@@ -653,7 +630,7 @@ func MonadChainResultK[R, A, B any](ma ReaderResult[R, A], f result.Kleisli[A, B
 //	}
 //	result := readerresult.MonadChainEitherIK(getUserDataRR, parseUser)
 func MonadChainEitherIK[R, A, B any](ma ReaderResult[R, A], f RI.Kleisli[A, B]) ReaderResult[R, B] {
-	return MonadChainEitherK(ma, fromResultKleisliI(f))
+	return ChainEitherIK[R](f)(ma)
 }
 
 // ChainEitherK is the curried version of MonadChainEitherK.
@@ -690,7 +667,7 @@ func ChainResultK[R, A, B any](f result.Kleisli[A, B]) Operator[R, A, B] {
 //	}
 //	result := F.Pipe1(getUserDataRR, readerresult.ChainEitherIK[DB](parseUser))
 func ChainEitherIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, B] {
-	return ChainEitherK[R](fromResultKleisliI(f))
+	return ChainEitherK[R](result.Eitherize1(f))
 }
 
 // ChainOptionK chains with a function that returns an Option, converting None to an error.
@@ -703,7 +680,7 @@ func ChainEitherIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, B] {
 //	chain := readerresult.ChainOptionK[Config, int, User](notFound)
 //	result := F.Pipe1(readerresult.Of[Config](42), chain(findUser))
 func ChainOptionK[R, A, B any](onNone Lazy[error]) func(option.Kleisli[A, B]) Operator[R, A, B] {
-	return fromeither.ChainOptionK(MonadChain[R, A, B], FromEither[R, B], onNone)
+	return readereither.ChainOptionK[R, A, B](onNone)
 }
 
 // ChainOptionIK chains with an idiomatic function that returns (Option[B], error), converting None to an error.
@@ -727,7 +704,7 @@ func ChainOptionK[R, A, B any](onNone Lazy[error]) func(option.Kleisli[A, B]) Op
 //	chain := readerresult.ChainOptionIK[Config, int, User](notFound)
 //	result := F.Pipe1(readerresult.Of[Config](42), chain(findUser))
 func ChainOptionIK[R, A, B any](onNone Lazy[error]) func(OI.Kleisli[A, B]) Operator[R, A, B] {
-	return function.Flow2(fromOptionKleisliI[A, B], ChainOptionK[R, A, B](onNone))
+	return function.Flow2(option.Optionize1[OI.Kleisli[A, B]], ChainOptionK[R, A, B](onNone))
 }
 
 // Flatten removes one level of nesting from a nested ReaderResult.
@@ -739,7 +716,7 @@ func ChainOptionIK[R, A, B any](onNone Lazy[error]) func(OI.Kleisli[A, B]) Opera
 //	flat := readerresult.Flatten(nested)
 //	// flat(cfg) returns result.Of(42)
 func Flatten[R, A any](mma ReaderResult[R, ReaderResult[R, A]]) ReaderResult[R, A] {
-	return MonadChain(mma, function.Identity[ReaderResult[R, A]])
+	return readereither.Flatten(mma)
 }
 
 // FlattenI removes one level of nesting from a ReaderResult containing an idiomatic ReaderResult.
@@ -767,7 +744,7 @@ func FlattenI[R, A any](mma ReaderResult[R, RRI.ReaderResult[R, A]]) ReaderResul
 //	double := N.Mul(2)
 //	result := readerresult.MonadBiMap(rr, enrichErr, double)
 func MonadBiMap[R, A, B any](fa ReaderResult[R, A], f Endomorphism[error], g func(A) B) ReaderResult[R, B] {
-	return eithert.MonadBiMap(reader.MonadMap[R, Result[A], Result[B]], fa, f, g)
+	return readereither.MonadBiMap(fa, f, g)
 }
 
 // BiMap is the curried version of MonadBiMap.
@@ -779,7 +756,7 @@ func MonadBiMap[R, A, B any](fa ReaderResult[R, A], f Endomorphism[error], g fun
 //	double := N.Mul(2)
 //	result := F.Pipe1(rr, readerresult.BiMap[Config](enrichErr, double))
 func BiMap[R, A, B any](f Endomorphism[error], g func(A) B) Operator[R, A, B] {
-	return eithert.BiMap(reader.Map[R, Result[A], Result[B]], f, g)
+	return readereither.BiMap[R](f, g)
 }
 
 // Local changes the environment type during execution of a ReaderResult.
@@ -794,7 +771,7 @@ func BiMap[R, A, B any](f Endomorphism[error], g func(A) B) Operator[R, A, B] {
 //	adapted := readerresult.Local[int](toConfig)(rr)
 //	// adapted now accepts DB instead of Config
 func Local[A, R1, R2 any](f func(R2) R1) func(ReaderResult[R1, A]) ReaderResult[R2, A] {
-	return reader.Local[Result[A]](f)
+	return readereither.Local[error, A](f)
 }
 
 // Read applies an environment value to a ReaderResult to execute it and obtain the Result.
@@ -806,7 +783,7 @@ func Local[A, R1, R2 any](f func(R2) R1) func(ReaderResult[R1, A]) ReaderResult[
 //	run := readerresult.Read[int](myConfig)
 //	res := run(rr)  // Returns result.Result[int]
 func Read[A, R any](r R) func(ReaderResult[R, A]) Result[A] {
-	return reader.Read[Result[A]](r)
+	return readereither.Read[error, A](r)
 }
 
 // MonadFlap applies a wrapped function to a concrete value (reverse of Ap).
@@ -817,12 +794,12 @@ func Read[A, R any](r R) func(ReaderResult[R, A]) Result[A] {
 //	fabr := readerresult.Of[Config](N.Mul(2))
 //	result := readerresult.MonadFlap(fabr, 5)  // Returns Of(10)
 func MonadFlap[R, A, B any](fab ReaderResult[R, func(A) B], a A) ReaderResult[R, B] {
-	return functor.MonadFlap(MonadMap[R, func(A) B, B], fab, a)
+	return readereither.MonadFlap(fab, a)
 }
 
 // Flap is the curried version of MonadFlap.
 func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
-	return functor.Flap(Map[R, func(A) B, B], a)
+	return readereither.Flap[R, error, B](a)
 }
 
 // MonadMapLeft transforms the error value without affecting successful results.
@@ -833,7 +810,7 @@ func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
 //	enrichErr := func(e error) error { return fmt.Errorf("DB error: %w", e) }
 //	result := readerresult.MonadMapLeft(getUserRR, enrichErr)
 func MonadMapLeft[R, A any](fa ReaderResult[R, A], f Endomorphism[error]) ReaderResult[R, A] {
-	return eithert.MonadMapLeft(reader.MonadMap[R, Result[A], Result[A]], fa, f)
+	return readereither.MonadMapLeft(fa, f)
 }
 
 // MapLeft is the curried version of MonadMapLeft.
@@ -844,7 +821,7 @@ func MonadMapLeft[R, A any](fa ReaderResult[R, A], f Endomorphism[error]) Reader
 //	enrichErr := func(e error) error { return fmt.Errorf("DB error: %w", e) }
 //	result := F.Pipe1(getUserRR, readerresult.MapLeft[Config](enrichErr))
 func MapLeft[R, A any](f Endomorphism[error]) Operator[R, A, A] {
-	return eithert.MapLeft(reader.Map[R, Result[A], Result[A]], f)
+	return readereither.MapLeft[R, error, error, A](f)
 }
 
 // MonadAlt tries the first computation and, if it fails, lazily evaluates and returns the second.
@@ -858,13 +835,7 @@ func MapLeft[R, A any](f Endomorphism[error]) Operator[R, A, A] {
 //	result := readerresult.MonadAlt(primary, fallback)
 //	// result(cfg) returns result.Of(99)
 func MonadAlt[R, A any](first ReaderResult[R, A], second Lazy[ReaderResult[R, A]]) ReaderResult[R, A] {
-	return eithert.MonadAlt(
-		reader.Of[R, Result[A]],
-		reader.MonadChain[R, Result[A], Result[A]],
-
-		first,
-		second,
-	)
+	return readereither.MonadAlt(first, second)
 }
 
 // MonadAltI tries the first computation, and if it fails, tries the second idiomatic computation.
@@ -882,7 +853,7 @@ func MonadAlt[R, A any](first ReaderResult[R, A], second Lazy[ReaderResult[R, A]
 //	}
 //	result := readerresult.MonadAltI(primary, alternative)
 func MonadAltI[R, A any](first ReaderResult[R, A], second Lazy[RRI.ReaderResult[R, A]]) ReaderResult[R, A] {
-	return MonadAlt(first, function.Pipe1(second, lazy.Map(FromReaderResultI[R, A])))
+	return AltI(second)(first)
 }
 
 // Alt is the curried version of MonadAlt.
@@ -895,12 +866,7 @@ func MonadAltI[R, A any](first ReaderResult[R, A], second Lazy[RRI.ReaderResult[
 //	result := F.Pipe1(readerresult.Left[Config, int](errors.New("not found")), readerresult.Alt(fallback))
 //	// result(cfg) returns result.Of(99)
 func Alt[R, A any](second Lazy[ReaderResult[R, A]]) Operator[R, A, A] {
-	return eithert.Alt(
-		reader.Of[R, Result[A]],
-		reader.Chain[R, Result[A], Result[A]],
-
-		second,
-	)
+	return readereither.Alt(second)
 }
 
 // AltI is the curried version of MonadAltI.
@@ -1042,7 +1008,7 @@ func ChainFirst[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, A] {
 //	result := readerresult.MonadChainFirstI(readerresult.Of[Config](42), log)
 //	// result(cfg) returns result.Of(42)
 func MonadChainFirstI[R, A, B any](ma ReaderResult[R, A], f RRI.Kleisli[R, A, B]) ReaderResult[R, A] {
-	return MonadChainFirst(ma, fromReaderResultKleisliI(f))
+	return ChainFirstI(f)(ma)
 }
 
 // ChainFirstI is the curried version of MonadChainFirstI.
@@ -1131,7 +1097,7 @@ func TapEitherK[R, A, B any](f result.Kleisli[A, B]) Operator[R, A, A] {
 //	result := readerresult.MonadChainFirstResultIK(readerresult.Of[Config](42), log)
 //	// result(cfg) returns result.Of(42)
 func MonadChainFirstResultIK[R, A, B any](ma ReaderResult[R, A], f RI.Kleisli[A, B]) ReaderResult[R, A] {
-	return MonadChainFirstResultK(ma, fromResultKleisliI(f))
+	return ChainFirstResultIK[R](f)(ma)
 }
 
 // ChainFirstResultIK is the curried version of MonadChainFirstResultIK.
@@ -1144,5 +1110,5 @@ func MonadChainFirstResultIK[R, A, B any](ma ReaderResult[R, A], f RI.Kleisli[A,
 //	result := F.Pipe1(readerresult.Of[Config](42), readerresult.ChainFirstResultIK[Config](log))
 //	// result(cfg) returns result.Of(42)
 func ChainFirstResultIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, A] {
-	return ChainFirstResultK[R](fromResultKleisliI(f))
+	return ChainFirstResultK[R](result.Eitherize1(f))
 }

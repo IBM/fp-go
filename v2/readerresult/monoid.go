@@ -17,6 +17,7 @@ package readerresult
 
 import (
 	M "github.com/IBM/fp-go/v2/monoid"
+	RE "github.com/IBM/fp-go/v2/readereither"
 )
 
 // AlternativeMonoid creates a Monoid for ReaderResult that combines both Alternative and Applicative behavior.
@@ -35,13 +36,7 @@ import (
 //	combined := rrMonoid.Concat(rr1, rr2)
 //	// combined(cfg) returns result.Of(8)
 func AlternativeMonoid[R, A any](m M.Monoid[A]) Monoid[R, A] {
-	return M.AlternativeMonoid(
-		Of[R, A],
-		Map[R, A, func(A) A],
-		Ap[A, R, A],
-		Alt[R, A],
-		m,
-	)
+	return RE.AlternativeMonoid[R, error](m)
 }
 
 // AltMonoid creates a Monoid for ReaderResult based on the Alternative pattern.
@@ -62,10 +57,7 @@ func AlternativeMonoid[R, A any](m M.Monoid[A]) Monoid[R, A] {
 //	combined := userMonoid.Concat(primary, backup)
 //	// Tries primary, falls back to backup if primary fails
 func AltMonoid[R, A any](zero Lazy[ReaderResult[R, A]]) Monoid[R, A] {
-	return M.AltMonoid(
-		zero,
-		Alt[R, A],
-	)
+	return RE.AltMonoid(zero)
 }
 
 // ApplicativeMonoid creates a Monoid for ReaderResult based on Applicative functor composition.
@@ -89,10 +81,5 @@ func AltMonoid[R, A any](zero Lazy[ReaderResult[R, A]]) Monoid[R, A] {
 //	failed := rrMonoid.Concat(rr1, rr3)
 //	// failed(cfg) returns result.Left[int](error)
 func ApplicativeMonoid[R, A any](m M.Monoid[A]) Monoid[R, A] {
-	return M.ApplicativeMonoid(
-		Of[R, A],
-		Map[R, A, func(A) A],
-		Ap[A, R, A],
-		m,
-	)
+	return RE.ApplicativeMonoid[R, error](m)
 }

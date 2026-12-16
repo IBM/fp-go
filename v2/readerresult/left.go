@@ -16,8 +16,7 @@
 package readerresult
 
 import (
-	"github.com/IBM/fp-go/v2/internal/eithert"
-	"github.com/IBM/fp-go/v2/reader"
+	RE "github.com/IBM/fp-go/v2/readereither"
 )
 
 // MonadChainFirstLeft runs f on the error of a failed computation for its side effect and
@@ -42,13 +41,7 @@ import (
 //   - ChainFirstLeft: The curried version
 //   - OrElse: Recovers from the error instead of observing it
 func MonadChainFirstLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error, B]) ReaderResult[R, A] {
-	return eithert.MonadChainFirstLeft(
-		reader.MonadChain[R, Result[A], Result[A]],
-		reader.MonadMap[R, Result[B], Result[A]],
-		reader.Of[R, Result[A]],
-		ma,
-		f,
-	)
+	return RE.MonadChainFirstLeft(ma, f)
 }
 
 // ChainFirstLeft runs f on the error of a failed computation for its side effect and keeps
@@ -73,12 +66,7 @@ func MonadChainFirstLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error,
 //   - TapLeft: An alias
 //   - OrElse: Recovers from the error instead of observing it
 func ChainFirstLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
-	return eithert.ChainFirstLeft(
-		reader.Chain[R, Result[A], Result[A]],
-		reader.Map[R, Result[B], Result[A]],
-		reader.Of[R, Result[A]],
-		f,
-	)
+	return RE.ChainFirstLeft[A](f)
 }
 
 // MonadTapLeft is an alias for MonadChainFirstLeft.

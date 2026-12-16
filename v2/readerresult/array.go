@@ -16,7 +16,7 @@
 package readerresult
 
 import (
-	G "github.com/IBM/fp-go/v2/readereither/generic"
+	RE "github.com/IBM/fp-go/v2/readereither"
 )
 
 // TraverseArray applies a ReaderResult-returning function to each element of an array,
@@ -31,7 +31,7 @@ import (
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArray[L, A, B any](f Kleisli[L, A, B]) Kleisli[L, []A, []B] {
-	return G.TraverseArray[ReaderResult[L, B], ReaderResult[L, []B], []A](f)
+	return RE.TraverseArray(f)
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the function also receives the element's index.
@@ -47,7 +47,7 @@ func TraverseArray[L, A, B any](f Kleisli[L, A, B]) Kleisli[L, []A, []B] {
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArrayWithIndex[L, A, B any](f func(int, A) ReaderResult[L, B]) Kleisli[L, []A, []B] {
-	return G.TraverseArrayWithIndex[ReaderResult[L, B], ReaderResult[L, []B], []A](f)
+	return RE.TraverseArrayWithIndex(f)
 }
 
 // SequenceArray converts an array of ReaderResult values into a single ReaderResult of an array.
@@ -66,5 +66,5 @@ func TraverseArrayWithIndex[L, A, B any](f func(int, A) ReaderResult[L, B]) Klei
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArray[L, A any](ma []ReaderResult[L, A]) ReaderResult[L, []A] {
-	return G.SequenceArray[ReaderResult[L, A], ReaderResult[L, []A]](ma)
+	return RE.SequenceArray(ma)
 }
