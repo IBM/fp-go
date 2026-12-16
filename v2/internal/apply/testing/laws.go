@@ -19,12 +19,18 @@ import (
 	"testing"
 
 	E "github.com/IBM/fp-go/v2/eq"
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/apply"
 	"github.com/IBM/fp-go/v2/internal/functor"
 	FCT "github.com/IBM/fp-go/v2/internal/functor/testing"
 	"github.com/IBM/fp-go/v2/internal/pointed"
 	"github.com/stretchr/testify/assert"
 )
+
+// compose is the curried function composition bc => ab => a => bc(ab(a))
+func compose[A, B, C any](bc func(B) C) func(func(A) B) func(A) C {
+	return F.Bind2nd(F.Flow2[func(A) B, func(B) C], bc)
+}
 
 // Apply associative composition law
 //
@@ -54,13 +60,7 @@ func AssertAssociativeComposition[HKTA, HKTB, HKTC, HKTAB, HKTBC, HKTAC, HKTABAC
 		fab := fofab(ab)
 		fbc := fofbc(bc)
 
-		left := fapac(fapabac(fmap(fbc, func(bc func(B) C) func(func(A) B) func(A) C {
-			return func(ab func(A) B) func(A) C {
-				return func(a A) C {
-					return bc(ab(a))
-				}
-			}
-		}), fab), fa)
+		left := fapac(fapabac(fmap(fbc, compose[A, B, C]), fab), fa)
 
 		right := fapbc(fbc, fapab(fab, fa))
 
@@ -94,13 +94,7 @@ func ApplyAssertAssociativeComposition[HKTA, HKTB, HKTC, HKTAB, HKTBC, HKTAC, HK
 		fab := fofab.Of(ab)
 		fbc := fofbc.Of(bc)
 
-		left := fapac.Ap(fa)(fapabac.Ap(fab)(fmap.Map(func(bc func(B) C) func(func(A) B) func(A) C {
-			return func(ab func(A) B) func(A) C {
-				return func(a A) C {
-					return bc(ab(a))
-				}
-			}
-		})(fbc)))
+		left := fapac.Ap(fa)(fapabac.Ap(fab)(fmap.Map(compose[A, B, C])(fbc)))
 
 		right := fapbc.Ap(fapab.Ap(fa)(fab))(fbc)
 

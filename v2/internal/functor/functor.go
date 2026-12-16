@@ -19,16 +19,17 @@ import (
 	F "github.com/IBM/fp-go/v2/function"
 )
 
-// HKTFGA = HKT[F, HKT[G, A]]
-// HKTFGB = HKT[F, HKT[G, B]]
+// MonadMap maps a function through two nested functors F and G, where
+// HKTFGA = HKT[F, HKT[G, A]] and HKTFGB = HKT[F, HKT[G, B]].
 func MonadMap[A, B, HKTGA, HKTGB, HKTFGA, HKTFGB any](
 	fmap func(HKTFGA, func(HKTGA) HKTGB) HKTFGB,
 	gmap func(HKTGA, func(A) B) HKTGB,
 	fa HKTFGA,
 	f func(A) B) HKTFGB {
-	return fmap(fa, F.Bind2nd(gmap, f))
+	return Map(F.CurryBA(fmap), F.CurryBA(gmap), f)(fa)
 }
 
+// Map is the curried version of MonadMap.
 func Map[A, B, HKTGA, HKTGB, HKTFGA, HKTFGB any](
 	fmap func(func(HKTGA) HKTGB) func(HKTFGA) HKTFGB,
 	gmap func(func(A) B) func(HKTGA) HKTGB,
@@ -36,17 +37,18 @@ func Map[A, B, HKTGA, HKTGB, HKTFGA, HKTFGB any](
 	return fmap(gmap(f))
 }
 
+// MonadLet attaches the result of a pure computation on the state to the state
+// using the setter key (do-notation Let).
 func MonadLet[S1, S2, B, HKTS1, HKTS2 any](
 	mmap func(HKTS1, func(S1) S2) HKTS2,
 	first HKTS1,
 	key func(B) func(S1) S2,
 	f func(S1) B,
 ) HKTS2 {
-	return mmap(first, func(s1 S1) S2 {
-		return key(f(s1))(s1)
-	})
+	return Let(F.CurryBA(mmap), key, f)(first)
 }
 
+// Let is the curried version of MonadLet.
 func Let[S1, S2, B, HKTS1, HKTS2 any](
 	mmap func(func(S1) S2) func(HKTS1) HKTS2,
 	key func(B) func(S1) S2,
@@ -57,6 +59,7 @@ func Let[S1, S2, B, HKTS1, HKTS2 any](
 	})
 }
 
+// LetTo attaches a constant value to the state using the setter key.
 func LetTo[S1, S2, B, HKTS1, HKTS2 any](
 	mmap func(func(S1) S2) func(HKTS1) HKTS2,
 	key func(B) func(S1) S2,

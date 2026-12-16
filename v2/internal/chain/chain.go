@@ -19,19 +19,18 @@ import (
 	F "github.com/IBM/fp-go/v2/function"
 )
 
-// HKTA=HKT[A]
-// HKTB=HKT[B]
+// MonadChainFirst composes a computation with a Kleisli arrow but keeps the
+// value of the first computation, where HKTA = HKT[A] and HKTB = HKT[B].
 func MonadChainFirst[A, B, HKTA, HKTB any](
 	mchain func(HKTA, Kleisli[A, HKTA]) HKTA,
 	mmap func(HKTB, func(B) A) HKTA,
 	first HKTA,
 	f Kleisli[A, HKTB],
 ) HKTA {
-	return mchain(first, func(a A) HKTA {
-		return mmap(f(a), F.Constant1[B](a))
-	})
+	return ChainFirst(F.CurryBA(mchain), F.CurryBA(mmap), f)(first)
 }
 
+// MonadChain sequences a computation with a Kleisli arrow.
 func MonadChain[A, B, HKTA, HKTB any](
 	mchain func(HKTA, Kleisli[A, HKTB]) HKTB,
 	first HKTA,
@@ -40,18 +39,16 @@ func MonadChain[A, B, HKTA, HKTB any](
 	return mchain(first, f)
 }
 
-// HKTA=HKT[A]
-// HKTB=HKT[B]
+// ChainFirst is the curried version of MonadChainFirst. It is a Bind whose
+// setter ignores the new value and keeps the original one.
 func ChainFirst[A, B, HKTA, HKTB any](
 	mchain ChainType[A, HKTA, HKTA],
 	mmap func(func(B) A) func(HKTB) HKTA,
 	f Kleisli[A, HKTB]) Operator[HKTA, HKTA] {
-
-	return mchain(func(a A) HKTA {
-		return mmap(F.Constant1[B](a))(f(a))
-	})
+	return Bind(mchain, mmap, F.Constant1[B](F.Identity[A]), f)
 }
 
+// Chain is the curried version of MonadChain.
 func Chain[A, B, HKTA, HKTB any](
 	mchain ChainType[A, HKTA, HKTB],
 	f Kleisli[A, HKTB],
@@ -59,6 +56,8 @@ func Chain[A, B, HKTA, HKTB any](
 	return mchain(f)
 }
 
+// MonadBind attaches the result of an effectful computation on the state to the
+// state using the setter key (do-notation Bind).
 func MonadBind[S1, S2, B, HKTS1, HKTS2, HKTB any](
 	mchain func(HKTS1, func(S1) HKTS2) HKTS2,
 	mmap func(HKTB, func(B) S2) HKTS2,
@@ -66,35 +65,23 @@ func MonadBind[S1, S2, B, HKTS1, HKTS2, HKTB any](
 	key func(B) func(S1) S2,
 	f func(S1) HKTB,
 ) HKTS2 {
-	return mchain(first, func(s1 S1) HKTS2 {
-		return mmap(f(s1), func(b B) S2 {
-			return key(b)(s1)
-		})
-	})
+	return Bind(F.CurryBA(mchain), F.CurryBA(mmap), key, f)(first)
 }
 
+// Bind is the curried version of MonadBind.
 func Bind[S1, S2, B, HKTS1, HKTS2, HKTB any](
 	mchain func(func(S1) HKTS2) func(HKTS1) HKTS2,
 	mmap func(func(B) S2) func(HKTB) HKTS2,
 	key func(B) func(S1) S2,
 	f func(S1) HKTB,
 ) func(HKTS1) HKTS2 {
-	mapb := F.Flow2(
-		F.Flip(key),
-		mmap,
-	)
+	setb := F.Flip(key)
 	return mchain(func(s1 S1) HKTS2 {
-		return F.Pipe2(
-			s1,
-			f,
-			F.Pipe1(
-				s1,
-				mapb,
-			),
-		)
+		return mmap(setb(s1))(f(s1))
 	})
 }
 
+// BindTo initializes the state of a do-notation from a value using key.
 func BindTo[S1, B, HKTS1, HKTB any](
 	mmap func(func(B) S1) func(HKTB) HKTS1,
 	key func(B) S1,
@@ -102,6 +89,7 @@ func BindTo[S1, B, HKTS1, HKTB any](
 	return mmap(key)
 }
 
+// MonadBindTo is the non-curried version of BindTo.
 func MonadBindTo[S1, B, HKTS1, HKTB any](
 	mmap func(HKTB, func(B) S1) HKTS1,
 	first HKTB,

@@ -61,4 +61,5 @@ func ToFunctor[A, B, HKTA, HKTB, HKTFAB any](ap Apply[A, B, HKTA, HKTB, HKTFAB])
 	return ap
 }
 
+// ApType is the curried signature of the Ap operation.
 type ApType[HKTA, HKTB, HKTFAB any] = func(HKTA) func(HKTFAB) HKTB

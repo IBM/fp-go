@@ -38,4 +38,5 @@ type Pointed[A, HKTA any] interface {
 	Of(A) HKTA
 }
 
+// OfType is the signature of the Of operation.
 type OfType[A, HKTA any] = func(A) HKTA

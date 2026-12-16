@@ -50,6 +50,7 @@ import (
 	"testing"
 
 	E "github.com/IBM/fp-go/v2/eq"
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/applicative"
 	LA "github.com/IBM/fp-go/v2/internal/applicative/testing"
 	"github.com/IBM/fp-go/v2/internal/chain"
@@ -81,9 +82,7 @@ func AssertLeftIdentity[HKTA, HKTB, A, B any](t *testing.T,
 
 	return func(a A) bool {
 
-		f := func(a A) HKTB {
-			return fofb(ab(a))
-		}
+		f := F.Flow2(ab, fofb)
 
 		left := fchain(fofa(a), f)
 		right := f(a)
@@ -130,9 +129,7 @@ func MonadAssertLeftIdentity[HKTA, HKTB, HKTFAB, A, B any](t *testing.T,
 
 	return func(a A) bool {
 
-		f := func(a A) HKTB {
-			return fofb.Of(ab(a))
-		}
+		f := F.Flow2(ab, fofb.Of)
 
 		left := ma.Chain(f)(ma.Of(a))
 		right := f(a)
