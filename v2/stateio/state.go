@@ -46,11 +46,7 @@ func Of[S, A any](a A) StateIO[S, A] {
 //	    N.Mul(2),
 //	) // Result contains 42
 func MonadMap[S, A, B any](fa StateIO[S, A], f func(A) B) StateIO[S, B] {
-	return statet.MonadMap[StateIO[S, A], StateIO[S, B]](
-		io.MonadMap[Pair[S, A], Pair[S, B]],
-		fa,
-		f,
-	)
+	return Map[S](f)(fa)
 }
 
 // Map is the curried version of [MonadMap].
@@ -80,11 +76,7 @@ func Map[S, A, B any](f func(A) B) Operator[S, A, B] {
 //	    },
 //	)
 func MonadChain[S, A, B any](fa StateIO[S, A], f Kleisli[S, A, B]) StateIO[S, B] {
-	return statet.MonadChain(
-		io.MonadChain[Pair[S, A], Pair[S, B]],
-		fa,
-		f,
-	)
+	return Chain(f)(fa)
 }
 
 // Chain is the curried version of [MonadChain].
@@ -132,12 +124,7 @@ func Flatten[S, A any](mma StateIO[S, StateIO[S, A]]) StateIO[S, A] {
 //	fa := Of[AppState](21)
 //	result := MonadAp(fab, fa) // Result contains 42
 func MonadAp[B, S, A any](fab StateIO[S, func(A) B], fa StateIO[S, A]) StateIO[S, B] {
-	return statet.MonadAp[StateIO[S, A], StateIO[S, B]](
-		io.MonadMap[Pair[S, A], Pair[S, B]],
-		io.MonadChain[Pair[S, func(A) B], Pair[S, B]],
-		fab,
-		fa,
-	)
+	return Ap[B](fa)(fab)
 }
 
 // Ap is the curried version of [MonadAp].
