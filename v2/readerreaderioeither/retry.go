@@ -16,7 +16,6 @@ package readerreaderioeither
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/reader"
 	RIOE "github.com/IBM/fp-go/v2/readerioeither"
 	"github.com/IBM/fp-go/v2/retry"
 )
@@ -75,7 +74,8 @@ func Retrying[R, C, E, A any](
 	check Predicate[Either[E, A]],
 ) ReaderReaderIOEither[R, C, E, A] {
 	// get an implementation for the types
-	return func(r R) ReaderIOEither[C, E, A] {
-		return RIOE.Retrying(policy, F.Pipe1(action, reader.Map[retry.RetryStatus](reader.Read[ReaderIOEither[C, E, A]](r))), check)
-	}
+	return F.Flow2(
+		F.Flip(action),
+		F.Bind13of3(RIOE.Retrying[C, E, A])(policy, check),
+	)
 }
