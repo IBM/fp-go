@@ -24,8 +24,6 @@ import (
 )
 
 func TestMonadLaws(t *testing.T) {
-	// some comparison
-	eqe := EQ.FromStrictEquals[string]()
 	eqa := EQ.FromStrictEquals[bool]()
 	eqb := EQ.FromStrictEquals[int]()
 	eqc := EQ.FromStrictEquals[string]()
@@ -41,7 +39,7 @@ func TestMonadLaws(t *testing.T) {
 		return fmt.Sprintf("value %d", b)
 	}
 
-	laws := AssertLaws(t, eqe, eqa, eqb, eqc, ab, bc)
+	laws := AssertLaws(t, eqa, eqb, eqc, ab, bc)
 
 	assert.True(t, laws(true))
 	assert.True(t, laws(false))

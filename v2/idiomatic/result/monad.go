@@ -16,21 +16,16 @@
 package result
 
 type (
-	eitherMonad[A, B any] struct{}
+	eitherMonad[A, B any] struct {
+		eitherPointed[A]
+		eitherFunctor[A, B]
+	}
 
 	Monad[A, B any] interface {
 		Applicative[A, B]
 		Chainable[A, B]
 	}
 )
-
-func (o eitherMonad[A, B]) Of(a A) (A, error) {
-	return Of(a)
-}
-
-func (o eitherMonad[A, B]) Map(f func(A) B) Operator[A, B] {
-	return Map(f)
-}
 
 func (o eitherMonad[A, B]) Chain(f func(A) (B, error)) Operator[A, B] {
 	return Chain(f)

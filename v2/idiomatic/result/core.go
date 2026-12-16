@@ -79,3 +79,17 @@ func Left[A any](err error) (A, error) {
 func Right[A any](a A) (A, error) {
 	return a, nil
 }
+
+// leftK returns a Kleisli arrow that ignores its input and fails with err.
+func leftK[A, B any](err error) Kleisli[A, B] {
+	return func(A) (B, error) {
+		return Left[B](err)
+	}
+}
+
+// leftOp returns an Operator that ignores its input, including a failure, and fails with err.
+func leftOp[A, B any](err error) Operator[A, B] {
+	return func(A, error) (B, error) {
+		return Left[B](err)
+	}
+}

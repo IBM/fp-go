@@ -34,13 +34,7 @@ package result
 //   - TapLeft: An alias
 //   - OrElse: Recovers from the error instead of observing it
 func ChainFirstLeft[A, B any](f Kleisli[error, B]) Operator[A, A] {
-	return func(a A, err error) (A, error) {
-		if err != nil {
-			_, _ = f(err)
-			return Left[A](err)
-		}
-		return Of(a)
-	}
+	return OrElse(func(err error) (A, error) { return leftOp[B, A](err)(f(err)) })
 }
 
 // TapLeft is an alias for ChainFirstLeft.

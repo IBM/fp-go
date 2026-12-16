@@ -66,9 +66,7 @@ func Pipe3[F1 ~func(T0) (T1, error), F2 ~func(T1, error) (T2, error), F3 ~func(T
 //
 //go:inline
 func Flow3[F1 ~func(T0, error) (T1, error), F2 ~func(T1, error) (T2, error), F3 ~func(T2, error) (T3, error), T0, T1, T2, T3 any](f1 F1, f2 F2, f3 F3) func(T0, error) (T3, error) {
-	return func(t0 T0, t0ok error) (T3, error) {
-		return f3(f2(f1(t0, t0ok)))
-	}
+	return Flow2(Flow2(f1, f2), f3)
 }
 
 // Pipe4 takes an initial value t0 and successively applies 4 functions where the input of a function is the return value of the previous function
@@ -84,9 +82,7 @@ func Pipe4[F1 ~func(T0) (T1, error), F2 ~func(T1, error) (T2, error), F3 ~func(T
 //
 //go:inline
 func Flow4[F1 ~func(T0, error) (T1, error), F2 ~func(T1, error) (T2, error), F3 ~func(T2, error) (T3, error), F4 ~func(T3, error) (T4, error), T0, T1, T2, T3, T4 any](f1 F1, f2 F2, f3 F3, f4 F4) func(T0, error) (T4, error) {
-	return func(t0 T0, t0ok error) (T4, error) {
-		return f4(f3(f2(f1(t0, t0ok))))
-	}
+	return Flow2(Flow3(f1, f2, f3), f4)
 }
 
 // Pipe5 takes an initial value t0 and successively applies 5 functions where the input of a function is the return value of the previous function
@@ -102,7 +98,5 @@ func Pipe5[F1 ~func(T0) (T1, error), F2 ~func(T1, error) (T2, error), F3 ~func(T
 //
 //go:inline
 func Flow5[F1 ~func(T0, error) (T1, error), F2 ~func(T1, error) (T2, error), F3 ~func(T2, error) (T3, error), F4 ~func(T3, error) (T4, error), F5 ~func(T4, error) (T5, error), T0, T1, T2, T3, T4, T5 any](f1 F1, f2 F2, f3 F3, f4 F4, f5 F5) func(T0, error) (T5, error) {
-	return func(t0 T0, t0ok error) (T5, error) {
-		return f5(f4(f3(f2(f1(t0, t0ok)))))
-	}
+	return Flow2(Flow4(f1, f2, f3, f4), f5)
 }

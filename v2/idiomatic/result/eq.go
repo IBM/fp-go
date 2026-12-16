@@ -17,6 +17,7 @@ package result
 
 import (
 	EQ "github.com/IBM/fp-go/v2/eq"
+	F "github.com/IBM/fp-go/v2/function"
 )
 
 // Eq constructs an equality predicate for Result values (A, error).
@@ -34,20 +35,14 @@ import (
 //	result1 := eq(42, nil)(42, nil) // true
 //	result2 := eq(42, nil)(43, nil) // false
 func Eq[A any](eq EQ.Eq[A]) func(A, error) func(A, error) bool {
-	return func(a A, aerr error) func(A, error) bool {
-		return func(b A, berr error) bool {
-			if aerr != nil {
-				if berr != nil {
-					return aerr == berr
-				}
-				return false
-			}
-			if berr != nil {
-				return false
-			}
-			return eq.Equals(a, b)
-		}
-	}
+	return Fold(
+		func(aerr error) func(A, error) bool {
+			return Fold(F.Bind1st(EQ.FromStrictEquals[error]().Equals, aerr), F.Constant1[A](false))
+		},
+		func(a A) func(A, error) bool {
+			return Fold(F.Constant1[error](false), F.Bind1st(eq.Equals, a))
+		},
+	)
 }
 
 // FromStrictEquals constructs an equality predicate using Go's == operator.
