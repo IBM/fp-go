@@ -321,12 +321,7 @@ func ChainOptionK[A, B, E any](onNone func() E) func(O.Kleisli[A, B]) Operator[E
 //	})
 //	// yields: Right(1), Right(10), Right(2), Right(20)
 func MonadChainSeqK[E, A, B any](ma SeqEither[E, A], f iter.Kleisli[A, B]) SeqEither[E, B] {
-	return fromiter.MonadChainIOK(
-		MonadChain[E, A, B],
-		FromSeq[E, B],
-		ma,
-		f,
-	)
+	return ChainSeqK[E](f)(ma)
 }
 
 // ChainSeqK is the curried version of MonadChainSeqK.
@@ -365,12 +360,7 @@ func ChainSeqK[E, A, B any](f iter.Kleisli[A, B]) Operator[E, A, B] {
 //	})
 //	// yields: Right(10), Right(20) in some order
 func MonadMergeMapSeqK[E, A, B any](ma SeqEither[E, A], f iter.Kleisli[A, B]) SeqEither[E, B] {
-	return fromiter.MonadChainIOK(
-		MonadMergeMap[E, A, B],
-		FromSeq[E, B],
-		ma,
-		f,
-	)
+	return MergeMapSeqK[E](f)(ma)
 }
 
 // MergeMapSeqK is the curried version of MonadMergeMapSeqK.
@@ -408,7 +398,7 @@ func FromSeq[E, A any](mr Seq[A]) SeqEither[E, A] {
 //
 // Where R(x) represents Right(x) and L(e) represents Left(e).
 func MonadMap[E, A, B any](fa SeqEither[E, A], f func(A) B) SeqEither[E, B] {
-	return eithert.MonadMap(iter.MonadMap[Either[E, A], Either[E, B]], fa, f)
+	return Map[E](f)(fa)
 }
 
 // Map returns a function that applies a transformation to the value inside a successful SeqEither.
@@ -426,7 +416,7 @@ func Map[E, A, B any](f func(A) B) Operator[E, A, B] {
 
 // MonadMapTo replaces the value inside a successful [SeqEither] with a constant value
 func MonadMapTo[E, A, B any](fa SeqEither[E, A], b B) SeqEither[E, B] {
-	return MonadMap(fa, function.Constant1[A](b))
+	return MapTo[E, A](b)(fa)
 }
 
 // MapTo returns a function that replaces the value inside a successful [SeqEither] with a constant value
@@ -444,9 +434,9 @@ func MapTo[E, A, B any](b B) Operator[E, A, B] {
 //	Output: ---R(10)---R(11)---R(20)---R(21)---L(e)---|
 //
 // Each Right value is transformed into a sequence, which is then flattened.
-// Left values pass through unchanged and stop further processing.
+// Left values pass through unchanged; later elements are still processed.
 func MonadChain[E, A, B any](fa SeqEither[E, A], f Kleisli[E, A, B]) SeqEither[E, B] {
-	return eithert.MonadChain(iter.MonadChain[Either[E, A], Either[E, B]], iter.MonadOf[Either[E, B]], fa, f)
+	return Chain(f)(fa)
 }
 
 // MonadChainSeq sequences two SeqEither computations using purely sequential
@@ -465,7 +455,7 @@ func MonadChain[E, A, B any](fa SeqEither[E, A], f Kleisli[E, A, B]) SeqEither[E
 //   - MonadChain: Concurrent inner producers, sequential drain
 //   - MonadChainPar: Concurrent inner producers and concurrent drain
 func MonadChainSeq[E, A, B any](fa SeqEither[E, A], f Kleisli[E, A, B]) SeqEither[E, B] {
-	return eithert.MonadChain(iter.MonadChainSeq[Either[E, A], Either[E, B]], iter.MonadOf[Either[E, B]], fa, f)
+	return ChainSeq(f)(fa)
 }
 
 // MonadChainPar sequences two SeqEither computations using concurrent inner
@@ -483,7 +473,7 @@ func MonadChainSeq[E, A, B any](fa SeqEither[E, A], f Kleisli[E, A, B]) SeqEithe
 //   - MonadChain: Concurrent producers, same output order
 //   - MonadChainSeq: Always sequential, no goroutines
 func MonadChainPar[E, A, B any](fa SeqEither[E, A], f Kleisli[E, A, B]) SeqEither[E, B] {
-	return eithert.MonadChain(iter.MonadChainPar[Either[E, A], Either[E, B]], iter.MonadOf[Either[E, B]], fa, f)
+	return ChainPar(f)(fa)
 }
 
 // MonadMergeMap sequences two SeqEither computations, where the second depends on the result of the first.
@@ -498,7 +488,7 @@ func MonadChainPar[E, A, B any](fa SeqEither[E, A], f Kleisli[E, A, B]) SeqEithe
 //
 // Results are interleaved as they become available, rather than waiting for each sequence to complete.
 func MonadMergeMap[E, A, B any](fa SeqEither[E, A], f Kleisli[E, A, B]) SeqEither[E, B] {
-	return eithert.MonadChain(iter.MonadMergeMap[Either[E, A], Either[E, B]], iter.MonadOf[Either[E, B]], fa, f)
+	return MergeMap(f)(fa)
 }
 
 // Chain returns a function that sequences two [SeqEither] computations
@@ -543,12 +533,7 @@ func MergeMap[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, B] {
 //	f(1) = Right(10), f(2) = Left("bad")
 //	Output: ---R(10)---L("bad")---L(e)---|
 func MonadChainEitherK[E, A, B any](ma SeqEither[E, A], f either.Kleisli[E, A, B]) SeqEither[E, B] {
-	return fromeither.MonadChainEitherK(
-		MonadChainSeq[E, A, B],
-		FromEither[E, B],
-		ma,
-		f,
-	)
+	return ChainEitherK(f)(ma)
 }
 
 // ChainEitherK is the curried version of MonadChainEitherK. It returns an
@@ -565,10 +550,7 @@ func ChainEitherK[E, A, B any](f either.Kleisli[E, A, B]) Operator[E, A, B] {
 
 // MonadAp applies a function wrapped in an [SeqEither] to a value wrapped in an [SeqEither]
 func MonadAp[B, E, A any](mab SeqEither[E, func(A) B], ma SeqEither[E, A]) SeqEither[E, B] {
-	return eithert.MonadAp(
-		iter.MonadAp[Either[E, B], Either[E, A]],
-		iter.MonadMap[Either[E, func(A) B], func(Either[E, A]) Either[E, B]],
-		mab, ma)
+	return Ap[B](ma)(mab)
 }
 
 // MonadApSeq applies a function wrapped in a SeqEither to a value wrapped in a
@@ -580,10 +562,7 @@ func MonadAp[B, E, A any](mab SeqEither[E, func(A) B], ma SeqEither[E, A]) SeqEi
 //   - MonadAp: Concurrent inner producers, same output order
 //   - MonadApPar: Always concurrent
 func MonadApSeq[B, E, A any](mab SeqEither[E, func(A) B], ma SeqEither[E, A]) SeqEither[E, B] {
-	return eithert.MonadAp(
-		iter.MonadApSeq[Either[E, B], Either[E, A]],
-		iter.MonadMap[Either[E, func(A) B], func(Either[E, A]) Either[E, B]],
-		mab, ma)
+	return ApSeq[B](ma)(mab)
 }
 
 // MonadApPar applies a function wrapped in a SeqEither to a value wrapped in a
@@ -594,10 +573,7 @@ func MonadApSeq[B, E, A any](mab SeqEither[E, func(A) B], ma SeqEither[E, A]) Se
 //   - MonadAp: Dispatches to sequential when buffer size is 1
 //   - MonadApSeq: Always sequential, no goroutines
 func MonadApPar[B, E, A any](mab SeqEither[E, func(A) B], ma SeqEither[E, A]) SeqEither[E, B] {
-	return eithert.MonadAp(
-		iter.MonadApPar[Either[E, B], Either[E, A]],
-		iter.MonadMap[Either[E, func(A) B], func(Either[E, A]) Either[E, B]],
-		mab, ma)
+	return ApPar[B](ma)(mab)
 }
 
 // Ap applies a function wrapped in an [SeqEither] to a value wrapped in an [SeqEither].
@@ -674,11 +650,7 @@ func FlattenPar[E, A any](mma SeqEither[E, SeqEither[E, A]]) SeqEither[E, A] {
 //
 // Where R(x) represents Right(x) and L(e) represents Left(e).
 func MonadMapLeft[A, E1, E2 any](fa SeqEither[E1, A], f func(E1) E2) SeqEither[E2, A] {
-	return eithert.MonadMapLeft(
-		iter.MonadMap[Either[E1, A], Either[E2, A]],
-		fa,
-		f,
-	)
+	return MapLeft[A](f)(fa)
 }
 
 // MapLeft returns a function that applies a transformation to the error value of a failed [SeqEither]
@@ -699,7 +671,7 @@ func MapLeft[A, E1, E2 any](f func(E1) E2) func(SeqEither[E1, A]) SeqEither[E2, 
 //
 // Both Left and Right values are transformed according to their respective functions.
 func MonadBiMap[E1, E2, A, B any](fa SeqEither[E1, A], f func(E1) E2, g func(A) B) SeqEither[E2, B] {
-	return eithert.MonadBiMap(iter.MonadMap[Either[E1, A], Either[E2, B]], fa, f, g)
+	return BiMap(f, g)(fa)
 }
 
 // BiMap returns a function that maps a pair of functions over the two type arguments of the bifunctor
@@ -724,7 +696,7 @@ func GetOrElseOf[E, A any](onLeft func(E) A) func(SeqEither[E, A]) Seq[A] {
 
 // MonadChainTo sequences two [SeqEither] computations, discarding the result of the first
 func MonadChainTo[A, E, B any](fa SeqEither[E, A], fb SeqEither[E, B]) SeqEither[E, B] {
-	return MonadChain(fa, function.Constant1[A](fb))
+	return ChainTo[A](fb)(fa)
 }
 
 // ChainTo returns a function that sequences two [SeqEither] computations, discarding the result of the first
@@ -734,7 +706,7 @@ func ChainTo[A, E, B any](fb SeqEither[E, B]) Operator[E, A, B] {
 
 // MonadChainToSeq sequences an [SeqEither] with an [Seq], discarding the result of the first
 func MonadChainToSeq[E, A, B any](fa SeqEither[E, A], fb Seq[B]) SeqEither[E, B] {
-	return MonadChainTo(fa, FromSeq[E](fb))
+	return ChainToSeq[E, A](fb)(fa)
 }
 
 // ChainToSeq returns a function that sequences an [SeqEither] with an [Seq], discarding the result of the first
@@ -744,12 +716,7 @@ func ChainToSeq[E, A, B any](fb Seq[B]) Operator[E, A, B] {
 
 // MonadChainFirst executes a side-effecting [SeqEither] computation but returns the original value
 func MonadChainFirst[E, A, B any](ma SeqEither[E, A], f Kleisli[E, A, B]) SeqEither[E, A] {
-	return chain.MonadChainFirst(
-		MonadChain[E, A, A],
-		MonadMap[E, B, A],
-		ma,
-		f,
-	)
+	return ChainFirst(f)(ma)
 }
 
 // MonadTap is an alias for [MonadChainFirst], executing a side effect while preserving the original value
@@ -773,13 +740,7 @@ func Tap[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, A] {
 
 // MonadChainFirstEitherK executes a side-effecting [Either] computation but returns the original [SeqEither] value
 func MonadChainFirstEitherK[A, E, B any](ma SeqEither[E, A], f either.Kleisli[E, A, B]) SeqEither[E, A] {
-	return fromeither.MonadChainFirstEitherK(
-		MonadChainSeq[E, A, A],
-		MonadMap[E, B, A],
-		FromEither[E, B],
-		ma,
-		f,
-	)
+	return ChainFirstEitherK(f)(ma)
 }
 
 // ChainFirstEitherK returns a function that executes a side-effecting [Either] computation but returns the original value
@@ -800,13 +761,7 @@ func ChainFirstEitherK[A, E, B any](f either.Kleisli[E, A, B]) Operator[E, A, A]
 // Use this instead of MonadChainFirstEitherK when inner work can be processed
 // concurrently and result order does not need to match input order.
 func MonadMergeMapFirstEitherK[A, E, B any](ma SeqEither[E, A], f either.Kleisli[E, A, B]) SeqEither[E, A] {
-	return fromeither.MonadChainFirstEitherK(
-		MonadMergeMap[E, A, A],
-		MonadMap[E, B, A],
-		FromEither[E, B],
-		ma,
-		f,
-	)
+	return MergeMapFirstEitherK(f)(ma)
 }
 
 // MergeMapFirstEitherK is the curried version of MonadMergeMapFirstEitherK. It
@@ -835,7 +790,7 @@ func TapEitherK[A, E, B any](f either.Kleisli[E, A, B]) Operator[E, A, A] {
 
 // MonadFold eliminates an [SeqEither] by providing handlers for both error and success cases, returning an [Seq]
 func MonadFold[E, A, B any](ma SeqEither[E, A], onLeft iter.Kleisli[E, B], onRight iter.Kleisli[A, B]) Seq[B] {
-	return eithert.FoldE(iter.MonadChain[Either[E, A], B], ma, onLeft, onRight)
+	return Fold(onLeft, onRight)(ma)
 }
 
 // WithResource constructs a function that safely manages a resource with automatic cleanup.
@@ -882,7 +837,7 @@ func Alt[E, A any](second lazy.Lazy[SeqEither[E, A]]) Operator[E, A, A] {
 
 // MonadFlap applies a value to a function wrapped in an [SeqEither]
 func MonadFlap[E, B, A any](fab SeqEither[E, func(A) B], a A) SeqEither[E, B] {
-	return functor.MonadFlap(MonadMap[E, func(A) B, B], fab, a)
+	return Flap[E, B](a)(fab)
 }
 
 // Flap returns a function that applies a value to a function wrapped in an [SeqEither]
@@ -919,12 +874,7 @@ func Flap[E, B, A any](a A) Operator[E, func(A) B, B] {
 //	    },
 //	)
 func MonadChainLeft[EA, EB, A any](fa SeqEither[EA, A], f Kleisli[EB, EA, A]) SeqEither[EB, A] {
-	return eithert.MonadChainLeft(
-		iter.MonadChain[Either[EA, A], Either[EB, A]],
-		iter.MonadOf[Either[EB, A]],
-		fa,
-		f,
-	)
+	return ChainLeft(f)(fa)
 }
 
 // ChainLeft is the curried version of MonadChainLeft.
@@ -992,13 +942,7 @@ func ChainLeft[EA, EB, A any](f Kleisli[EB, EA, A]) func(SeqEither[EA, A]) SeqEi
 //	)
 //	// result will always be Left("database error"), even though f returns Right
 func MonadChainFirstLeft[A, EA, EB, B any](ma SeqEither[EA, A], f Kleisli[EB, EA, B]) SeqEither[EA, A] {
-	return eithert.MonadChainFirstLeft(
-		iter.MonadChain[Either[EA, A], Either[EA, A]],
-		iter.MonadMap[Either[EB, B], Either[EA, A]],
-		iter.MonadOf[Either[EA, A]],
-		ma,
-		f,
-	)
+	return ChainFirstLeft[A](f)(ma)
 }
 
 // MonadTapLeft is an alias for [MonadChainFirstLeft]. It executes a
@@ -1255,13 +1199,7 @@ func Collect[E, T any](fa SeqEither[E, T]) IOEither[E, []T] {
 //	// yields: Right(1), Left("err"), Right(3)
 //	// logged == [1, 3] (Left is skipped)
 func MonadChainFirstIOK[E, A, B any](ma SeqEither[E, A], f io.Kleisli[A, B]) SeqEither[E, A] {
-	return fromio.MonadChainFirstIOK(
-		MonadChainSeq[E, A, A],
-		MonadMap[E, B, A],
-		FromIO,
-		ma,
-		f,
-	)
+	return ChainFirstIOK[E](f)(ma)
 }
 
 // ChainFirstIOK is the curried version of MonadChainFirstIOK.
@@ -1325,12 +1263,7 @@ func MonadTapIOK[E, A, B any](ma SeqEither[E, A], f io.Kleisli[A, B]) SeqEither[
 //	result := MonadChainIOK(seq, toStringIO)
 //	// yields: Right("item-1"), Left("err"), Right("item-3")
 func MonadChainIOK[E, A, B any](ma SeqEither[E, A], f io.Kleisli[A, B]) SeqEither[E, B] {
-	return fromio.MonadChainIOK(
-		MonadChainSeq[E, A, B],
-		FromIO,
-		ma,
-		f,
-	)
+	return ChainIOK[E](f)(ma)
 }
 
 // ChainIOK is the curried version of MonadChainIOK.
@@ -1365,12 +1298,7 @@ func ChainIOK[E, A, B any](f io.Kleisli[A, B]) Operator[E, A, B] {
 //	f(1) = IO(Right(10)), f(2) = IO(Left("bad"))
 //	Output: ---R(10)---L("bad")---L(e)---|
 func MonadChainIOEitherK[E, A, B any](ma SeqEither[E, A], f ioeither.Kleisli[E, A, B]) SeqEither[E, B] {
-	return fromioeither.MonadChainIOEitherK(
-		MonadChainSeq[E, A, B],
-		FromIOEither,
-		ma,
-		f,
-	)
+	return ChainIOEitherK(f)(ma)
 }
 
 // ChainIOEitherK is the curried version of MonadChainIOEitherK. It returns an
@@ -1391,13 +1319,7 @@ func ChainIOEitherK[E, A, B any](f ioeither.Kleisli[E, A, B]) Operator[E, A, B] 
 // side effect, then passes the original Right(a) through. Left values pass
 // through unchanged without calling f.
 func MonadChainFirstIOEitherK[E, A, B any](ma SeqEither[E, A], f ioeither.Kleisli[E, A, B]) SeqEither[E, A] {
-	return fromioeither.MonadChainFirstIOEitherK(
-		MonadChainSeq[E, A, A],
-		MonadMap[E, B, A],
-		FromIOEither,
-		ma,
-		f,
-	)
+	return ChainFirstIOEitherK(f)(ma)
 }
 
 // ChainFirstIOEitherK is the curried version of MonadChainFirstIOEitherK. It

@@ -111,7 +111,7 @@ func FilterOrElse[E, A any](pred Predicate[A], onFalse func(A) E) Operator[E, A,
 // Filter is the curried version of MonadFilter.
 // FilterOrElse converts failing values to Left instead of removing them.
 func MonadFilter[E, A any](as SeqEither[E, A], pred Predicate[A]) SeqEither[E, A] {
-	return iter.MonadFilter(as, either.ForAll[E](pred))
+	return Filter[E](pred)(as)
 }
 
 // Filter returns a function that filters SeqEither elements based on a predicate.
