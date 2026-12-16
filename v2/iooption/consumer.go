@@ -1,8 +1,11 @@
 package iooption
 
-import "github.com/IBM/fp-go/v2/io"
+import (
+	"github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/io"
+)
 
-func ChainConsumer[A any](c Consumer[A]) Operator[A, struct{}] {
+func ChainConsumer[A any](c Consumer[A]) Operator[A, function.Void] {
 	return ChainIOK(io.FromConsumer(c))
 }
 

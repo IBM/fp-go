@@ -57,12 +57,7 @@ func ChainOptionK[A, B any](f func(A) Option[B]) Operator[A, B] {
 }
 
 func MonadChainIOK[A, B any](ma IOOption[A], f io.Kleisli[A, B]) IOOption[B] {
-	return fromio.MonadChainIOK(
-		MonadChain[A, B],
-		FromIO[B],
-		ma,
-		f,
-	)
+	return ChainIOK(f)(ma)
 }
 
 func ChainIOK[A, B any](f io.Kleisli[A, B]) Operator[A, B] {
@@ -78,7 +73,7 @@ func FromIO[A any](mr IO[A]) IOOption[A] {
 }
 
 func MonadMap[A, B any](fa IOOption[A], f func(A) B) IOOption[B] {
-	return optiont.MonadMap(io.MonadMap[Option[A], Option[B]], fa, f)
+	return Map(f)(fa)
 }
 
 func Map[A, B any](f func(A) B) Operator[A, B] {
@@ -86,7 +81,7 @@ func Map[A, B any](f func(A) B) Operator[A, B] {
 }
 
 func MonadChain[A, B any](fa IOOption[A], f Kleisli[A, B]) IOOption[B] {
-	return optiont.MonadChain(io.MonadChain[Option[A], Option[B]], io.MonadOf[Option[B]], fa, f)
+	return Chain(f)(fa)
 }
 
 func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
@@ -94,10 +89,7 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 }
 
 func MonadAp[B, A any](mab IOOption[func(A) B], ma IOOption[A]) IOOption[B] {
-	return optiont.MonadAp(
-		io.MonadAp[Option[A], Option[B]],
-		io.MonadMap[Option[func(A) B], func(Option[A]) Option[B]],
-		mab, ma)
+	return Ap[B](ma)(mab)
 }
 
 func Ap[B, A any](ma IOOption[A]) Operator[func(A) B, B] {
@@ -144,6 +136,7 @@ func Optionize3[T1, T2, T3, A any](f func(t1 T1, t2 T2, t3 T3) (A, bool)) func(T
 func Optionize4[T1, T2, T3, T4, A any](f func(t1 T1, t2 T2, t3 T3, t4 T4) (A, bool)) func(T1, T2, T3, T4) IOOption[A] {
 	return function.Bind1234of4(option.Optionize4(f))
 }
+
 func Memoize[A any](ma IOOption[A]) IOOption[A] {
 	return io.Memoize(ma)
 }
@@ -169,33 +162,21 @@ func FromEither[E, A any](e Either[E, A]) IOOption[A] {
 
 // MonadAlt identifies an associative operation on a type constructor
 func MonadAlt[A any](first, second IOOption[A]) IOOption[A] {
-	return optiont.MonadAlt(
-		io.MonadOf[Option[A]],
-		io.MonadChain[Option[A], Option[A]],
-
-		first,
-		lazy.Of(second),
-	)
+	return Alt(second)(first)
 }
 
 // Alt identifies an associative operation on a type constructor
 func Alt[A any](second IOOption[A]) Operator[A, A] {
-	return optiont.Alt(
-		io.Of[Option[A]],
+	return optiont.OrElse(
 		io.Chain[Option[A], Option[A]],
-
+		io.Of[Option[A]],
 		lazy.Of(second),
 	)
 }
 
 // MonadChainFirst runs the monad returned by the function but returns the result of the original monad
 func MonadChainFirst[A, B any](ma IOOption[A], f Kleisli[A, B]) IOOption[A] {
-	return chain.MonadChainFirst(
-		MonadChain[A, A],
-		MonadMap[B, A],
-		ma,
-		f,
-	)
+	return ChainFirst(f)(ma)
 }
 
 // ChainFirst runs the monad returned by the function but returns the result of the original monad
@@ -209,13 +190,7 @@ func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
 
 // MonadChainFirstIOK runs the monad returned by the function but returns the result of the original monad
 func MonadChainFirstIOK[A, B any](first IOOption[A], f io.Kleisli[A, B]) IOOption[A] {
-	return fromio.MonadChainFirstIOK(
-		MonadChain[A, A],
-		MonadMap[B, A],
-		FromIO[B],
-		first,
-		f,
-	)
+	return ChainFirstIOK(f)(first)
 }
 
 // ChainFirstIOK runs the monad returned by the function but returns the result of the original monad
