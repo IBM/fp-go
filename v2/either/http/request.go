@@ -21,7 +21,9 @@ import (
 	"net/http"
 
 	E "github.com/IBM/fp-go/v2/either"
+	FL "github.com/IBM/fp-go/v2/file"
 	F "github.com/IBM/fp-go/v2/function"
+	R "github.com/IBM/fp-go/v2/reader"
 )
 
 var (
@@ -31,11 +33,11 @@ var (
 	// Example:
 	//
 	//	request := http.PostRequest("https://api.example.com/data")([]byte(`{"key":"value"}`))
-	PostRequest = bodyRequest("POST")
+	PostRequest = bodyRequest(http.MethodPost)
 
 	// PutRequest creates a PUT HTTP request with a body.
 	// Usage: PutRequest(url)(body) returns Either[error, *http.Request]
-	PutRequest = bodyRequest("PUT")
+	PutRequest = bodyRequest(http.MethodPut)
 
 	// GetRequest creates a GET HTTP request without a body.
 	// Usage: GetRequest(url) returns Either[error, *http.Request]
@@ -43,29 +45,31 @@ var (
 	// Example:
 	//
 	//	request := http.GetRequest("https://api.example.com/data")
-	GetRequest = noBodyRequest("GET")
+	GetRequest = noBodyRequest(http.MethodGet)
 
 	// DeleteRequest creates a DELETE HTTP request without a body.
 	// Usage: DeleteRequest(url) returns Either[error, *http.Request]
-	DeleteRequest = noBodyRequest("DELETE")
+	DeleteRequest = noBodyRequest(http.MethodDelete)
 
 	// OptionsRequest creates an OPTIONS HTTP request without a body.
 	// Usage: OptionsRequest(url) returns Either[error, *http.Request]
-	OptionsRequest = noBodyRequest("OPTIONS")
+	OptionsRequest = noBodyRequest(http.MethodOptions)
 
 	// HeadRequest creates a HEAD HTTP request without a body.
 	// Usage: HeadRequest(url) returns Either[error, *http.Request]
-	HeadRequest = noBodyRequest("HEAD")
+	HeadRequest = noBodyRequest(http.MethodHead)
+
+	// makeRequest is the eitherized [http.NewRequest]
+	makeRequest = E.Eitherize3(http.NewRequest)
 )
 
 func bodyRequest(method string) func(string) func([]byte) E.Either[error, *http.Request] {
-	return func(url string) func([]byte) E.Either[error, *http.Request] {
-		return func(body []byte) E.Either[error, *http.Request] {
-			return E.TryCatchError(http.NewRequest(method, url, bytes.NewReader(body)))
-		}
-	}
+	return F.Flow2(
+		F.Curry2(F.Bind1of3(makeRequest)(method)),
+		R.Local[E.Either[error, *http.Request]](F.Flow2(bytes.NewReader, FL.ToReader[*bytes.Reader])),
+	)
 }
 
 func noBodyRequest(method string) func(string) E.Either[error, *http.Request] {
-	return F.Bind13of3(E.Eitherize3(http.NewRequest))(method, nil)
+	return F.Bind13of3(makeRequest)(method, nil)
 }

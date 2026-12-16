@@ -39,48 +39,38 @@ type (
 		Do(Requester) ioeither.IOEither[error, *http.Response]
 	}
 
-	client struct {
-		delegate *http.Client
-		doIOE    Kleisli[error, *http.Request, *http.Response]
-	}
+	// client sends a request using the eitherized [http.Client.Do]
+	client Kleisli[error, *http.Request, *http.Response]
 )
 
 var (
 	// MakeRequest is an eitherized version of [http.NewRequest]
 	MakeRequest = ioeither.Eitherize3(http.NewRequest)
-	makeRequest = F.Bind13of3(MakeRequest)
 
 	// specialize
-	MakeGetRequest = makeRequest(http.MethodGet, nil)
+	MakeGetRequest = F.Bind13of3(MakeRequest)(http.MethodGet, nil)
+
+	// toReader converts a byte slice into a fresh [io.Reader]
+	toReader = F.Flow2(
+		bytes.NewReader,
+		FL.ToReader[*bytes.Reader],
+	)
 )
 
 // MakeBodyRequest creates a request that carries a body
 func MakeBodyRequest(method string, body ioeither.IOEither[error, []byte]) Kleisli[error, string, *http.Request] {
-	onBody := F.Pipe1(
-		body,
-		ioeither.Map[error](F.Flow2(
-			bytes.NewReader,
-			FL.ToReader[*bytes.Reader],
-		)),
-	)
-	onRelease := ioeither.Of[error, io.Reader]
-	withMethod := F.Bind1of3(MakeRequest)(method)
-
 	return F.Flow2(
-		F.Bind1of2(withMethod),
-		ioeither.WithResource[*http.Request](onBody, onRelease),
+		F.Bind1of2(F.Bind1of3(MakeRequest)(method)),
+		F.Bind1st(ioeither.MonadChain[error, io.Reader, *http.Request], ioeither.Map[error](toReader)(body)),
 	)
 }
 
-func (client client) Do(req Requester) ioeither.IOEither[error, *http.Response] {
-	return F.Pipe1(
-		req,
-		ioeither.Chain(client.doIOE),
-	)
+func (c client) Do(req Requester) ioeither.IOEither[error, *http.Response] {
+	return ioeither.MonadChain(req, Kleisli[error, *http.Request, *http.Response](c))
 }
 
 func MakeClient(httpClient *http.Client) Client {
-	return client{delegate: httpClient, doIOE: ioeither.Eitherize1(httpClient.Do)}
+	return client(ioeither.Eitherize1(httpClient.Do))
 }
 
 // ReadFullResponse sends a request,  reads the response as a byte array and represents the result as a tuple

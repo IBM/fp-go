@@ -123,7 +123,7 @@ var (
 	// Url is a [Lens] for the URL
 	//
 	// Deprecated: use [URL] instead
-	Url = L.MakeLensRef((*Builder).GetURL, (*Builder).SetURL)
+	Url = URL
 	// URL is a [Lens] for the URL
 	URL = L.MakeLensRef((*Builder).GetURL, (*Builder).SetURL)
 	// Method is a [Lens] for the HTTP method
@@ -155,7 +155,7 @@ var (
 	// WithUrl creates a [Endomorphism] for the URL
 	//
 	// Deprecated: use [WithURL] instead
-	WithUrl = URL.Set
+	WithUrl = WithURL
 	// WithURL creates a [Endomorphism] for the URL
 	WithURL = URL.Set
 	// WithHeaders creates a [Endomorphism] for a set of headers
@@ -278,7 +278,7 @@ func (builder *Builder) GetTargetURL() Result[string] {
 
 // Deprecated: use [GetURL] instead
 func (builder *Builder) GetUrl() string {
-	return builder.url
+	return builder.GetURL()
 }
 
 func (builder *Builder) GetURL() string {
@@ -316,8 +316,7 @@ func (builder *Builder) SetMethod(method string) *Builder {
 
 // Deprecated: use [SetURL] instead
 func (builder *Builder) SetUrl(url string) *Builder {
-	builder.url = url
-	return builder
+	return builder.SetURL(url)
 }
 
 func (builder *Builder) SetURL(url string) *Builder {
