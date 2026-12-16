@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -20,7 +20,6 @@ import (
 
 	"github.com/IBM/fp-go/v2/function"
 	IOI "github.com/IBM/fp-go/v2/idiomatic/ioresult"
-	RI "github.com/IBM/fp-go/v2/idiomatic/result"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/ioeither"
 	IOO "github.com/IBM/fp-go/v2/iooption"
@@ -30,10 +29,6 @@ import (
 
 func fromIOResultKleisliI[A, B any](f IOI.Kleisli[A, B]) Kleisli[A, B] {
 	return function.Flow2(f, TryCatchError[B])
-}
-
-func fromResultKleisliI[A, B any](f RI.Kleisli[A, B]) result.Kleisli[A, B] {
-	return result.Eitherize1(f)
 }
 
 func Left[A any](l error) IOResult[A] {
@@ -100,12 +95,12 @@ func ChainLazyK[A, B any](f func(A) Lazy[B]) Operator[A, B] {
 	return ioeither.ChainLazyK[error](f)
 }
 
-// FromIO creates an [IOResult] from an [IO] instancinvoking [IO] for each invocation of [IOResult]
+// FromIO creates an [IOResult] from an [IO] instance, invoking [IO] for each invocation of [IOResult]
 func FromIO[A any](mr IO[A]) IOResult[A] {
 	return ioeither.FromIO[error](mr)
 }
 
-// FromLazy creates an [IOResult] from a [Lazy] instancinvoking [Lazy] for each invocation of [IOResult]
+// FromLazy creates an [IOResult] from a [Lazy] instance, invoking [Lazy] for each invocation of [IOResult]
 func FromLazy[A any](mr Lazy[A]) IOResult[A] {
 	return ioeither.FromLazy[error](mr)
 }
@@ -316,7 +311,7 @@ func MonadFold[A, B any](ma IOResult[A], onLeft func(error) IO[B], onRight io.Kl
 	return ioeither.MonadFold(ma, onLeft, onRight)
 }
 
-// WithResource constructs a function that creates a resourcthen operates on it and then releases the resource
+// WithResource constructs a function that creates a resource, then operates on it and then releases the resource
 func WithResource[A, R, ANY any](onCreate IOResult[R], onRelease Kleisli[R, ANY]) Kleisli[Kleisli[R, A], A] {
 	return ioeither.WithResource[A](onCreate, onRelease)
 }

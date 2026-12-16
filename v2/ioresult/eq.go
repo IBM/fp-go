@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -17,16 +17,15 @@ package ioresult
 
 import (
 	EQ "github.com/IBM/fp-go/v2/eq"
-	"github.com/IBM/fp-go/v2/io"
-	"github.com/IBM/fp-go/v2/result"
+	"github.com/IBM/fp-go/v2/ioeither"
 )
 
 // Eq implements the equals predicate for values contained in the IOResult monad
 func Eq[A any](eq EQ.Eq[Result[A]]) EQ.Eq[IOResult[A]] {
-	return io.Eq(eq)
+	return ioeither.Eq(eq)
 }
 
 // FromStrictEquals constructs an [EQ.Eq] from the canonical comparison function
 func FromStrictEquals[A comparable]() EQ.Eq[IOResult[A]] {
-	return Eq(result.FromStrictEquals[A]())
+	return ioeither.FromStrictEquals[error, A]()
 }

@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -16,8 +16,8 @@
 package ioresult
 
 import (
-	"github.com/IBM/fp-go/v2/ioeither"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	"github.com/IBM/fp-go/v2/ioeither"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -249,7 +249,7 @@ func LetL[S, T any](
 // optics to set nested fields to specific values.
 //
 // The lens parameter provides the setter for a field within the structure S.
-// Unlike LetL which transforms the current valuLetToL simply replaces it with
+// Unlike LetL which transforms the current value, LetToL simply replaces it with
 // the provided constant value b.
 //
 // Example:
@@ -265,7 +265,7 @@ func LetL[S, T any](
 //	)
 //
 //	result := F.Pipe1(
-//	    ioeither.Of[error](Config{Debug: truTimeout: 30}),
+//	    ioeither.Of[error](Config{Debug: true, Timeout: 30}),
 //	    ioeither.LetToL(debugLens, false),
 //	)
 func LetToL[S, T any](
