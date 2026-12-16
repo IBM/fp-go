@@ -21,6 +21,7 @@ import (
 
 	RIOE "github.com/IBM/fp-go/v2/context/readerioresult"
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/reader"
 )
 
 func onWriteAll[W io.Writer](data []byte) Kleisli[W, []byte] {
@@ -39,14 +40,10 @@ func onWriteAll[W io.Writer](data []byte) Kleisli[W, []byte] {
 
 // WriteAll uses a generator function to create a stream, writes data to it and closes it
 func WriteAll[W io.WriteCloser](data []byte) Operator[W, []byte] {
-	onWrite := onWriteAll[W](data)
-	return func(onCreate ReaderIOResult[W]) ReaderIOResult[[]byte] {
-		return RIOE.WithResource[[]byte](
-			onCreate,
-			Close[W])(
-			onWrite,
-		)
-	}
+	return F.Flow2(
+		Write[[]byte, W],
+		reader.Read[ReaderIOResult[[]byte]](onWriteAll[W](data)),
+	)
 }
 
 // Write uses a generator function to create a stream, writes data to it and closes it
