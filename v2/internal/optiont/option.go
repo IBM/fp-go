@@ -37,14 +37,10 @@ func OfF[A, HKTA, HKTEA any](fmap func(HKTA, func(A) O.Option[A]) HKTEA, fa HKTA
 }
 
 func MonadMap[A, B, HKTFA, HKTFB any](fmap func(HKTFA, func(O.Option[A]) O.Option[B]) HKTFB, fa HKTFA, f func(A) B) HKTFB {
-	// HKTGA = Either[E, A]
-	// HKTGB = Either[E, B]
 	return FC.MonadMap(fmap, O.MonadMap[A, B], fa, f)
 }
 
 func Map[A, B, HKTFA, HKTFB any](fmap func(func(O.Option[A]) O.Option[B]) func(HKTFA) HKTFB, f func(A) B) func(HKTFA) HKTFB {
-	// HKTGA = Either[E, A]
-	// HKTGB = Either[E, B]
 	return FC.Map(fmap, O.Map[A, B], f)
 }
 
@@ -53,16 +49,14 @@ func MonadChain[A, B, HKTFA, HKTFB any](
 	fof func(O.Option[B]) HKTFB,
 	ma HKTFA,
 	f func(A) HKTFB) HKTFB {
-	// dispatch to the even more generic implementation
-	return fchain(ma, O.Fold(F.Nullary2(O.None[B], fof), f))
+	return MonadMatchE(ma, fchain, F.Nullary2(O.None[B], fof), f)
 }
 
 func Chain[A, B, HKTFA, HKTFB any](
 	fchain func(func(O.Option[A]) HKTFB) func(HKTFA) HKTFB,
 	fof func(O.Option[B]) HKTFB,
 	f func(A) HKTFB) func(ma HKTFA) HKTFB {
-	// dispatch to the even more generic implementation
-	return fchain(O.Fold(F.Nullary2(O.None[B], fof), f))
+	return MatchE(fchain, F.Nullary2(O.None[B], fof), f)
 }
 
 func MonadAp[A, B, HKTFAB, HKTFGAB, HKTFA, HKTFB any](
@@ -133,7 +127,7 @@ func MonadAlt[LAZY ~func() HKTFA, A, HKTFA any](
 	first HKTFA,
 	second LAZY) HKTFA {
 
-	return fchain(first, O.Fold(second, F.Flow2(O.Of[A], fof)))
+	return MonadMatchE(first, fchain, second, F.Flow2(O.Of[A], fof))
 }
 
 func Alt[LAZY ~func() HKTFA, A, HKTFA any](
@@ -142,9 +136,31 @@ func Alt[LAZY ~func() HKTFA, A, HKTFA any](
 
 	second LAZY) func(HKTFA) HKTFA {
 
-	return fchain(O.Fold(second, F.Flow2(O.Of[A], fof)))
+	return OrElse(fchain, fof, second)
+}
+
+// OrElse recovers from a None by running the lazily provided computation onNone, a Some is
+// passed through unchanged and onNone is not evaluated.
+//
+// Type Parameters:
+//   - A: The value type of the Option
+//   - HKTFA: The outer monad containing an Option[A]
+//
+// Parameters:
+//   - fchain: The curried Chain of the outer monad
+//   - fof: The Of of the outer monad
+//   - onNone: The computation used for None
+//
+// Returns:
+//   - func(HKTFA) HKTFA: An operator that replaces None with the result of onNone
+func OrElse[A, HKTFA any](
+	fchain func(func(O.Option[A]) HKTFA) func(HKTFA) HKTFA,
+	fof func(O.Option[A]) HKTFA,
+	onNone func() HKTFA) func(HKTFA) HKTFA {
+
+	return MatchE(fchain, onNone, F.Flow2(O.Of[A], fof))
 }
 
 func SomeF[A, HKTA, HKTEA any](fmap func(HKTA, func(A) O.Option[A]) HKTEA, fa HKTA) HKTEA {
-	return fmap(fa, O.Some[A])
+	return OfF(fmap, fa)
 }
