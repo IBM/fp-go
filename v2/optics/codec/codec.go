@@ -170,14 +170,10 @@ func validateFromIs[A, I any](
 }
 
 func isFromValidate[T, I any](val Validate[I, T]) ReaderResult[any, T] {
-	invalidType := result.Left[T](errors.New("invalid input type"))
-	return func(u any) Result[T] {
-		i, ok := u.(I)
-		if !ok {
-			return invalidType
-		}
-		return validation.ToResult(val(i)(emptyContext))
-	}
+	return F.Flow2(
+		result.ToType[I](F.Constant1[any](errors.New("invalid input type"))),
+		result.Chain(F.Flow3(val, reader.Read[Validation[T]](emptyContext), validation.ToResult[T])),
+	)
 }
 
 // Nil creates a Type that validates nil values.
@@ -306,56 +302,27 @@ func pairToValidation[T any](p validationPair[T]) Validation[T] {
 	return either.Of[validation.Errors](value)
 }
 
+// validateArrayFromArray validates every element with item (adding the index to the context)
+// and accumulates either all errors or all values.
 func validateArrayFromArray[T, O, I any](item Type[T, O, I]) Validate[[]I, []T] {
-
-	appendErrors := F.Flow2(
-		A.Concat,
-		pair.MapHead[[]T, validation.Errors],
-	)
-
-	appendValues := F.Flow2(
-		A.Push,
-		pair.MapTail[validation.Errors, []T],
-	)
-
+	appendErrors := F.Flow2(A.Concat[*validation.ValidationError], pair.MapHead[[]T, validation.Errors])
+	appendValues := F.Flow2(A.Push[T], pair.MapTail[validation.Errors, []T])
 	itemName := item.Name()
-
-	zero := pair.Zero[validation.Errors, []T]()
-
 	return func(is []I) Decode[Context, []T] {
-
 		return func(c Context) Validation[[]T] {
-
-			return F.Pipe1(
-				A.MonadReduceWithIndex(is, func(i int, p validationPair[[]T], v I) validationPair[[]T] {
-					return either.MonadFold(
-						item.Validate(v)(appendContext[I](strconv.Itoa(i), itemName)(v)(c)),
-						appendErrors,
-						appendValues,
-					)(p)
-				}, zero),
-				pairToValidation,
-			)
+			return pairToValidation(A.MonadReduceWithIndex(is, func(i int, p validationPair[[]T], v I) validationPair[[]T] {
+				return either.MonadFold(
+					item.Validate(v)(appendContext[I](strconv.Itoa(i), itemName)(v)(c)),
+					appendErrors,
+					appendValues,
+				)(p)
+			}, pair.Zero[validation.Errors, []T]()))
 		}
 	}
 }
 
 func validateArray[T, O any](item Type[T, O, any]) Validate[any, []T] {
-
-	appendErrors := F.Flow2(
-		A.Concat,
-		pair.MapHead[[]T, validation.Errors],
-	)
-
-	appendValues := F.Flow2(
-		A.Push,
-		pair.MapTail[validation.Errors, []T],
-	)
-
-	itemName := item.Name()
-
-	zero := pair.Zero[validation.Errors, []T]()
-
+	fromArray := validateArrayFromArray(item)
 	return func(i any) Decode[Context, []T] {
 
 		res, ok := i.([]T)
@@ -371,20 +338,8 @@ func validateArray[T, O any](item Type[T, O, any]) Validate[any, []T] {
 
 		switch kind {
 		case reflect.Array, reflect.Slice, reflect.String:
-
 			return func(c Context) Validation[[]T] {
-
-				return F.Pipe1(
-					R.MonadReduceWithIndex(val, func(i int, p validationPair[[]T], v reflect.Value) validationPair[[]T] {
-						vIface := v.Interface()
-						return either.MonadFold(
-							item.Validate(vIface)(appendContext[any](strconv.Itoa(i), itemName)(vIface)(c)),
-							appendErrors,
-							appendValues,
-						)(p)
-					}, zero),
-					pairToValidation,
-				)
+				return fromArray(R.Map(reflect.Value.Interface)(val))(c)
 			}
 		default:
 			return validation.FailureWithMessage[[]T](val, fmt.Sprintf("type %s is not iterable", kind))
@@ -670,9 +625,7 @@ func Id[T any]() Type[T, T, T] {
 }
 
 func validateFromRefinement[A, B any](refinement Refinement[A, B]) Validate[A, B] {
-
 	return func(a A) Decode[Context, B] {
-
 		return func(ctx Context) Validation[B] {
 			return F.Pipe2(
 				a,

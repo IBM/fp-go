@@ -144,11 +144,7 @@ func Left[I, A any](err Errors) Decode[I, A] {
 //	    return decode.Of[string](fmt.Sprintf("Number: %d", n))
 //	})
 func MonadChain[I, A, B any](fa Decode[I, A], f Kleisli[I, A, B]) Decode[I, B] {
-	return readert.MonadChain(
-		validation.MonadChain,
-		fa,
-		f,
-	)
+	return Chain(f)(fa)
 }
 
 // Chain creates an operator that sequences decode operations.
@@ -300,11 +296,7 @@ func ChainLeft[I, A any](f Kleisli[I, Errors, A]) Operator[I, A, A] {
 //
 //	// Both produce identical results
 func MonadChainLeft[I, A any](fa Decode[I, A], f Kleisli[I, Errors, A]) Decode[I, A] {
-	return readert.MonadChain(
-		validation.MonadChainLeft,
-		fa,
-		f,
-	)
+	return ChainLeft(f)(fa)
 }
 
 // OrElse provides fallback decoding logic when the primary decoder fails.
@@ -383,13 +375,7 @@ func OrElse[I, A any](f Kleisli[I, Errors, A]) Operator[I, A, A] {
 //	    return fmt.Sprintf("Number: %d", n)
 //	})
 func MonadMap[I, A, B any](fa Decode[I, A], f func(A) B) Decode[I, B] {
-	return readert.MonadMap[
-		Decode[I, A],
-		Decode[I, B]](
-		validation.MonadMap,
-		fa,
-		f,
-	)
+	return Map[I](f)(fa)
 }
 
 // Map creates an operator that transforms decoded values.
@@ -533,7 +519,7 @@ func Ap[B, I, A any](fa Decode[I, A]) Operator[I, func(A) B, B] {
 //	result := decoder("input")
 //	// Result contains BOTH errors: ["primary decoder failed", "fallback decoder failed"]
 func MonadAlt[I, A any](first Decode[I, A], second Lazy[Decode[I, A]]) Decode[I, A] {
-	return MonadChainLeft(first, function.Ignore1of1[Errors](second))
+	return Alt(second)(first)
 }
 
 // Alt creates an operator that provides alternative/fallback decoding with error aggregation.

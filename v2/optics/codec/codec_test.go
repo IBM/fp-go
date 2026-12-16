@@ -1549,6 +1549,28 @@ func TestFromRefinement(t *testing.T) {
 	})
 }
 
+// TestFromRefinement_EdgeCases verifies that the refinement only runs once the context is applied
+func TestFromRefinement_EdgeCases(t *testing.T) {
+	t.Run("validation is lazy in the context", func(t *testing.T) {
+		calls := 0
+		positive := prism.MakePrismWithName(
+			func(n int) option.Option[int] {
+				calls++
+				return option.FromPredicate(N.MoreThan(0))(n)
+			},
+			reader.Ask[int](),
+			"PositiveInt",
+		)
+
+		decoder := FromRefinement(positive).Validate(-1)
+		assert.Equal(t, 0, calls)
+
+		assert.True(t, either.IsLeft(decoder(nil)))
+		assert.True(t, either.IsLeft(decoder(nil)))
+		assert.Equal(t, 2, calls)
+	})
+}
+
 // TestFromRefinementWithStrings tests FromRefinement with string refinements
 func TestFromRefinementWithStrings(t *testing.T) {
 	// Create a refinement for non-empty strings

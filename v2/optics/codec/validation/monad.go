@@ -5,6 +5,7 @@ import (
 	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/applicative"
+	"github.com/IBM/fp-go/v2/reader"
 )
 
 var errorsMonoid = ErrorsMonoid()
@@ -95,7 +96,7 @@ func Ap[B, A any](fa Validation[A]) Operator[func(A) B, B] {
 //	result := MonadAp(step1, ageValidation)
 //	// Result contains ALL validation errors from both fields
 func MonadAp[B, A any](fab Validation[func(A) B], fa Validation[A]) Validation[B] {
-	return either.MonadApV[B, A](errorsMonoid)(fab, fa)
+	return Ap[B](fa)(fab)
 }
 
 // Map transforms the value inside a successful validation using the provided function.
@@ -187,7 +188,7 @@ func Map[A, B any](f func(A) B) Operator[A, B] {
 //	)
 //	// Result: Success("John Doe")
 func MonadMap[A, B any](fa Validation[A], f func(A) B) Validation[B] {
-	return either.MonadMap(fa, f)
+	return Map(f)(fa)
 }
 
 // Chain is the curried version of [MonadChain].
@@ -217,20 +218,14 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 //	    },
 //	) // Success("Value: 42")
 func MonadChain[A, B any](fa Validation[A], f Kleisli[A, B]) Validation[B] {
-	return either.MonadChain(fa, f)
+	return Chain(f)(fa)
 }
 
 // chainErrors is an internal helper that chains error transformations while accumulating errors.
-// When the transformation function f returns a failure, it concatenates the original errors (e1)
-// with the new errors (e2) using the Errors monoid, ensuring all validation errors are preserved.
-func chainErrors[A any](f Kleisli[Errors, A]) func(Errors) Validation[A] {
-	return func(e1 Errors) Validation[A] {
-		return either.MonadFold(
-			f(e1),
-			function.Flow2(array.Concat(e1), either.Left[A]),
-			Of[A],
-		)
-	}
+// When the transformation function f returns a failure, the original errors (e1) are appended
+// to the new errors (e2), ensuring all validation errors are preserved.
+func chainErrors[A any](f Kleisli[Errors, A]) Kleisli[Errors, A] {
+	return reader.MonadAp(function.Flow2(array.Concat[*ValidationError], either.MapLeft[A, Errors, Errors]), f)
 }
 
 // ChainLeft is the curried version of [MonadChainLeft].
@@ -302,10 +297,7 @@ func chainErrors[A any](f Kleisli[Errors, A]) func(Errors) Validation[A] {
 //	})
 //	result := handler(Success(42)) // Success(42) - unchanged
 func ChainLeft[A any](f Kleisli[Errors, A]) Operator[A, A] {
-	return either.Fold(
-		chainErrors(f),
-		Of[A],
-	)
+	return either.ChainLeft(chainErrors(f))
 }
 
 // MonadChainLeft sequences a computation on the failure (Left) channel of a Validation.
@@ -395,11 +387,7 @@ func ChainLeft[A any](f Kleisli[Errors, A]) Operator[A, A] {
 //	    },
 //	) // Success(42) - unchanged
 func MonadChainLeft[A any](fa Validation[A], f Kleisli[Errors, A]) Validation[A] {
-	return either.MonadFold(
-		fa,
-		chainErrors(f),
-		Of[A],
-	)
+	return ChainLeft(f)(fa)
 }
 
 // Applicative creates an Applicative instance for Validation with error accumulation.
@@ -563,7 +551,7 @@ func OrElse[A any](f Kleisli[Errors, A]) Operator[A, A] {
 //	// Result: Failures with ALL errors ["error 1", "error 2", "error 3"]
 //	// The errors from v1 are aggregated with errors from v2
 func MonadAlt[A any](first Validation[A], second Lazy[Validation[A]]) Validation[A] {
-	return MonadChainLeft(first, function.Ignore1of1[Errors](second))
+	return Alt(second)(first)
 }
 
 // Alt is the curried version of [MonadAlt].
