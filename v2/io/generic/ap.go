@@ -20,6 +20,11 @@ import (
 	G "github.com/IBM/fp-go/v2/internal/apply"
 )
 
+const (
+	// useParallel is the feature flag to control if we use the parallel or the sequential implementation of ap
+	useParallel = true
+)
+
 // Deprecated:  MonadApSeq implements the applicative on a single thread by first executing mab and the ma
 func MonadApSeq[GA ~func() A, GB ~func() B, GAB ~func() func(A) B, A, B any](mab GAB, ma GA) GB {
 	return MonadChain(mab, F.Bind1st(MonadMap[GA, GB], ma))
@@ -40,32 +45,54 @@ func MonadApPar[GA ~func() A, GB ~func() B, GAB ~func() func(A) B, A, B any](mab
 	})
 }
 
-// MonadAp implements the `ap` operation using the parallel implementation MonadApPar
+// MonadAp implements the `ap` operation. Depending on a feature flag this will be sequential or parallel, the preferred implementation
+// is parallel
 //
 // Deprecated:
 func MonadAp[GA ~func() A, GB ~func() B, GAB ~func() func(A) B, A, B any](mab GAB, ma GA) GB {
-	return MonadApPar[GA, GB](mab, ma)
+	if useParallel {
+		return MonadApPar[GA, GB](mab, ma)
+	}
+	return MonadApSeq[GA, GB](mab, ma)
 }
 
 // MonadApFirst combines two effectful actions, keeping only the result of the first.
 //
 // Deprecated:
 func MonadApFirst[GA ~func() A, GB ~func() B, GBA ~func() func(B) A, A, B any](first GA, second GB) GA {
-	return ApFirst[GA, GB, GBA](second)(first)
+	return G.MonadApFirst(
+		MonadAp[GB, GA, GBA, B, A],
+		MonadMap[GA, GBA, A, func(B) A],
+
+		first,
+		second,
+	)
 }
 
 // MonadApFirstPar combines two effectful actions, keeping only the result of the first.
 //
 // Deprecated:
 func MonadApFirstPar[GA ~func() A, GB ~func() B, GBA ~func() func(B) A, A, B any](first GA, second GB) GA {
-	return ApFirstPar[GA, GB, GBA](second)(first)
+	return G.MonadApFirst(
+		MonadApPar[GB, GA, GBA, B, A],
+		MonadMap[GA, GBA, A, func(B) A],
+
+		first,
+		second,
+	)
 }
 
 // MonadApFirstSeq combines two effectful actions, keeping only the result of the first.
 //
 // Deprecated:
 func MonadApFirstSeq[GA ~func() A, GB ~func() B, GBA ~func() func(B) A, A, B any](first GA, second GB) GA {
-	return ApFirstSeq[GA, GB, GBA](second)(first)
+	return G.MonadApFirst(
+		MonadApSeq[GB, GA, GBA, B, A],
+		MonadMap[GA, GBA, A, func(B) A],
+
+		first,
+		second,
+	)
 }
 
 // ApFirst combines two effectful actions, keeping only the result of the first.

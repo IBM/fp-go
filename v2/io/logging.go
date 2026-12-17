@@ -23,7 +23,7 @@ import (
 	"sync"
 	"text/template"
 
-	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/function"
 	L "github.com/IBM/fp-go/v2/logging"
 )
 
@@ -40,13 +40,13 @@ import (
 func Logger[A any](loggers ...*log.Logger) func(string) Kleisli[A, A] {
 	_, right := L.LoggingCallbacks(loggers...)
 	return func(prefix string) Kleisli[A, A] {
-		return sideEffect(func(a A) { right("%s: %v", prefix, a) })
+		return func(a A) IO[A] {
+			return func() A {
+				right("%s: %v", prefix, a)
+				return a
+			}
+		}
 	}
-}
-
-// sideEffect lifts an impure function into a Kleisli arrow that returns its input unchanged.
-func sideEffect[A any](f func(A)) Kleisli[A, A] {
-	return F.Flow2(Of[A], Tap(FromConsumer(f)))
 }
 
 // Logf constructs a logger function that can be used with ChainFirst or similar operations.
@@ -60,7 +60,12 @@ func sideEffect[A any](f func(A)) Kleisli[A, A] {
 //	    processUser,
 //	)
 func Logf[A any](prefix string) Kleisli[A, A] {
-	return sideEffect(func(a A) { log.Printf(prefix, a) })
+	return func(a A) IO[A] {
+		return func() A {
+			log.Printf(prefix, a)
+			return a
+		}
+	}
 }
 
 // Printf constructs a printer function that can be used with ChainFirst or similar operations.
@@ -75,7 +80,12 @@ func Logf[A any](prefix string) Kleisli[A, A] {
 //	    processUser,
 //	)
 func Printf[A any](prefix string) Kleisli[A, A] {
-	return sideEffect(func(a A) { fmt.Printf(prefix, a) })
+	return func(a A) IO[A] {
+		return func() A {
+			fmt.Printf(prefix, a)
+			return a
+		}
+	}
 }
 
 // handleLogging is a helper function that creates a Kleisli arrow for logging/printing
@@ -137,7 +147,10 @@ func handleLoggingG(onSuccess func(string), onError func(error), prefix string) 
 func handleLogging[A any](onSuccess func(string), onError func(error), prefix string) Kleisli[A, A] {
 	generic := handleLoggingG(onSuccess, onError, prefix)
 	return func(a A) IO[A] {
-		return MonadMapTo(generic(a), a)
+		return function.Pipe1(
+			generic(a),
+			MapTo[any](a),
+		)
 	}
 }
 

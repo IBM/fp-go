@@ -26,6 +26,11 @@ import (
 	T "github.com/IBM/fp-go/v2/tuple"
 )
 
+var (
+	// undefined represents an undefined value
+	undefined = struct{}{}
+)
+
 // type IO[A any] = func() A
 
 func MakeIO[GA ~func() A, A any](f func() A) GA {
@@ -44,12 +49,12 @@ func FromIO[GA ~func() A, A any](a GA) GA {
 func FromImpure[GA ~func() any, IMP ~func()](f IMP) GA {
 	return MakeIO[GA](func() any {
 		f()
-		return F.VOID
+		return undefined
 	})
 }
 
 func MonadOf[GA ~func() A, A any](a A) GA {
-	return Of[GA](a)
+	return MakeIO[GA](F.Constant(a))
 }
 
 func MonadMap[GA ~func() A, GB ~func() B, A, B any](fa GA, f func(A) B) GB {
@@ -67,7 +72,7 @@ func MonadMapTo[GA ~func() A, GB ~func() B, A, B any](fa GA, b B) GB {
 }
 
 func MapTo[GA ~func() A, GB ~func() B, A, B any](b B) func(GA) GB {
-	return F.Bind2nd(MonadMapTo[GA, GB, A, B], b)
+	return Map[GA, GB](F.Constant1[A](b))
 }
 
 // MonadChain composes computations in sequence, using the return value of one computation to determine the next computation.
@@ -89,13 +94,13 @@ func MonadChainTo[GA ~func() A, GB ~func() B, A, B any](fa GA, fb GB) GB {
 
 // ChainTo composes computations in sequence, ignoring the return value of the first computation
 func ChainTo[GA ~func() A, GB ~func() B, A, B any](fb GB) func(GA) GB {
-	return F.Bind2nd(MonadChainTo[GA, GB, A, B], fb)
+	return Chain[GA](F.Constant1[A](fb))
 }
 
 // MonadChainFirst composes computations in sequence, using the return value of one computation to determine the next computation and
 // keeping only the result of the first.
 func MonadChainFirst[GA ~func() A, GB ~func() B, A, B any](fa GA, f func(A) GB) GA {
-	return ChainFirst[GA](f)(fa)
+	return C.MonadChainFirst(MonadChain[GA, GA, A, A], MonadMap[GB, GA, B, A], fa, f)
 }
 
 // ChainFirst composes computations in sequence, using the return value of one computation to determine the next computation and
@@ -131,7 +136,12 @@ func Memoize[GA ~func() A, A any](ma GA) GA {
 
 // Delay creates an operation that passes in the value after some delay
 func Delay[GA ~func() A, A any](delay time.Duration) func(GA) GA {
-	return F.Bind1st(MonadChainTo[func() any, GA], FromImpure[func() any](func() { time.Sleep(delay) }))
+	return func(ga GA) GA {
+		return MakeIO[GA](func() A {
+			time.Sleep(delay)
+			return ga()
+		})
+	}
 }
 
 func after(timestamp time.Time) func() {
@@ -146,7 +156,15 @@ func after(timestamp time.Time) func() {
 
 // After creates an operation that passes after the given timestamp
 func After[GA ~func() A, A any](timestamp time.Time) func(GA) GA {
-	return F.Bind1st(MonadChainTo[func() any, GA], FromImpure[func() any](after(timestamp)))
+	aft := after(timestamp)
+	return func(ga GA) GA {
+		return MakeIO[GA](func() A {
+			// wait as long as necessary
+			aft()
+			// execute after wait
+			return ga()
+		})
+	}
 }
 
 // Now returns the current timestamp
@@ -156,11 +174,13 @@ func Now[GA ~func() time.Time]() GA {
 
 // Defer creates an IO by creating a brand new IO via a generator function, each time
 func Defer[GA ~func() A, A any](gen func() GA) GA {
-	return MonadChain(gen, F.Identity[GA])
+	return MakeIO[GA](func() A {
+		return gen()()
+	})
 }
 
 func MonadFlap[FAB ~func(A) B, GFAB ~func() FAB, GB ~func() B, A, B any](fab GFAB, a A) GB {
-	return Flap[FAB, GFAB, GB](a)(fab)
+	return FC.MonadFlap(MonadMap[GFAB, GB, FAB, B], fab, a)
 }
 
 func Flap[FAB ~func(A) B, GFAB ~func() FAB, GB ~func() B, A, B any](a A) func(GFAB) GB {
