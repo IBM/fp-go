@@ -71,7 +71,11 @@ func Of[S, R, E, A any](a A) StateReaderIOEither[S, R, E, A] {
 //	    N.Mul(2),
 //	) // Result contains 42
 func MonadMap[S, R, E, A, B any](fa StateReaderIOEither[S, R, E, A], f func(A) B) StateReaderIOEither[S, R, E, B] {
-	return Map[S, R, E](f)(fa)
+	return statet.MonadMap[StateReaderIOEither[S, R, E, A], StateReaderIOEither[S, R, E, B]](
+		readerioeither.MonadMap[R, E, Pair[S, A], Pair[S, B]],
+		fa,
+		f,
+	)
 }
 
 // Map is the curried version of [MonadMap].
@@ -101,7 +105,11 @@ func Map[S, R, E, A, B any](f func(A) B) Operator[S, R, E, A, B] {
 //	    },
 //	)
 func MonadChain[S, R, E, A, B any](fa StateReaderIOEither[S, R, E, A], f Kleisli[S, R, E, A, B]) StateReaderIOEither[S, R, E, B] {
-	return Chain(f)(fa)
+	return statet.MonadChain(
+		readerioeither.MonadChain[R, E, Pair[S, A], Pair[S, B]],
+		fa,
+		f,
+	)
 }
 
 // Chain is the curried version of [MonadChain].
@@ -155,7 +163,12 @@ func Flatten[S, R, E, A any](mma StateReaderIOEither[S, R, E, StateReaderIOEithe
 //	fa := statereaderioeither.Of[AppState, Config, error](21)
 //	result := statereaderioeither.MonadAp(fab, fa) // Result contains 42
 func MonadAp[B, S, R, E, A any](fab StateReaderIOEither[S, R, E, func(A) B], fa StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
-	return Ap[B](fa)(fab)
+	return statet.MonadAp[StateReaderIOEither[S, R, E, A], StateReaderIOEither[S, R, E, B]](
+		readerioeither.MonadMap[R, E, Pair[S, A], Pair[S, B]],
+		readerioeither.MonadChain[R, E, Pair[S, func(A) B], Pair[S, B]],
+		fab,
+		fa,
+	)
 }
 
 // Ap is the curried version of [MonadAp].
@@ -241,7 +254,10 @@ func FromEither[S, R, E, A any](ma Either[E, A]) StateReaderIOEither[S, R, E, A]
 //	)
 //	result := withTimeout(computation)
 func Local[S, E, A, B, R1, R2 any](f func(R2) R1) func(StateReaderIOEither[S, R1, E, A]) StateReaderIOEither[S, R2, E, A] {
-	return reader.Map[S](readerioeither.Local[E, Pair[S, A]](f))
+	// direct closure: reader.Map(readerioeither.Local(f)) allocates more per call
+	return func(ma StateReaderIOEither[S, R1, E, A]) StateReaderIOEither[S, R2, E, A] {
+		return function.Flow2(ma, readerioeither.Local[E, Pair[S, A]](f))
+	}
 }
 
 // Asks creates a computation that derives a value from the context.
@@ -304,7 +320,7 @@ func FromReaderIOEitherK[S, R, E, A, B any](f readerioeither.Kleisli[R, E, A, B]
 
 // MonadChainReaderIOEitherK chains a StateReaderIOEither with a ReaderIOEither-returning function.
 func MonadChainReaderIOEitherK[S, R, E, A, B any](ma StateReaderIOEither[S, R, E, A], f readerioeither.Kleisli[R, E, A, B]) StateReaderIOEither[S, R, E, B] {
-	return ChainReaderIOEitherK[S](f)(ma)
+	return MonadChain(ma, FromReaderIOEitherK[S](f))
 }
 
 // ChainReaderIOEitherK is the curried version of [MonadChainReaderIOEitherK].
@@ -314,7 +330,7 @@ func ChainReaderIOEitherK[S, R, E, A, B any](f readerioeither.Kleisli[R, E, A, B
 
 // MonadChainIOEitherK chains a StateReaderIOEither with an IOEither-returning function.
 func MonadChainIOEitherK[S, R, E, A, B any](ma StateReaderIOEither[S, R, E, A], f ioeither.Kleisli[E, A, B]) StateReaderIOEither[S, R, E, B] {
-	return ChainIOEitherK[S, R](f)(ma)
+	return MonadChain(ma, FromIOEitherK[S, R](f))
 }
 
 // ChainIOEitherK is the curried version of [MonadChainIOEitherK].
@@ -325,7 +341,7 @@ func ChainIOEitherK[S, R, E, A, B any](f ioeither.Kleisli[E, A, B]) Operator[S, 
 // MonadChainIOK chains a StateReaderIOEither with an IO-returning function.
 // The IO cannot fail; the state is passed through unchanged.
 func MonadChainIOK[S, R, E, A, B any](ma StateReaderIOEither[S, R, E, A], f func(A) IO[B]) StateReaderIOEither[S, R, E, B] {
-	return ChainIOK[S, R, E](f)(ma)
+	return MonadChain(ma, FromIOK[S, R, E](f))
 }
 
 // ChainIOK is the curried version of [MonadChainIOK].
@@ -335,7 +351,7 @@ func ChainIOK[S, R, E, A, B any](f func(A) IO[B]) Operator[S, R, E, A, B] {
 
 // MonadChainEitherK chains a StateReaderIOEither with an Either-returning function.
 func MonadChainEitherK[S, R, E, A, B any](ma StateReaderIOEither[S, R, E, A], f either.Kleisli[E, A, B]) StateReaderIOEither[S, R, E, B] {
-	return ChainEitherK[S, R](f)(ma)
+	return MonadChain(ma, FromEitherK[S, R](f))
 }
 
 // ChainEitherK is the curried version of [MonadChainEitherK].
