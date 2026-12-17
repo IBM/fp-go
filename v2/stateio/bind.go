@@ -17,9 +17,6 @@ package stateio
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	C "github.com/IBM/fp-go/v2/internal/chain"
-	F "github.com/IBM/fp-go/v2/internal/functor"
-	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/pair"
 )
 
@@ -68,16 +65,16 @@ func Bind[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[ST, S1, T],
 ) Operator[ST, S1, S2] {
-	// direct closure: C.Bind via Chain and Map allocates more per run
-	k := func(p Pair[ST, S1]) IO[Pair[ST, S2]] {
-		s1 := pair.Tail(p)
-		return io.MonadMap(f(s1)(pair.Head(p)), func(t Pair[ST, T]) Pair[ST, S2] {
-			return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
-		})
-	}
+	// fused: chain.Bind composes Chain, Map and a setter closure per run
 	return func(ma StateIO[ST, S1]) StateIO[ST, S2] {
 		return func(s ST) IO[Pair[ST, S2]] {
-			return io.MonadChain(ma(s), k)
+			m := ma(s)
+			return func() Pair[ST, S2] {
+				p := m()
+				s1 := pair.Tail(p)
+				t := f(s1)(pair.Head(p))()
+				return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
+			}
 		}
 	}
 }
@@ -104,11 +101,17 @@ func Let[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[ST, S1, S2] {
-	return F.Let(
-		Map[ST, S1, S2],
-		key,
-		f,
-	)
+	// fused: functor.Let composes Map with a setter closure
+	return func(ma StateIO[ST, S1]) StateIO[ST, S2] {
+		return func(s ST) IO[Pair[ST, S2]] {
+			m := ma(s)
+			return func() Pair[ST, S2] {
+				p := m()
+				s1 := pair.Tail(p)
+				return pair.MakePair(pair.Head(p), key(f(s1))(s1))
+			}
+		}
+	}
 }
 
 // LetTo binds a constant value to a field in the accumulator state.
@@ -129,11 +132,7 @@ func LetTo[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	b T,
 ) Operator[ST, S1, S2] {
-	return F.LetTo(
-		Map[ST, S1, S2],
-		key,
-		b,
-	)
+	return Map[ST](key(b))
 }
 
 // BindTo wraps a value in a simple constructor, typically used to start a do-notation chain
@@ -149,10 +148,7 @@ func LetTo[ST, S1, S2, T any](
 func BindTo[ST, S1, T any](
 	setter func(T) S1,
 ) Operator[ST, T, S1] {
-	return C.BindTo(
-		Map[ST, T, S1],
-		setter,
-	)
+	return Map[ST](setter)
 }
 
 // ApS applies a computation in sequence and binds the result to a field.
@@ -174,16 +170,17 @@ func ApS[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa StateIO[ST, T],
 ) Operator[ST, S1, S2] {
-	// direct closure: A.ApS via Map and Ap allocates more per run
-	k := func(p Pair[ST, S1]) IO[Pair[ST, S2]] {
-		s1 := pair.Tail(p)
-		return io.MonadMap(fa(pair.Head(p)), func(t Pair[ST, T]) Pair[ST, S2] {
-			return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
-		})
-	}
+	// fused: apply.ApS composes Ap and Map with a flipped setter closure;
+	// same order as MonadAp(MonadMap(ma, flip(setter)), fa)
 	return func(ma StateIO[ST, S1]) StateIO[ST, S2] {
 		return func(s ST) IO[Pair[ST, S2]] {
-			return io.MonadChain(ma(s), k)
+			m := ma(s)
+			return func() Pair[ST, S2] {
+				p := m()
+				s1 := pair.Tail(p)
+				t := fa(pair.Head(p))()
+				return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
+			}
 		}
 	}
 }

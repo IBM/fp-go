@@ -17,8 +17,6 @@ package state
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	C "github.com/IBM/fp-go/v2/internal/chain"
-	F "github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/pair"
 )
 
@@ -101,7 +99,7 @@ func Bind[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[ST, S1, T],
 ) Operator[ST, S1, S2] {
-	// direct closure: C.Bind via Chain and Map allocates per run
+	// fused: C.Bind via Chain and Map allocates per run
 	return func(ma State[ST, S1]) State[ST, S2] {
 		return func(s ST) Pair[ST, S2] {
 			p := ma(s)
@@ -150,7 +148,7 @@ func Let[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[ST, S1, S2] {
-	// direct closure: F.Let via Map allocates more
+	// fused: F.Let via Map allocates more
 	return func(ma State[ST, S1]) State[ST, S2] {
 		return func(s ST) Pair[ST, S2] {
 			p := ma(s)
@@ -195,11 +193,7 @@ func LetTo[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	b T,
 ) Operator[ST, S1, S2] {
-	return F.LetTo(
-		Map[ST, func(S1) S2, S1, S2],
-		key,
-		b,
-	)
+	return Map[ST](key(b))
 }
 
 // BindTo creates an initial accumulator structure from a value.
@@ -237,10 +231,7 @@ func LetTo[ST, S1, S2, T any](
 func BindTo[ST, S1, T any](
 	setter func(T) S1,
 ) Operator[ST, T, S1] {
-	return C.BindTo(
-		Map[ST, func(T) S1, T, S1],
-		setter,
-	)
+	return Map[ST](setter)
 }
 
 // ApS applies a State computation in an applicative style and binds the result
@@ -281,7 +272,7 @@ func ApS[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa State[ST, T],
 ) Operator[ST, S1, S2] {
-	// direct closure: A.ApS via Ap and Map allocates per run
+	// fused: A.ApS via Ap and Map allocates per run
 	return func(ma State[ST, S1]) State[ST, S2] {
 		return func(s ST) Pair[ST, S2] {
 			p := ma(s)
