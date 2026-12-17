@@ -17,8 +17,8 @@ package io
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
-	INTA "github.com/IBM/fp-go/v2/internal/array"
 	INTI "github.com/IBM/fp-go/v2/internal/iter"
+	"github.com/IBM/fp-go/v2/internal/parallel"
 	INTR "github.com/IBM/fp-go/v2/internal/record"
 )
 
@@ -33,14 +33,7 @@ import (
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func MonadTraverseArray[A, B any](tas []A, f Kleisli[A, B]) IO[[]B] {
-	return INTA.MonadTraverse(
-		Of[[]B],
-		Map[[]B, func(B) []B],
-		Ap[[]B, B],
-
-		tas,
-		f,
-	)
+	return sequenceArray(traverseBuild(tas, f))
 }
 
 // TraverseArray returns a function that applies an IO-returning function to each element
@@ -56,13 +49,9 @@ func MonadTraverseArray[A, B any](tas []A, f Kleisli[A, B]) IO[[]B] {
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArray[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
-	return INTA.Traverse[[]A](
-		Of[[]B],
-		Map[[]B, func(B) []B],
-		Ap[[]B, B],
-
-		f,
-	)
+	return func(tas []A) IO[[]B] {
+		return MonadTraverseArray(tas, f)
+	}
 }
 
 // TraverseIter applies an IO-returning function to each element of an iterator sequence
@@ -175,13 +164,9 @@ func SequenceIter[A any](as Seq[IO[A]]) IO[Seq[A]] {
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArrayWithIndex[A, B any](f func(int, A) IO[B]) Kleisli[[]A, []B] {
-	return INTA.TraverseWithIndex[[]A](
-		Of[[]B],
-		Map[[]B, func(B) []B],
-		Ap[[]B, B],
-
-		f,
-	)
+	return func(tas []A) IO[[]B] {
+		return sequenceArray(traverseBuildWithIndex(tas, f))
+	}
 }
 
 // SequenceArray converts an array of IO computations into an IO of an array of results.
@@ -196,6 +181,53 @@ func TraverseArrayWithIndex[A, B any](f func(int, A) IO[B]) Kleisli[[]A, []B] {
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArray[A any](tas []IO[A]) IO[[]A] {
 	return MonadTraverseArray(tas, F.Identity[IO[A]])
+}
+
+// traverseBuild applies f to every element when the traversal is built, like
+// the Ap fold it replaces; nil for an empty input.
+func traverseBuild[A, B any](tas []A, f Kleisli[A, B]) []IO[B] {
+	if len(tas) == 0 {
+		return nil
+	}
+	fs := make([]IO[B], len(tas))
+	for i, a := range tas {
+		fs[i] = f(a)
+	}
+	return fs
+}
+
+func traverseBuildWithIndex[A, B any](tas []A, f func(int, A) IO[B]) []IO[B] {
+	if len(tas) == 0 {
+		return nil
+	}
+	fs := make([]IO[B], len(tas))
+	for i, a := range tas {
+		fs[i] = f(i, a)
+	}
+	return fs
+}
+
+// sequenceArray runs every element on its own goroutine.
+// fused: the Ap fold costs a Map and an Ap closure, a goroutine slot and append growth per element
+func sequenceArray[B any](fs []IO[B]) IO[[]B] {
+	return func() []B {
+		return parallel.Sequence(fs)
+	}
+}
+
+// sequenceArraySeq runs the elements one after another.
+// fused: the ApSeq fold costs a Map and an Ap closure and append growth per element
+func sequenceArraySeq[B any](fs []IO[B]) IO[[]B] {
+	return func() []B {
+		if len(fs) == 0 {
+			return nil
+		}
+		out := make([]B, len(fs))
+		for i, f := range fs {
+			out[i] = f()
+		}
+		return out
+	}
 }
 
 // MonadTraverseRecord applies an IO-returning function to each value in a map
@@ -264,14 +296,7 @@ func SequenceRecord[K comparable, A any](tas map[K]IO[A]) IO[map[K]A] {
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func MonadTraverseArraySeq[A, B any](tas []A, f Kleisli[A, B]) IO[[]B] {
-	return INTA.MonadTraverse(
-		Of[[]B],
-		Map[[]B, func(B) []B],
-		ApSeq[[]B, B],
-
-		tas,
-		f,
-	)
+	return sequenceArraySeq(traverseBuild(tas, f))
 }
 
 // TraverseArraySeq returns a function that applies an IO-returning function to each element
@@ -280,13 +305,9 @@ func MonadTraverseArraySeq[A, B any](tas []A, f Kleisli[A, B]) IO[[]B] {
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArraySeq[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
-	return INTA.Traverse[[]A](
-		Of[[]B],
-		Map[[]B, func(B) []B],
-		ApSeq[[]B, B],
-
-		f,
-	)
+	return func(tas []A) IO[[]B] {
+		return MonadTraverseArraySeq(tas, f)
+	}
 }
 
 // TraverseArrayWithIndexSeq is like TraverseArraySeq but the function also receives the index.
@@ -294,13 +315,9 @@ func TraverseArraySeq[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArrayWithIndexSeq[A, B any](f func(int, A) IO[B]) Kleisli[[]A, []B] {
-	return INTA.TraverseWithIndex[[]A](
-		Of[[]B],
-		Map[[]B, func(B) []B],
-		ApSeq[[]B, B],
-
-		f,
-	)
+	return func(tas []A) IO[[]B] {
+		return sequenceArraySeq(traverseBuildWithIndex(tas, f))
+	}
 }
 
 // SequenceArraySeq converts an array of IO computations into an IO of an array of results.
