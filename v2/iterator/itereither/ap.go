@@ -33,7 +33,13 @@ import (
 //	Second: ---R(10)---R(20)---|
 //	Output: ---R(1)---L(e)---|
 func MonadApFirst[A, E, B any](first SeqEither[E, A], second SeqEither[E, B]) SeqEither[E, A] {
-	return ApFirst[A](second)(first)
+	return apply.MonadApFirst(
+		MonadAp[A, E, B],
+		MonadMap[E, A, func(B) A],
+
+		first,
+		second,
+	)
 }
 
 // ApFirst combines two effectful actions, keeping only the result of the first.
@@ -68,7 +74,13 @@ func ApFirst[A, E, B any](second SeqEither[E, B]) Operator[E, A, A] {
 //	Second: ---R(10)---R(20)---|
 //	Output: ---R(10)---L(e)---|
 func MonadApSecond[A, E, B any](first SeqEither[E, A], second SeqEither[E, B]) SeqEither[E, B] {
-	return ApSecond[A](second)(first)
+	return apply.MonadApSecond(
+		MonadAp[B, E, B],
+		MonadMap[E, A, func(B) B],
+
+		first,
+		second,
+	)
 }
 
 // ApSecond combines two effectful actions, keeping only the result of the second.

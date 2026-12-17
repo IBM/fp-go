@@ -240,7 +240,13 @@ func Merge[T any](iterables []Seq[T]) Seq[T] {
 //   - MergeAll: Merges multiple sequences at once
 //   - Empty: Creates an empty sequence
 func MergeMonoid[T any](bufSize int) M.Monoid[Seq[T]] {
-	return makeMonoid(MergeAll[T](bufSize))
+	mergeAll := MergeAll[T](bufSize)
+	return M.MakeMonoid(
+		func(l, r Seq[T]) Seq[T] {
+			return mergeAll(From(l, r))
+		},
+		Empty[T](),
+	)
 }
 
 // MergeAll creates an operator that flattens and merges a sequence of sequences concurrently.

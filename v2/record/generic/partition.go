@@ -1,18 +1,3 @@
-// Copyright (c) 2023 - 2025 IBM Corp.
-// All rights reserved.
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 package generic
 
 import (
@@ -97,9 +82,17 @@ func PartitionMapWithIndex[MA ~map[K]A, ML ~map[K]L, MR ~map[K]R, K comparable, 
 //   - MonadPartition: value-only variant
 //   - PartitionWithIndex: curried variant
 func MonadPartitionWithIndex[M ~map[K]V, K comparable, V any](kvs M, pred func(K, V) bool) pair.Pair[M, M] {
-	return MonadPartitionMapWithIndex[M, M, M](kvs, func(k K, v V) either.Either[V, V] {
-		return either.FromPredicate(F.Bind1st(pred, k), F.Identity[V])(v)
-	})
+	left := make(M)
+	right := make(M)
+	for k, v := range kvs {
+		if pred(k, v) {
+			right[k] = v
+		} else {
+			left[k] = v
+		}
+	}
+	// returns the partition
+	return pair.MakePair(left, right)
 }
 
 // Partition returns a curried function that splits a map into two maps based

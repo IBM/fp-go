@@ -84,7 +84,19 @@ func ToArray[GU ~func() Option[Pair[GU, U]], US ~[]U, U any](u GU) US {
 }
 
 func Map[GV ~func() Option[Pair[GV, V]], GU ~func() Option[Pair[GU, U]], FCT ~func(U) V, U, V any](f FCT) func(ma GU) GV {
-	return FilterMap[GV, GU](F.Flow2(f, O.Some[V]))
+	// pre-declare to avoid cyclic reference
+	var m func(Option[Pair[GU, U]]) Option[Pair[GV, V]]
+
+	recurse := func(ma GU) GV {
+		return F.Nullary2(
+			ma,
+			m,
+		)
+	}
+
+	m = O.Map(P.BiMap(recurse, f))
+
+	return recurse
 }
 
 func MonadMap[GV ~func() Option[Pair[GV, V]], GU ~func() Option[Pair[GU, U]], U, V any](ma GU, f func(U) V) GV {
@@ -136,7 +148,12 @@ func MonadChain[GV ~func() Option[Pair[GV, V]], GU ~func() Option[Pair[GU, U]], 
 }
 
 func MonadChainFirst[GV ~func() Option[Pair[GV, V]], GU ~func() Option[Pair[GU, U]], U, V any](ma GU, f func(U) GV) GU {
-	return ChainFirst[GV, GU](f)(ma)
+	return C.MonadChainFirst(
+		MonadChain[GU, GU, U, U],
+		MonadMap[GU, GV, V, U],
+		ma,
+		f,
+	)
 }
 
 func ChainFirst[GV ~func() Option[Pair[GV, V]], GU ~func() Option[Pair[GU, U]], U, V any](f func(U) GV) func(GU) GU {

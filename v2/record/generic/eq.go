@@ -17,7 +17,6 @@ package generic
 
 import (
 	E "github.com/IBM/fp-go/v2/eq"
-	F "github.com/IBM/fp-go/v2/function"
 )
 
 func equals[M ~map[K]V, K comparable, V any](left, right M, eq func(V, V) bool) bool {
@@ -33,7 +32,10 @@ func equals[M ~map[K]V, K comparable, V any](left, right M, eq func(V, V) bool) 
 }
 
 func Eq[M ~map[K]V, K comparable, V any](e E.Eq[V]) E.Eq[M] {
-	return E.FromEquals(F.Bind3of3(equals[M, K, V])(e.Equals))
+	eq := e.Equals
+	return E.FromEquals(func(left, right M) bool {
+		return equals(left, right, eq)
+	})
 }
 
 // FromStrictEquals constructs an [EQ.Eq] from the canonical comparison function

@@ -65,6 +65,7 @@ import (
 	M "github.com/IBM/fp-go/v2/monoid"
 	"github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/pair"
+	"github.com/IBM/fp-go/v2/reader"
 )
 
 // Of creates a sequence containing a single element.
@@ -104,7 +105,7 @@ func Of[A any](a A) Seq[A] {
 //
 //go:inline
 func MonadOf[A any](a A) Seq[A] {
-	return Of(a)
+	return G.Of[Seq[A]](a)
 }
 
 // FromIO converts an IO computation into a single-element sequence.
@@ -204,7 +205,13 @@ func Of2[K, A any](k K, a A) Seq2[K, A] {
 //	result := MonadMap(seq, N.Mul(2))
 //	// yields: 2, 4, 6
 func MonadMap[A, B any](as Seq[A], f func(A) B) Seq[B] {
-	return MonadMapWithIndex(as, F.Ignore1of2[int](f))
+	return func(yield Predicate[B]) {
+		for a := range as {
+			if !yield(f(a)) {
+				return
+			}
+		}
+	}
 }
 
 // Map returns a function that transforms each element in a sequence.
@@ -232,7 +239,15 @@ func Map[A, B any](f func(A) B) Operator[A, B] {
 //	})
 //	// yields: "0:a", "1:b", "2:c"
 func MonadMapWithIndex[A, B any](as Seq[A], f func(int, A) B) Seq[B] {
-	return MonadFilterMapWithIndex(as, someOf(f))
+	return func(yield Predicate[B]) {
+		var i int
+		for a := range as {
+			if !yield(f(i, a)) {
+				return
+			}
+			i += 1
+		}
+	}
 }
 
 // MapWithIndex returns a function that transforms elements with their indices.
@@ -260,7 +275,13 @@ func MapWithIndex[A, B any](f func(int, A) B) Operator[A, B] {
 //	result := MonadMapWithKey(seq, func(k string, v int) int { return v * 2 })
 //	// yields: ("x", 20)
 func MonadMapWithKey[K, A, B any](as Seq2[K, A], f func(K, A) B) Seq2[K, B] {
-	return MonadFilterMapWithKey(as, someOf(f))
+	return func(yield func(K, B) bool) {
+		for k, a := range as {
+			if !yield(k, f(k, a)) {
+				return
+			}
+		}
+	}
 }
 
 // MapWithKey returns a function that transforms values using their keys.
@@ -294,7 +315,15 @@ func MapWithKey[K, A, B any](f func(K, A) B) Operator2[K, A, B] {
 //	result := MonadFilter(seq, func(x int) bool { return x%2 == 0 })
 //	// yields: 2, 4
 func MonadFilter[A any](as Seq[A], pred func(A) bool) Seq[A] {
-	return MonadFilterWithIndex(as, F.Ignore1of2[int](pred))
+	return func(yield Predicate[A]) {
+		for a := range as {
+			if pred(a) {
+				if !yield(a) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Filter returns a function that filters elements based on a predicate.
@@ -320,7 +349,17 @@ func Filter[A any](pred func(A) bool) Operator[A, A] {
 //	result := MonadFilterWithIndex(seq, func(i int, s string) bool { return i%2 == 0 })
 //	// yields: "a", "c" (elements at even indices)
 func MonadFilterWithIndex[A any](as Seq[A], pred func(int, A) bool) Seq[A] {
-	return MonadFilterMapWithIndex(as, fromPredicate(pred))
+	return func(yield Predicate[A]) {
+		var i int
+		for a := range as {
+			if pred(i, a) {
+				if !yield(a) {
+					return
+				}
+			}
+			i++
+		}
+	}
 }
 
 // FilterWithIndex returns a function that filters elements based on their index and value.
@@ -346,7 +385,15 @@ func FilterWithIndex[A any](pred func(int, A) bool) Operator[A, A] {
 //	result := MonadFilterWithKey(seq, func(k string, v int) bool { return v > 5 })
 //	// yields: ("x", 10)
 func MonadFilterWithKey[K, A any](as Seq2[K, A], pred func(K, A) bool) Seq2[K, A] {
-	return MonadFilterMapWithKey(as, fromPredicate(pred))
+	return func(yield func(K, A) bool) {
+		for k, a := range as {
+			if pred(k, a) {
+				if !yield(k, a) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // FilterWithKey returns a function that filters key-value pairs based on a predicate.
@@ -384,7 +431,15 @@ func FilterWithKey[K, A any](pred func(K, A) bool) Operator2[K, A, A] {
 //	})
 //	// yields: 20, 40
 func MonadFilterMap[A, B any](as Seq[A], f option.Kleisli[A, B]) Seq[B] {
-	return MonadFilterMapWithIndex(as, F.Ignore1of2[int](f))
+	return func(yield Predicate[B]) {
+		for a := range as {
+			if b, ok := option.Unwrap(f(a)); ok {
+				if !yield(b) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // FilterMap returns a function that filters and maps in one operation.
@@ -424,8 +479,10 @@ func MonadFilterMapWithIndex[A, B any](as Seq[A], f func(int, A) Option[B]) Seq[
 	return func(yield Predicate[B]) {
 		var i int
 		for a := range as {
-			if b, ok := option.Unwrap(f(i, a)); ok && !yield(b) {
-				return
+			if b, ok := option.Unwrap(f(i, a)); ok {
+				if !yield(b) {
+					return
+				}
 			}
 			i++
 		}
@@ -468,24 +525,12 @@ func FilterMapWithIndex[A, B any](f func(int, A) Option[B]) Operator[A, B] {
 func MonadFilterMapWithKey[K, A, B any](as Seq2[K, A], f func(K, A) Option[B]) Seq2[K, B] {
 	return func(yield func(K, B) bool) {
 		for k, a := range as {
-			if b, ok := option.Unwrap(f(k, a)); ok && !yield(k, b) {
-				return
+			if b, ok := option.Unwrap(f(k, a)); ok {
+				if !yield(k, b) {
+					return
+				}
 			}
 		}
-	}
-}
-
-// someOf lifts a binary function into one that always returns Some
-func someOf[K, A, B any](f func(K, A) B) func(K, A) Option[B] {
-	return func(k K, a A) Option[B] {
-		return option.Some(f(k, a))
-	}
-}
-
-// fromPredicate lifts a binary predicate into a function that returns Some of the value if the predicate holds
-func fromPredicate[K, A any](pred func(K, A) bool) func(K, A) Option[A] {
-	return func(k K, a A) Option[A] {
-		return option.FromPredicate(F.Bind1st(pred, k))(a)
 	}
 }
 
@@ -751,7 +796,7 @@ func FlattenPar[A any](mma Seq[Seq[A]]) Seq[A] {
 //
 //go:inline
 func MonadAp[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
-	return Ap[B](fa)(fab)
+	return MonadChain(fab, F.Bind1st(MonadMap[A, B], fa))
 }
 
 // MonadApSeq applies a sequence of functions to a sequence of values using
@@ -765,7 +810,7 @@ func MonadAp[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
 //
 //go:inline
 func MonadApSeq[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
-	return ApSeq[B](fa)(fab)
+	return MonadChainSeq(fab, F.Bind1st(MonadMap[A, B], fa))
 }
 
 // MonadApPar applies a sequence of functions to a sequence of values using
@@ -778,7 +823,7 @@ func MonadApSeq[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
 //
 //go:inline
 func MonadApPar[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
-	return ApPar[B](fa)(fab)
+	return MonadChainPar(fab, F.Bind1st(MonadMap[A, B], fa))
 }
 
 // Ap returns an Operator that applies a sequence of functions to fa, the value
@@ -938,7 +983,9 @@ func MonadReduce[A, B any](fa Seq[A], f func(B, A) B, initial B) IO[B] {
 //	result := resultIO()
 //	// result == 15
 func Reduce[A, B any](f func(B, A) B, initial B) func(Seq[A]) IO[B] {
-	return F.Bind23of3(MonadReduce[A, B])(f, initial)
+	return func(fa Seq[A]) IO[B] {
+		return MonadReduce(fa, f, initial)
+	}
 }
 
 // MonadReduceWithIndex reduces a sequence using a function that also receives the element's index.
@@ -968,7 +1015,9 @@ func MonadReduceWithIndex[A, B any](fa Seq[A], f func(int, B, A) B, initial B) I
 //	result := weightedSum(seq)
 //	// returns: 80
 func ReduceWithIndex[A, B any](f func(int, B, A) B, initial B) func(Seq[A]) IO[B] {
-	return F.Bind23of3(MonadReduceWithIndex[A, B])(f, initial)
+	return func(fa Seq[A]) IO[B] {
+		return MonadReduceWithIndex(fa, f, initial)
+	}
 }
 
 // MonadReduceWithKey reduces a key-value sequence using a function that receives the key.
@@ -981,9 +1030,13 @@ func ReduceWithIndex[A, B any](f func(int, B, A) B, initial B) func(Seq[A]) IO[B
 //	}, 0)
 //	// returns: 10
 func MonadReduceWithKey[K, A, B any](fa Seq2[K, A], f func(K, B, A) B, initial B) IO[B] {
-	return MonadReduce(ToSeqPair(fa), func(b B, p Pair[K, A]) B {
-		return f(pair.Head(p), b, pair.Tail(p))
-	}, initial)
+	return func() B {
+		current := initial
+		for k, a := range fa {
+			current = f(k, current, a)
+		}
+		return current
+	}
 }
 
 // ReduceWithKey returns a function that reduces key-value pairs.
@@ -998,7 +1051,9 @@ func MonadReduceWithKey[K, A, B any](fa Seq2[K, A], f func(K, B, A) B, initial B
 //	result := sumValues(seq)
 //	// returns: 10
 func ReduceWithKey[K, A, B any](f func(K, B, A) B, initial B) func(Seq2[K, A]) IO[B] {
-	return F.Bind23of3(MonadReduceWithKey[K, A, B])(f, initial)
+	return func(fa Seq2[K, A]) IO[B] {
+		return MonadReduceWithKey(fa, f, initial)
+	}
 }
 
 // MonadFold folds a sequence using a monoid's concat operation and empty value.
@@ -1012,7 +1067,7 @@ func ReduceWithKey[K, A, B any](f func(K, B, A) B, initial B) func(Seq2[K, A]) I
 //
 //go:inline
 func MonadFold[A any](fa Seq[A], m M.Monoid[A]) IO[A] {
-	return Fold(m)(fa)
+	return MonadReduce(fa, m.Concat, m.Empty())
 }
 
 // Fold returns a function that folds a sequence using a monoid.
@@ -1044,7 +1099,7 @@ func Fold[A any](m M.Monoid[A]) func(Seq[A]) IO[A] {
 //
 //go:inline
 func MonadFoldMap[A, B any](fa Seq[A], f func(A) B, m M.Monoid[B]) IO[B] {
-	return MonadFoldMapWithIndex(fa, F.Ignore1of2[int](f), m)
+	return MonadFold(MonadMap(fa, f), m)
 }
 
 // FoldMap returns a function that maps and folds using a monoid.
@@ -1062,7 +1117,10 @@ func MonadFoldMap[A, B any](fa Seq[A], f func(A) B, m M.Monoid[B]) IO[B] {
 //
 //go:inline
 func FoldMap[A, B any](m M.Monoid[B]) func(func(A) B) func(Seq[A]) IO[B] {
-	return F.Pipe1(F.Bind3of3(MonadFoldMap[A, B])(m), F.CurryBA)
+	return F.Pipe1(
+		Map[A, B],
+		reader.Map[func(A) B](reader.Map[Seq[A]](Fold(m))),
+	)
 }
 
 // MonadFoldMapWithIndex maps each element with its index to a monoid value and combines them.
@@ -1078,7 +1136,9 @@ func FoldMap[A, B any](m M.Monoid[B]) func(func(A) B) func(Seq[A]) IO[B] {
 //
 //go:inline
 func MonadFoldMapWithIndex[A, B any](fa Seq[A], f func(int, A) B, m M.Monoid[B]) IO[B] {
-	return MonadFold(MonadMapWithIndex(fa, f), m)
+	return MonadReduceWithIndex(fa, func(i int, b B, a A) B {
+		return m.Concat(b, f(i, a))
+	}, m.Empty())
 }
 
 // FoldMapWithIndex returns a function that maps with index and folds.
@@ -1096,7 +1156,11 @@ func MonadFoldMapWithIndex[A, B any](fa Seq[A], f func(int, A) B, m M.Monoid[B])
 //
 //go:inline
 func FoldMapWithIndex[A, B any](m M.Monoid[B]) func(func(int, A) B) func(Seq[A]) IO[B] {
-	return F.Pipe1(F.Bind3of3(MonadFoldMapWithIndex[A, B])(m), F.CurryBA)
+	return func(f func(int, A) B) func(Seq[A]) IO[B] {
+		return func(as Seq[A]) IO[B] {
+			return MonadFoldMapWithIndex(as, f, m)
+		}
+	}
 }
 
 // MonadFoldMapWithKey maps each key-value pair to a monoid value and combines them.
@@ -1112,7 +1176,9 @@ func FoldMapWithIndex[A, B any](m M.Monoid[B]) func(func(int, A) B) func(Seq[A])
 //
 //go:inline
 func MonadFoldMapWithKey[K, A, B any](fa Seq2[K, A], f func(K, A) B, m M.Monoid[B]) IO[B] {
-	return MonadReduceWithKey(MonadMapWithKey(fa, f), F.Ignore1of3[K](m.Concat), m.Empty())
+	return MonadReduceWithKey(fa, func(k K, b B, a A) B {
+		return m.Concat(b, f(k, a))
+	}, m.Empty())
 }
 
 // FoldMapWithKey returns a function that maps with key and folds.
@@ -1120,7 +1186,11 @@ func MonadFoldMapWithKey[K, A, B any](fa Seq2[K, A], f func(K, A) B, m M.Monoid[
 //
 //go:inline
 func FoldMapWithKey[K, A, B any](m M.Monoid[B]) func(func(K, A) B) func(Seq2[K, A]) IO[B] {
-	return F.Pipe1(F.Bind3of3(MonadFoldMapWithKey[K, A, B])(m), F.CurryBA)
+	return func(f func(K, A) B) func(Seq2[K, A]) IO[B] {
+		return func(as Seq2[K, A]) IO[B] {
+			return MonadFoldMapWithKey(as, f, m)
+		}
+	}
 }
 
 // MonadFlap applies a fixed value to a sequence of functions.
@@ -1141,7 +1211,7 @@ func FoldMapWithKey[K, A, B any](m M.Monoid[B]) func(func(K, A) B) func(Seq2[K, 
 //
 //go:inline
 func MonadFlap[B, A any](fab Seq[func(A) B], a A) Seq[B] {
-	return Flap[B](a)(fab)
+	return functor.MonadFlap(MonadMap[func(A) B, B], fab, a)
 }
 
 // Flap returns a function that applies a fixed value to functions.
@@ -1338,7 +1408,11 @@ func MapToArray[A, B any](f func(A) B) func(Seq[A]) []B {
 //	// yields: nothing (empty sequence)
 func ToSeqPair[A, B any](as Seq2[A, B]) Seq[Pair[A, B]] {
 	return func(yield Predicate[Pair[A, B]]) {
-		as(pair.Unpaired(yield))
+		for a, b := range as {
+			if !yield(pair.MakePair(a, b)) {
+				return
+			}
+		}
 	}
 }
 
@@ -1411,7 +1485,11 @@ func ToSeqPair[A, B any](as Seq2[A, B]) Seq[Pair[A, B]] {
 //   - pair.Unpack: Unpacks a Pair into two values
 func FromSeqPair[A, B any](as Seq[Pair[A, B]]) Seq2[A, B] {
 	return func(yield func(A, B) bool) {
-		as(pair.Paired(yield))
+		for p := range as {
+			if !yield(pair.Unpack(p)) {
+				return
+			}
+		}
 	}
 }
 
@@ -1549,7 +1627,12 @@ func Collect[T any](fa Seq[T]) IO[[]T] {
 //	result := MonadChainFirst(seq, sideEffect)
 //	// yields: 1, 2, 3 (prints "processing 1", "processing 2", "processing 3")
 func MonadChainFirst[A, B any](ma Seq[A], f Kleisli[A, B]) Seq[A] {
-	return ChainFirst(f)(ma)
+	return chain.MonadChainFirst(
+		MonadChain[A, A],
+		MonadMap[B, A],
+		ma,
+		f,
+	)
 }
 
 // ChainFirst is the curried version of MonadChainFirst.
@@ -1608,7 +1691,13 @@ func Tap[A, B any](f Kleisli[A, B]) Operator[A, A] {
 //	result := MonadChainFirstIOK(seq, logIO)
 //	// yields: 1, 2, 3 (and executes logIO for each element when iterated)
 func MonadChainFirstIOK[A, B any](ma Seq[A], f io.Kleisli[A, B]) Seq[A] {
-	return ChainFirstIOK(f)(ma)
+	return fromio.MonadChainFirstIOK(
+		MonadChainSeq[A, A],
+		MonadMap[B, A],
+		FromIO,
+		ma,
+		f,
+	)
 }
 
 // ChainFirstIOK is the curried version of MonadChainFirstIOK.
@@ -1665,7 +1754,11 @@ func TapIOK[A, B any](f io.Kleisli[A, B]) Operator[A, A] {
 //	result := MonadChainIOK(seq, toStringIO)
 //	// yields: "item-1", "item-2", "item-3"
 func MonadChainIOK[A, B any](ma Seq[A], f io.Kleisli[A, B]) Seq[B] {
-	return ChainIOK(f)(ma)
+	return fromio.MonadChainIOK(
+		MonadChainSeq[A, B],
+		FromIO[B],
+		ma, f,
+	)
 }
 
 // ChainIOK is the curried version of MonadChainIOK.

@@ -16,28 +16,30 @@
 package stateless
 
 import (
+	"github.com/IBM/fp-go/v2/iooption"
 	G "github.com/IBM/fp-go/v2/iterator/stateless/generic"
 	M "github.com/IBM/fp-go/v2/monoid"
+	"github.com/IBM/fp-go/v2/pair"
 )
 
 // Next returns the [Iterator] for the next element in an iterator [Pair]
 func Next[U any](m Pair[Iterator[U], U]) Iterator[U] {
-	return G.Next(m)
+	return pair.Head(m)
 }
 
 // Current returns the current element in an [Iterator] [Pair]
 func Current[U any](m Pair[Iterator[U], U]) U {
-	return G.Current(m)
+	return pair.Tail(m)
 }
 
 // Empty returns the empty iterator
 func Empty[U any]() Iterator[U] {
-	return G.Empty[Iterator[U]]()
+	return iooption.None[Pair[Iterator[U], U]]()
 }
 
 // Of returns an iterator with one single element
 func Of[U any](a U) Iterator[U] {
-	return G.Of[Iterator[U]](a)
+	return iooption.Of(pair.MakePair(Empty[U](), a))
 }
 
 // FromArray returns an iterator from multiple elements

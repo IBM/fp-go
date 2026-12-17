@@ -208,6 +208,18 @@ func MapRef[A, B any](f func(*A) B) Operator[A, B] {
 	return F.Bind2nd(MonadMapRef[A, B], f)
 }
 
+func filterRef[A any](fa []A, pred func(*A) bool) []A {
+	count := len(fa)
+	var result []A = make([]A, 0, count)
+	for i := range count {
+		a := &fa[i]
+		if pred(a) {
+			result = append(result, *a)
+		}
+	}
+	return array.EmptyToNil(result)
+}
+
 func filterMapRef[A, B any](fa []A, pred func(*A) bool, f func(*A) B) []B {
 	count := len(fa)
 	var result []B = make([]B, 0, count)
@@ -296,7 +308,7 @@ func FilterWithIndex[A any](pred func(int, A) bool) Operator[A, A] {
 //	result := filterPositiveX(points)
 //	// result: []Point{{3, 4}}
 func FilterRef[A any](pred func(*A) bool) Operator[A, A] {
-	return FilterMapRef(pred, F.Deref[A])
+	return F.Bind2nd(filterRef[A], pred)
 }
 
 // MonadFilterMap maps an array with a function that returns an Option and keeps only the Some values.
@@ -409,7 +421,9 @@ func ChainOptionK[A, B any](f option.Kleisli[A, []B]) Operator[A, B] {
 //
 //   - A function that filters and transforms an array
 func FilterMapRef[A, B any](pred func(a *A) bool, f func(*A) B) Operator[A, B] {
-	return F.Bind23of3(filterMapRef[A, B])(pred, f)
+	return func(fa []A) []B {
+		return filterMapRef(fa, pred, f)
+	}
 }
 
 func reduceRef[A, B any](fa []A, f func(B, *A) B, initial B) B {
@@ -519,7 +533,9 @@ func ReduceRightWithIndex[A, B any](f func(int, A, B) B, initial B) func([]A) B 
 //
 //   - A function that reduces an array to a single value
 func ReduceRef[A, B any](f func(B, *A) B, initial B) func([]A) B {
-	return F.Bind23of3(reduceRef[A, B])(f, initial)
+	return func(as []A) B {
+		return reduceRef(as, f, initial)
+	}
 }
 
 // Append adds an element to the end of an array, returning a new array.
@@ -1516,7 +1532,9 @@ func Reverse[A any](as []A) []A {
 //
 //go:inline
 func Extend[A, B any](f func([]A) B) Operator[A, B] {
-	return G.Extend[[]A, []B](f)
+	return func(as []A) []B {
+		return G.MakeBy[[]B](len(as), func(i int) B { return f(as[i:]) })
+	}
 }
 
 // Extract returns the first element of an array, or a zero value if empty.

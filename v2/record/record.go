@@ -625,7 +625,7 @@ func IsNonNil[K comparable, V any](m Record[K, V]) bool {
 //	nilRecord := ConstNil[string, int]()
 //	IsNil(nilRecord) // true
 func ConstNil[K comparable, V any]() Record[K, V] {
-	return G.ConstNil[Record[K, V]]()
+	return Record[K, V](nil)
 }
 
 // MonadChainWithIndex chains a record transformation that produces records, combining results using a Monoid.
@@ -1125,5 +1125,5 @@ func Ap[A any, K comparable, B any](m Monoid[Record[K, B]]) func(fa Record[K, A]
 //	record := Of("key", 42)
 //	// record: {"key": 42}
 func Of[K comparable, A any](k K, a A) Record[K, A] {
-	return Singleton(k, a)
+	return Record[K, A]{k: a}
 }
