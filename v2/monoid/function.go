@@ -64,5 +64,8 @@ import (
 //	assert.Equal(t, f1("test"), funcMonoid.Concat(funcMonoid.Empty(), f1)("test"))
 //	assert.Equal(t, f1("test"), funcMonoid.Concat(f1, funcMonoid.Empty())("test"))
 func FunctionMonoid[A, B any](m Monoid[B]) Monoid[func(A) B] {
-	return monoid[func(A) B]{S.FunctionSemigroup[A](m), F.Constant1[A](m.Empty())}
+	return MakeMonoid(
+		S.FunctionSemigroup[A](m).Concat,
+		F.Constant1[A](m.Empty()),
+	)
 }

@@ -43,5 +43,10 @@ import (
 //	isPersonAdult(Person{Age: 25}) // true
 //	isPersonAdult(Person{Age: 15}) // false
 func ContraMap[A, B any](f func(B) A) Operator[A, B] {
-	return F.Bind1st(F.Flow2[func(B) A, Predicate[A]], f)
+	return func(pred Predicate[A]) Predicate[B] {
+		return F.Flow2(
+			f,
+			pred,
+		)
+	}
 }

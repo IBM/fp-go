@@ -92,10 +92,32 @@ type Monoid[A any] interface {
 	Empty() A
 }
 
-// monoid pairs a Semigroup with an identity element, the Concat method is promoted from the Semigroup
 type monoid[A any] struct {
-	S.Semigroup[A]
+	c func(A, A) A
 	e A
+}
+
+// Concat combines two values using the monoid's binary operation.
+//
+// This method implements the Semigroup interface requirement. It applies
+// the associative binary operation defined when the monoid was created.
+//
+// Parameters:
+//   - x: The first value
+//   - y: The second value
+//
+// Returns:
+//   - The result of combining x and y using the monoid's operation
+//
+// Example:
+//
+//	addMonoid := MakeMonoid(
+//	    func(a, b int) int { return a + b },
+//	    0,
+//	)
+//	result := addMonoid.Concat(5, 3)  // 8
+func (m monoid[A]) Concat(x, y A) A {
+	return m.c(x, y)
 }
 
 // Empty returns the identity element of the monoid.
@@ -157,7 +179,7 @@ func (m monoid[A]) Empty() A {
 //   - Haskell Monoid instance: https://hackage.haskell.org/package/base/docs/Data-Monoid.html#t:Monoid
 //   - Fantasy Land Monoid.empty: https://github.com/fantasyland/fantasy-land#monoid
 func MakeMonoid[A any](c func(A, A) A, e A) Monoid[A] {
-	return monoid[A]{S.MakeSemigroup(c), e}
+	return monoid[A]{c: c, e: e}
 }
 
 // Reverse returns the dual of a Monoid by swapping the arguments of Concat.
@@ -199,7 +221,7 @@ func MakeMonoid[A any](c func(A, A) A, e A) Monoid[A] {
 //
 //   - Haskell Data.Monoid.Dual: https://hackage.haskell.org/package/base/docs/Data-Monoid.html#t:Dual
 func Reverse[A any](m Monoid[A]) Monoid[A] {
-	return monoid[A]{S.Reverse[A](m), m.Empty()}
+	return MakeMonoid(S.Reverse(m).Concat, m.Empty())
 }
 
 // ToSemigroup converts a Monoid to a Semigroup by discarding the identity element.
@@ -231,5 +253,5 @@ func Reverse[A any](m Monoid[A]) Monoid[A] {
 //   - Haskell Semigroup: https://hackage.haskell.org/package/base/docs/Data-Semigroup.html
 //   - Fantasy Land Semigroup: https://github.com/fantasyland/fantasy-land#semigroup
 func ToSemigroup[A any](m Monoid[A]) S.Semigroup[A] {
-	return m
+	return S.Semigroup[A](m)
 }

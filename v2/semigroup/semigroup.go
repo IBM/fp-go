@@ -33,6 +33,14 @@ type Semigroup[A any] interface {
 	M.Magma[A]
 }
 
+type semigroup[A any] struct {
+	c func(A, A) A
+}
+
+func (self semigroup[A]) Concat(x, y A) A {
+	return self.c(x, y)
+}
+
 // MakeSemigroup creates a Semigroup from a binary operation function.
 // The provided function must be associative to form a valid semigroup.
 //
@@ -44,7 +52,7 @@ type Semigroup[A any] interface {
 //	})
 //	result := strConcat.Concat("Hello, ", "World!")  // "Hello, World!"
 func MakeSemigroup[A any](c func(A, A) A) Semigroup[A] {
-	return M.MakeMagma(c)
+	return semigroup[A]{c: c}
 }
 
 // Reverse returns the dual of a Semigroup, obtained by swapping the arguments of Concat.
@@ -57,7 +65,7 @@ func MakeSemigroup[A any](c func(A, A) A) Semigroup[A] {
 //	result1 := sub.Concat(10, 3)      // 10 - 3 = 7
 //	result2 := reversed.Concat(10, 3) // 3 - 10 = -7
 func Reverse[A any](m Semigroup[A]) Semigroup[A] {
-	return M.Reverse[A](m)
+	return MakeSemigroup(M.Reverse(m).Concat)
 }
 
 // FunctionSemigroup lifts a Semigroup to work with functions that return values in that semigroup.
@@ -146,7 +154,11 @@ func ToMagma[A any](s Semigroup[A]) M.Magma[A] {
 //
 //   - AppendTo: Similar but fixes the right argument first
 func ConcatWith[A any](s Semigroup[A]) func(A) func(A) A {
-	return F.Curry2(s.Concat)
+	return func(l A) func(A) A {
+		return func(r A) A {
+			return s.Concat(l, r)
+		}
+	}
 }
 
 // AppendTo creates a curried version of the Concat operation with the right argument fixed first.
@@ -180,5 +192,9 @@ func ConcatWith[A any](s Semigroup[A]) func(A) func(A) A {
 //
 //   - ConcatWith: Similar but fixes the left argument first
 func AppendTo[A any](s Semigroup[A]) func(A) func(A) A {
-	return F.Curry2(F.Swap(s.Concat))
+	return func(r A) func(A) A {
+		return func(l A) A {
+			return s.Concat(l, r)
+		}
+	}
 }

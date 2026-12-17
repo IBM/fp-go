@@ -64,7 +64,11 @@ func CurryAB[FCT ~func(A, B) R, A, B, R any](f FCT) func(A) func(B) R {
 // See Also:
 //   - CurryAB: Curries a binary function preserving argument order
 func CurryBA[FCT ~func(B, A) R, A, B, R any](f FCT) func(A) func(B) R {
-	return CurryAB(Swap(f))
+	return func(a A) func(B) R {
+		return func(b B) R {
+			return f(b, a)
+		}
+	}
 }
 
 // CurryABC converts a ternary function f(A, B, C) into a curried function A → B → C → R.
@@ -113,7 +117,13 @@ func CurryABC[FCT ~func(A, B, C) R, A, B, C, R any](f FCT) func(A) func(B) func(
 // Returns:
 //   - A curried function A → B → C → R, forwarding to f as f(a, c, b)
 func CurryACB[FCT ~func(A, C, B) R, A, B, C, R any](f FCT) func(A) func(B) func(C) R {
-	return CurryABC(func(a A, b B, c C) R { return f(a, c, b) })
+	return func(a A) func(B) func(C) R {
+		return func(b B) func(C) R {
+			return func(c C) R {
+				return f(a, c, b)
+			}
+		}
+	}
 }
 
 // CurryBAC converts a ternary function f(B, A, C) into a curried function A → B → C → R.
@@ -135,7 +145,13 @@ func CurryACB[FCT ~func(A, C, B) R, A, B, C, R any](f FCT) func(A) func(B) func(
 // Returns:
 //   - A curried function A → B → C → R, forwarding to f as f(b, a, c)
 func CurryBAC[FCT ~func(B, A, C) R, A, B, C, R any](f FCT) func(A) func(B) func(C) R {
-	return CurryABC(func(a A, b B, c C) R { return f(b, a, c) })
+	return func(a A) func(B) func(C) R {
+		return func(b B) func(C) R {
+			return func(c C) R {
+				return f(b, a, c)
+			}
+		}
+	}
 }
 
 // CurryBCA converts a ternary function f(B, C, A) into a curried function A → B → C → R.
@@ -157,7 +173,13 @@ func CurryBAC[FCT ~func(B, A, C) R, A, B, C, R any](f FCT) func(A) func(B) func(
 // Returns:
 //   - A curried function A → B → C → R, forwarding to f as f(b, c, a)
 func CurryBCA[FCT ~func(B, C, A) R, A, B, C, R any](f FCT) func(A) func(B) func(C) R {
-	return CurryABC(func(a A, b B, c C) R { return f(b, c, a) })
+	return func(a A) func(B) func(C) R {
+		return func(b B) func(C) R {
+			return func(c C) R {
+				return f(b, c, a)
+			}
+		}
+	}
 }
 
 // CurryCAB converts a ternary function f(C, A, B) into a curried function A → B → C → R.
@@ -179,7 +201,13 @@ func CurryBCA[FCT ~func(B, C, A) R, A, B, C, R any](f FCT) func(A) func(B) func(
 // Returns:
 //   - A curried function A → B → C → R, forwarding to f as f(c, a, b)
 func CurryCAB[FCT ~func(C, A, B) R, A, B, C, R any](f FCT) func(A) func(B) func(C) R {
-	return CurryABC(func(a A, b B, c C) R { return f(c, a, b) })
+	return func(a A) func(B) func(C) R {
+		return func(b B) func(C) R {
+			return func(c C) R {
+				return f(c, a, b)
+			}
+		}
+	}
 }
 
 // CurryCBA converts a ternary function f(C, B, A) into a curried function A → B → C → R.
@@ -201,7 +229,13 @@ func CurryCAB[FCT ~func(C, A, B) R, A, B, C, R any](f FCT) func(A) func(B) func(
 // Returns:
 //   - A curried function A → B → C → R, forwarding to f as f(c, b, a)
 func CurryCBA[FCT ~func(C, B, A) R, A, B, C, R any](f FCT) func(A) func(B) func(C) R {
-	return CurryABC(func(a A, b B, c C) R { return f(c, b, a) })
+	return func(a A) func(B) func(C) R {
+		return func(b B) func(C) R {
+			return func(c C) R {
+				return f(c, b, a)
+			}
+		}
+	}
 }
 
 // CurryABCD converts a quaternary function f(A, B, C, D) into a curried function A → B → C → D → R.
@@ -254,7 +288,15 @@ func CurryABCD[FCT ~func(A, B, C, D) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(a, b, d, c)
 func CurryABDC[FCT ~func(A, B, D, C) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(a, b, d, c) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(a, b, d, c)
+				}
+			}
+		}
+	}
 }
 
 // CurryACBD converts a quaternary function f(A, C, B, D) into a curried function A → B → C → D → R.
@@ -277,7 +319,15 @@ func CurryABDC[FCT ~func(A, B, D, C) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(a, c, b, d)
 func CurryACBD[FCT ~func(A, C, B, D) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(a, c, b, d) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(a, c, b, d)
+				}
+			}
+		}
+	}
 }
 
 // CurryACDB converts a quaternary function f(A, C, D, B) into a curried function A → B → C → D → R.
@@ -300,7 +350,15 @@ func CurryACBD[FCT ~func(A, C, B, D) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(a, c, d, b)
 func CurryACDB[FCT ~func(A, C, D, B) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(a, c, d, b) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(a, c, d, b)
+				}
+			}
+		}
+	}
 }
 
 // CurryADBC converts a quaternary function f(A, D, B, C) into a curried function A → B → C → D → R.
@@ -323,7 +381,15 @@ func CurryACDB[FCT ~func(A, C, D, B) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(a, d, b, c)
 func CurryADBC[FCT ~func(A, D, B, C) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(a, d, b, c) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(a, d, b, c)
+				}
+			}
+		}
+	}
 }
 
 // CurryADCB converts a quaternary function f(A, D, C, B) into a curried function A → B → C → D → R.
@@ -346,7 +412,15 @@ func CurryADBC[FCT ~func(A, D, B, C) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(a, d, c, b)
 func CurryADCB[FCT ~func(A, D, C, B) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(a, d, c, b) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(a, d, c, b)
+				}
+			}
+		}
+	}
 }
 
 // CurryBACD converts a quaternary function f(B, A, C, D) into a curried function A → B → C → D → R.
@@ -369,7 +443,15 @@ func CurryADCB[FCT ~func(A, D, C, B) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(b, a, c, d)
 func CurryBACD[FCT ~func(B, A, C, D) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(b, a, c, d) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(b, a, c, d)
+				}
+			}
+		}
+	}
 }
 
 // CurryBADC converts a quaternary function f(B, A, D, C) into a curried function A → B → C → D → R.
@@ -392,7 +474,15 @@ func CurryBACD[FCT ~func(B, A, C, D) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(b, a, d, c)
 func CurryBADC[FCT ~func(B, A, D, C) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(b, a, d, c) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(b, a, d, c)
+				}
+			}
+		}
+	}
 }
 
 // CurryBCAD converts a quaternary function f(B, C, A, D) into a curried function A → B → C → D → R.
@@ -415,7 +505,15 @@ func CurryBADC[FCT ~func(B, A, D, C) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(b, c, a, d)
 func CurryBCAD[FCT ~func(B, C, A, D) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(b, c, a, d) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(b, c, a, d)
+				}
+			}
+		}
+	}
 }
 
 // CurryBCDA converts a quaternary function f(B, C, D, A) into a curried function A → B → C → D → R.
@@ -438,7 +536,15 @@ func CurryBCAD[FCT ~func(B, C, A, D) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(b, c, d, a)
 func CurryBCDA[FCT ~func(B, C, D, A) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(b, c, d, a) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(b, c, d, a)
+				}
+			}
+		}
+	}
 }
 
 // CurryBDAC converts a quaternary function f(B, D, A, C) into a curried function A → B → C → D → R.
@@ -461,7 +567,15 @@ func CurryBCDA[FCT ~func(B, C, D, A) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(b, d, a, c)
 func CurryBDAC[FCT ~func(B, D, A, C) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(b, d, a, c) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(b, d, a, c)
+				}
+			}
+		}
+	}
 }
 
 // CurryBDCA converts a quaternary function f(B, D, C, A) into a curried function A → B → C → D → R.
@@ -484,7 +598,15 @@ func CurryBDAC[FCT ~func(B, D, A, C) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(b, d, c, a)
 func CurryBDCA[FCT ~func(B, D, C, A) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(b, d, c, a) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(b, d, c, a)
+				}
+			}
+		}
+	}
 }
 
 // CurryCABD converts a quaternary function f(C, A, B, D) into a curried function A → B → C → D → R.
@@ -507,7 +629,15 @@ func CurryBDCA[FCT ~func(B, D, C, A) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(c, a, b, d)
 func CurryCABD[FCT ~func(C, A, B, D) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(c, a, b, d) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(c, a, b, d)
+				}
+			}
+		}
+	}
 }
 
 // CurryCADB converts a quaternary function f(C, A, D, B) into a curried function A → B → C → D → R.
@@ -530,7 +660,15 @@ func CurryCABD[FCT ~func(C, A, B, D) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(c, a, d, b)
 func CurryCADB[FCT ~func(C, A, D, B) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(c, a, d, b) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(c, a, d, b)
+				}
+			}
+		}
+	}
 }
 
 // CurryCBAD converts a quaternary function f(C, B, A, D) into a curried function A → B → C → D → R.
@@ -553,7 +691,15 @@ func CurryCADB[FCT ~func(C, A, D, B) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(c, b, a, d)
 func CurryCBAD[FCT ~func(C, B, A, D) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(c, b, a, d) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(c, b, a, d)
+				}
+			}
+		}
+	}
 }
 
 // CurryCBDA converts a quaternary function f(C, B, D, A) into a curried function A → B → C → D → R.
@@ -576,7 +722,15 @@ func CurryCBAD[FCT ~func(C, B, A, D) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(c, b, d, a)
 func CurryCBDA[FCT ~func(C, B, D, A) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(c, b, d, a) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(c, b, d, a)
+				}
+			}
+		}
+	}
 }
 
 // CurryCDAB converts a quaternary function f(C, D, A, B) into a curried function A → B → C → D → R.
@@ -599,7 +753,15 @@ func CurryCBDA[FCT ~func(C, B, D, A) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(c, d, a, b)
 func CurryCDAB[FCT ~func(C, D, A, B) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(c, d, a, b) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(c, d, a, b)
+				}
+			}
+		}
+	}
 }
 
 // CurryCDBA converts a quaternary function f(C, D, B, A) into a curried function A → B → C → D → R.
@@ -622,7 +784,15 @@ func CurryCDAB[FCT ~func(C, D, A, B) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(c, d, b, a)
 func CurryCDBA[FCT ~func(C, D, B, A) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(c, d, b, a) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(c, d, b, a)
+				}
+			}
+		}
+	}
 }
 
 // CurryDABC converts a quaternary function f(D, A, B, C) into a curried function A → B → C → D → R.
@@ -645,7 +815,15 @@ func CurryCDBA[FCT ~func(C, D, B, A) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(d, a, b, c)
 func CurryDABC[FCT ~func(D, A, B, C) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(d, a, b, c) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(d, a, b, c)
+				}
+			}
+		}
+	}
 }
 
 // CurryDACB converts a quaternary function f(D, A, C, B) into a curried function A → B → C → D → R.
@@ -668,7 +846,15 @@ func CurryDABC[FCT ~func(D, A, B, C) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(d, a, c, b)
 func CurryDACB[FCT ~func(D, A, C, B) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(d, a, c, b) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(d, a, c, b)
+				}
+			}
+		}
+	}
 }
 
 // CurryDBAC converts a quaternary function f(D, B, A, C) into a curried function A → B → C → D → R.
@@ -691,7 +877,15 @@ func CurryDACB[FCT ~func(D, A, C, B) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(d, b, a, c)
 func CurryDBAC[FCT ~func(D, B, A, C) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(d, b, a, c) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(d, b, a, c)
+				}
+			}
+		}
+	}
 }
 
 // CurryDBCA converts a quaternary function f(D, B, C, A) into a curried function A → B → C → D → R.
@@ -714,7 +908,15 @@ func CurryDBAC[FCT ~func(D, B, A, C) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(d, b, c, a)
 func CurryDBCA[FCT ~func(D, B, C, A) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(d, b, c, a) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(d, b, c, a)
+				}
+			}
+		}
+	}
 }
 
 // CurryDCAB converts a quaternary function f(D, C, A, B) into a curried function A → B → C → D → R.
@@ -737,7 +939,15 @@ func CurryDBCA[FCT ~func(D, B, C, A) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(d, c, a, b)
 func CurryDCAB[FCT ~func(D, C, A, B) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(d, c, a, b) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(d, c, a, b)
+				}
+			}
+		}
+	}
 }
 
 // CurryDCBA converts a quaternary function f(D, C, B, A) into a curried function A → B → C → D → R.
@@ -760,5 +970,13 @@ func CurryDCAB[FCT ~func(D, C, A, B) R, A, B, C, D, R any](f FCT) func(A) func(B
 // Returns:
 //   - A curried function A → B → C → D → R, forwarding to f as f(d, c, b, a)
 func CurryDCBA[FCT ~func(D, C, B, A) R, A, B, C, D, R any](f FCT) func(A) func(B) func(C) func(D) R {
-	return CurryABCD(func(a A, b B, c C, d D) R { return f(d, c, b, a) })
+	return func(a A) func(B) func(C) func(D) R {
+		return func(b B) func(C) func(D) R {
+			return func(c C) func(D) R {
+				return func(d D) R {
+					return f(d, c, b, a)
+				}
+			}
+		}
+	}
 }

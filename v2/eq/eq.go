@@ -202,5 +202,7 @@ func Empty[T any]() Eq[T] {
 // This is particularly useful when working with functional programming patterns
 // like map, filter, and other higher-order functions.
 func Equals[T any](eq Eq[T]) func(T) func(T) bool {
-	return F.Curry2(F.Swap(eq.Equals))
+	return func(other T) func(T) bool {
+		return F.Bind2nd(eq.Equals, other)
+	}
 }

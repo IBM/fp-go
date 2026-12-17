@@ -33,7 +33,7 @@ import (
 //	concatAll := semigroup.GenericMonadConcatAll[MyInts](sum)
 //	result := concatAll(MyInts{1, 2, 3}, 10)  // 10 + 1 + 2 + 3 = 16
 func GenericMonadConcatAll[GA ~[]A, A any](s Semigroup[A]) func(GA, A) A {
-	return M.GenericMonadConcatAll[GA, A](s)
+	return M.GenericMonadConcatAll[GA](M.MakeMagma(s.Concat))
 }
 
 // GenericConcatAll creates a curried function that concatenates all elements in a generic slice
@@ -50,7 +50,7 @@ func GenericMonadConcatAll[GA ~[]A, A any](s Semigroup[A]) func(GA, A) A {
 //	concatAll := semigroup.GenericConcatAll[MyInts](sum)
 //	result := concatAll(10)(MyInts{1, 2, 3})  // 10 + 1 + 2 + 3 = 16
 func GenericConcatAll[GA ~[]A, A any](s Semigroup[A]) func(A) func(GA) A {
-	return M.GenericConcatAll[GA, A](s)
+	return M.GenericConcatAll[GA](M.MakeMagma(s.Concat))
 }
 
 // MonadConcatAll creates a function that concatenates all elements in a slice with an initial

@@ -147,7 +147,9 @@ func FromCompare[T any](compare func(T, T) int) Ord[T] {
 //	reversedOrd := ord.Reverse(intOrd)
 //	result := reversedOrd.Compare(5, 3)  // -1 (reversed from 1)
 func Reverse[T any](o Ord[T]) Ord[T] {
-	return MakeOrd(F.Swap(o.Compare), o.Equals)
+	return MakeOrd(func(y, x T) int {
+		return o.Compare(x, y)
+	}, o.Equals)
 }
 
 // ContraMap creates an ordering under a transformation function.
@@ -173,7 +175,9 @@ func ContraMap[A, B any](f func(B) A) Operator[A, B] {
 	return func(o Ord[A]) Ord[B] {
 		return MakeOrd(func(x, y B) int {
 			return o.Compare(f(x), f(y))
-		}, E.ContraMap[A](f)(o).Equals)
+		}, func(x, y B) bool {
+			return o.Equals(f(x), f(y))
+		})
 	}
 }
 
@@ -241,6 +245,16 @@ func Clamp[A any](o Ord[A]) func(A, A) func(A) A {
 	}
 }
 
+//go:inline
+func strictCompare[A C.Ordered](a, b A) int {
+	return cmp.Compare(a, b)
+}
+
+//go:inline
+func strictEq[A comparable](a, b A) bool {
+	return a == b
+}
+
 // FromStrictCompare implements the ordering based on the built-in native order
 // for types that satisfy the Ordered constraint (integers, floats, strings).
 //
@@ -256,14 +270,7 @@ func Clamp[A any](o Ord[A]) func(A, A) func(A) A {
 //
 //go:inline
 func FromStrictCompare[A C.Ordered]() Ord[A] {
-	return MakeOrd(cmp.Compare[A], E.FromStrictEquals[A]().Equals)
-}
-
-// compareWith lifts a predicate on the comparison result into a curried predicate on values.
-func compareWith[A any](o Ord[A], p func(int) bool) func(A) func(A) bool {
-	return func(second A) func(A) bool {
-		return F.Flow2(F.Bind2nd(o.Compare, second), p)
-	}
+	return MakeOrd(strictCompare[A], strictEq[A])
 }
 
 // Lt tests whether one value is strictly less than another.
@@ -278,7 +285,11 @@ func compareWith[A any](o Ord[A], p func(int) bool) func(A) func(A) bool {
 //	result := isLessThan5(5)  // false
 //	result := isLessThan5(7)  // false
 func Lt[A any](o Ord[A]) func(A) func(A) bool {
-	return compareWith(o, func(c int) bool { return c < 0 })
+	return func(second A) func(A) bool {
+		return func(first A) bool {
+			return o.Compare(first, second) < 0
+		}
+	}
 }
 
 // Leq tests whether one value is less than or equal to another.
@@ -293,7 +304,11 @@ func Lt[A any](o Ord[A]) func(A) func(A) bool {
 //	result := isAtMost5(5)  // true
 //	result := isAtMost5(7)  // false
 func Leq[A any](o Ord[A]) func(A) func(A) bool {
-	return compareWith(o, func(c int) bool { return c <= 0 })
+	return func(second A) func(A) bool {
+		return func(first A) bool {
+			return o.Compare(first, second) <= 0
+		}
+	}
 }
 
 // Gt tests whether one value is strictly greater than another.
@@ -308,7 +323,11 @@ func Leq[A any](o Ord[A]) func(A) func(A) bool {
 //	result := isGreaterThan5(5)  // false
 //	result := isGreaterThan5(7)  // true
 func Gt[A any](o Ord[A]) func(A) func(A) bool {
-	return compareWith(o, func(c int) bool { return c > 0 })
+	return func(second A) func(A) bool {
+		return func(first A) bool {
+			return o.Compare(first, second) > 0
+		}
+	}
 }
 
 // Geq tests whether one value is greater than or equal to another.
@@ -323,7 +342,11 @@ func Gt[A any](o Ord[A]) func(A) func(A) bool {
 //	result := isAtLeast5(5)  // true
 //	result := isAtLeast5(7)  // true
 func Geq[A any](o Ord[A]) func(A) func(A) bool {
-	return compareWith(o, func(c int) bool { return c >= 0 })
+	return func(second A) func(A) bool {
+		return func(first A) bool {
+			return o.Compare(first, second) >= 0
+		}
+	}
 }
 
 // Between tests whether a value is between a minimum (inclusive) and a maximum (exclusive).
@@ -350,8 +373,19 @@ func Between[A any](o Ord[A]) func(A, A) func(A) bool {
 	}
 }
 
+// compareTime is a helper function that compares two time.Time values.
+// Returns -1 if a is before b, 1 if a is after b, and 0 if they are equal.
+func compareTime(a, b time.Time) int {
+	if a.Before(b) {
+		return -1
+	} else if a.After(b) {
+		return 1
+	}
+	return 0
+}
+
 // OrdTime returns an Ord instance for time.Time values.
-// Times are ordered chronologically using time.Time.Compare and compared for equality using time.Time.Equal.
+// Times are ordered chronologically using the Before and After methods.
 //
 // Example:
 //
@@ -360,5 +394,5 @@ func Between[A any](o Ord[A]) func(A, A) func(A) bool {
 //	t2 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 //	result := timeOrd.Compare(t1, t2)  // -1 (t1 is before t2)
 func OrdTime() Ord[time.Time] {
-	return MakeOrd(time.Time.Compare, time.Time.Equal)
+	return MakeOrd(compareTime, time.Time.Equal)
 }

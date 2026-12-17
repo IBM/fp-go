@@ -20,7 +20,6 @@ package number
 
 import (
 	C "github.com/IBM/fp-go/v2/constraints"
-	F "github.com/IBM/fp-go/v2/function"
 )
 
 // Number is a constraint that represents all numeric types including integers, floats, and complex numbers.
@@ -99,7 +98,9 @@ func Prod[T Number](left, right T) T {
 //	add5 := Add(5)
 //	result := add5(10) // returns 15
 func Add[T Number | ~string](right T) func(T) T {
-	return F.Bind2nd(Sum[T], right)
+	return func(left T) T {
+		return Sum(left, right)
+	}
 }
 
 // Sub is a curried function that subtracts two numbers.
@@ -113,7 +114,9 @@ func Add[T Number | ~string](right T) func(T) T {
 //	sub5 := Sub(5)
 //	result := sub5(10) // returns 5
 func Sub[T Number](right T) func(T) T {
-	return F.Bind2nd(MagmaSub[T]().Concat, right)
+	return func(left T) T {
+		return left - right
+	}
 }
 
 // Mul is a curried function that multiplies two numbers.
@@ -127,7 +130,9 @@ func Sub[T Number](right T) func(T) T {
 //	double := Mul(2)
 //	result := double(10) // returns 20
 func Mul[T Number](right T) func(T) T {
-	return F.Bind2nd(Prod[T], right)
+	return func(left T) T {
+		return Prod(left, right)
+	}
 }
 
 // Div is a curried function that divides two numbers.
@@ -143,7 +148,9 @@ func Mul[T Number](right T) func(T) T {
 //	halve := Div(2)
 //	result := halve(10) // returns 5
 func Div[T Number](divisor T) func(T) T {
-	return F.Bind2nd(MagmaDiv[T]().Concat, divisor)
+	return func(dividend T) T {
+		return dividend / divisor
+	}
 }
 
 // Inc increments a number by 1.

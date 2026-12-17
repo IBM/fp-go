@@ -136,5 +136,8 @@ func AltMonoid[HKTA any, LAZYHKTA ~func() HKTA](
 
 ) Monoid[HKTA] {
 
-	return monoid[HKTA]{S.AltSemigroup(falt), fzero()}
+	return MakeMonoid(
+		S.AltSemigroup(falt).Concat,
+		fzero(),
+	)
 }

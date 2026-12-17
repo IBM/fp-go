@@ -51,7 +51,12 @@ type (
 //	isPositiveOrEven(-2) // true (even)
 //	isPositiveOrEven(-3) // false (neither)
 func SemigroupAny[A any]() Semigroup[A] {
-	return semigroup.MakeSemigroup(F.Swap(F.Uncurry2(Or[A])))
+	return semigroup.MakeSemigroup(func(first Predicate[A], second Predicate[A]) Predicate[A] {
+		return F.Pipe1(
+			first,
+			Or(second),
+		)
+	})
 }
 
 // SemigroupAll creates a semigroup that combines predicates using logical AND (&&).
@@ -74,7 +79,12 @@ func SemigroupAny[A any]() Semigroup[A] {
 //	isPositiveAndEven(-2) // false (not positive)
 //	isPositiveAndEven(-3) // false (neither)
 func SemigroupAll[A any]() Semigroup[A] {
-	return semigroup.MakeSemigroup(F.Swap(F.Uncurry2(And[A])))
+	return semigroup.MakeSemigroup(func(first Predicate[A], second Predicate[A]) Predicate[A] {
+		return F.Pipe1(
+			first,
+			And(second),
+		)
+	})
 }
 
 // MonoidAny creates a monoid that combines predicates using logical OR (||).

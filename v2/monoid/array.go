@@ -16,7 +16,7 @@
 package monoid
 
 import (
-	S "github.com/IBM/fp-go/v2/semigroup"
+	AR "github.com/IBM/fp-go/v2/internal/array"
 )
 
 // GenericConcatAll combines all elements in a generic slice using a monoid.
@@ -48,12 +48,17 @@ import (
 //	result := concatAll(IntSlice{1, 2, 3, 4, 5})  // 15
 //	empty := concatAll(IntSlice{})                 // 0
 func GenericConcatAll[GA ~[]A, A any](m Monoid[A]) func(GA) A {
-	concatAll := S.GenericMonadConcatAll[GA, A](m)
 	return func(g GA) A {
-		if len(g) == 0 {
+		switch len(g) {
+		case 0:
 			return m.Empty()
+		case 1:
+			return g[0]
+		case 2:
+			return m.Concat(g[0], g[1])
+		default:
+			return AR.Reduce(g[1:], m.Concat, g[0])
 		}
-		return concatAll(g[1:], g[0])
 	}
 }
 
@@ -115,5 +120,5 @@ func ConcatAll[A any](m Monoid[A]) func([]A) A {
 //	product := fold([]int{2, 3, 4})  // 24 (1 * 2 * 3 * 4)
 //	empty := fold([]int{})            // 1
 func Fold[A any](m Monoid[A]) func([]A) A {
-	return ConcatAll(m)
+	return GenericConcatAll[[]A](m)
 }
