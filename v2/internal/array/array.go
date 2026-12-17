@@ -15,11 +15,7 @@
 
 package array
 
-import (
-	"slices"
-
-	F "github.com/IBM/fp-go/v2/function"
-)
+import "slices"
 
 // Of wraps a single value in a one-element array. The result is never nil.
 func Of[GA ~[]A, A any](a A) GA {
@@ -106,7 +102,11 @@ func IsNonNil[GA ~[]A, A any](as GA) bool {
 }
 
 func Reduce[GA ~[]A, A, B any](fa GA, f func(B, A) B, initial B) B {
-	return ReduceWithIndex(fa, F.Ignore1of3[int](f), initial)
+	current := initial
+	for i := range len(fa) {
+		current = f(current, fa[i])
+	}
+	return current
 }
 
 func ReduceWithIndex[GA ~[]A, A, B any](fa GA, f func(int, B, A) B, initial B) B {
@@ -118,7 +118,12 @@ func ReduceWithIndex[GA ~[]A, A, B any](fa GA, f func(int, B, A) B, initial B) B
 }
 
 func ReduceRight[GA ~[]A, A, B any](fa GA, f func(A, B) B, initial B) B {
-	return ReduceRightWithIndex(fa, F.Ignore1of3[int](f), initial)
+	current := initial
+	count := len(fa)
+	for i := count - 1; i >= 0; i-- {
+		current = f(fa[i], current)
+	}
+	return current
 }
 
 func ReduceRightWithIndex[GA ~[]A, A, B any](fa GA, f func(int, A, B) B, initial B) B {
@@ -159,19 +164,33 @@ func upsertAt[GA ~[]A, A any](fa GA, a A) GA {
 
 // UpsertAt appends a at the end of a copy of ma. The result is never nil.
 func UpsertAt[GA ~[]A, A any](a A) func(GA) GA {
-	return F.Bind2nd(upsertAt[GA, A], a)
+	return func(ma GA) GA {
+		return upsertAt(ma, a)
+	}
 }
 
 // MonadMap applies f to every element of as and returns the results.
 // Returns nil (representing an empty array) when as is empty.
 func MonadMap[GA ~[]A, GB ~[]B, A, B any](as GA, f func(a A) B) GB {
-	return MonadMapWithIndex[GA, GB](as, F.Ignore1of2[int](f))
+	count := len(as)
+	// shortcut for empty list
+	if count == 0 {
+		return nil
+	}
+	// traverse the map
+	bs := make(GB, count)
+	for i := range count {
+		bs[i] = f(as[i])
+	}
+	return bs
 }
 
 // Map returns a curried form of MonadMap.
 // The returned function returns nil (representing an empty array) when its input is empty.
 func Map[GA ~[]A, GB ~[]B, A, B any](f func(a A) B) func(GA) GB {
-	return F.Bind2nd(MonadMap[GA, GB, A, B], f)
+	return func(as GA) GB {
+		return MonadMap[GA, GB](as, f)
+	}
 }
 
 // MonadMapWithIndex applies f (with element index) to every element of as and returns the results.

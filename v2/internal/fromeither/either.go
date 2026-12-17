@@ -37,7 +37,14 @@ func MonadFromOption[E, A, HKTEA any](
 	onNone func() E,
 	ma O.Option[A],
 ) HKTEA {
-	return FromOption(fromEither, onNone)(ma)
+	return F.Pipe1(
+		O.MonadFold(
+			ma,
+			F.Nullary2(onNone, ET.Left[A, E]),
+			ET.Right[E, A],
+		),
+		fromEither,
+	)
 }
 
 //go:inline
@@ -54,7 +61,7 @@ func MonadChainEitherK[A, E, B, HKTEA, HKTEB any](
 	fromEither func(ET.Either[E, B]) HKTEB,
 	ma HKTEA,
 	f func(A) ET.Either[E, B]) HKTEB {
-	return C.MonadChain[A, B](mchain, ma, F.Flow2(f, fromEither))
+	return mchain(ma, F.Flow2(f, fromEither))
 }
 
 //go:inline
@@ -62,7 +69,7 @@ func ChainEitherK[A, E, B, HKTEA, HKTEB any](
 	mchain func(func(A) HKTEB) func(HKTEA) HKTEB,
 	fromEither func(ET.Either[E, B]) HKTEB,
 	f func(A) ET.Either[E, B]) func(HKTEA) HKTEB {
-	return C.Chain[A, B](mchain, F.Flow2(f, fromEither))
+	return mchain(F.Flow2(f, fromEither))
 }
 
 //go:inline

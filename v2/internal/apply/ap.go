@@ -29,7 +29,7 @@ func MonadAp[HKTGA, HKTGB, HKTGAB, HKTFGAB, HKTFGGAB, HKTFGA, HKTFGB any](
 	fab HKTFGAB,
 	fa HKTFGA) HKTFGB {
 
-	return Ap(F.CurryBA(fap), F.CurryBA(fmap), F.CurryBA(gap), fa)(fab)
+	return fap(fmap(fab, F.Bind1st(F.Bind1st[HKTGAB, HKTGA, HKTGB], gap)), fa)
 }
 
 // Ap is the curried version of MonadAp.
@@ -55,7 +55,10 @@ func MonadApFirst[HKTGA, HKTGB, HKTGBA, A, B any](
 	first HKTGA,
 	second HKTGB,
 ) HKTGA {
-	return ApFirst(F.CurryBA(fap), F.CurryBA(fmap), second)(first)
+	return fap(
+		fmap(first, F.Constant1[B, A]),
+		second,
+	)
 }
 
 // ApFirst is the curried version of MonadApFirst.
@@ -65,7 +68,10 @@ func ApFirst[HKTGA, HKTGB, HKTGBA, A, B any](
 
 	second HKTGB,
 ) func(HKTGA) HKTGA {
-	return ApS(fap, fmap, F.Constant1[B](F.Identity[A]), second)
+	return F.Flow2(
+		fmap(F.Constant1[B, A]),
+		fap(second),
+	)
 }
 
 // MonadApSecond combines two effectful computations, keeping only the result of
@@ -77,7 +83,10 @@ func MonadApSecond[HKTGA, HKTGB, HKTGBB, A, B any](
 	first HKTGA,
 	second HKTGB,
 ) HKTGB {
-	return ApSecond(F.CurryBA(fap), F.CurryBA(fmap), second)(first)
+	return fap(
+		fmap(first, F.Constant1[A](F.Identity[B])),
+		second,
+	)
 }
 
 // ApSecond is the curried version of MonadApSecond.
@@ -87,7 +96,10 @@ func ApSecond[HKTGA, HKTGB, HKTGBB, A, B any](
 
 	second HKTGB,
 ) func(HKTGA) HKTGB {
-	return ApS(fap, fmap, F.Constant1[A, B], second)
+	return F.Flow2(
+		fmap(F.Constant1[A](F.Identity[B])),
+		fap(second),
+	)
 }
 
 // MonadApS attaches the result of an independent computation to the state using
@@ -99,7 +111,7 @@ func MonadApS[S1, S2, B, HKTBGBS2, HKTS1, HKTS2, HKTB any](
 	key func(B) func(S1) S2,
 	fb HKTB,
 ) HKTS2 {
-	return ApS(F.CurryBA(fap), F.CurryBA(fmap), key, fb)(fa)
+	return fap(fmap(fa, F.Flip(key)), fb)
 }
 
 // ApS is the curried version of MonadApS.

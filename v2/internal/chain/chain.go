@@ -27,7 +27,9 @@ func MonadChainFirst[A, B, HKTA, HKTB any](
 	first HKTA,
 	f Kleisli[A, HKTB],
 ) HKTA {
-	return ChainFirst(F.CurryBA(mchain), F.CurryBA(mmap), f)(first)
+	return mchain(first, func(a A) HKTA {
+		return mmap(f(a), F.Constant1[B](a))
+	})
 }
 
 // MonadChain sequences a computation with a Kleisli arrow.
@@ -45,7 +47,10 @@ func ChainFirst[A, B, HKTA, HKTB any](
 	mchain ChainType[A, HKTA, HKTA],
 	mmap func(func(B) A) func(HKTB) HKTA,
 	f Kleisli[A, HKTB]) Operator[HKTA, HKTA] {
-	return Bind(mchain, mmap, F.Constant1[B](F.Identity[A]), f)
+
+	return mchain(func(a A) HKTA {
+		return mmap(F.Constant1[B](a))(f(a))
+	})
 }
 
 // Chain is the curried version of MonadChain.
@@ -65,7 +70,11 @@ func MonadBind[S1, S2, B, HKTS1, HKTS2, HKTB any](
 	key func(B) func(S1) S2,
 	f func(S1) HKTB,
 ) HKTS2 {
-	return Bind(F.CurryBA(mchain), F.CurryBA(mmap), key, f)(first)
+	return mchain(first, func(s1 S1) HKTS2 {
+		return mmap(f(s1), func(b B) S2 {
+			return key(b)(s1)
+		})
+	})
 }
 
 // Bind is the curried version of MonadBind.
@@ -75,9 +84,19 @@ func Bind[S1, S2, B, HKTS1, HKTS2, HKTB any](
 	key func(B) func(S1) S2,
 	f func(S1) HKTB,
 ) func(HKTS1) HKTS2 {
-	setb := F.Flip(key)
+	mapb := F.Flow2(
+		F.Flip(key),
+		mmap,
+	)
 	return mchain(func(s1 S1) HKTS2 {
-		return mmap(setb(s1))(f(s1))
+		return F.Pipe2(
+			s1,
+			f,
+			F.Pipe1(
+				s1,
+				mapb,
+			),
+		)
 	})
 }
 

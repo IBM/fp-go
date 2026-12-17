@@ -28,11 +28,11 @@ func Sequence[
 	mchain func(func(func(R1) HKTA) HKTA) func(HKTR1HKTA) HKTA,
 	ma HKTR2HKTR1A,
 ) func(R1) func(R2) HKTA {
-	return function.Flow3(
-		identity.Ap[HKTA, R1],
-		mchain,
-		function.Bind1st(function.Flow2[HKTR2HKTR1A, func(HKTR1HKTA) HKTA], ma),
-	)
+	return func(r1 R1) func(R2) HKTA {
+		return func(r2 R2) HKTA {
+			return mchain(identity.Ap[HKTA](r1))(ma(r2))
+		}
+	}
 }
 
 // SequenceReader swaps the order of two nested reader environments, where the inner reader
@@ -43,11 +43,11 @@ func SequenceReader[
 	mmap func(func(func(R1) A) A) func(HKTR1HKTA) HKTA,
 	ma HKTR2HKTR1A,
 ) func(R1) func(R2) HKTA {
-	return function.Flow3(
-		identity.Ap[A, R1],
-		mmap,
-		function.Bind1st(function.Flow2[HKTR2HKTR1A, func(HKTR1HKTA) HKTA], ma),
-	)
+	return func(r1 R1) func(R2) HKTA {
+		return func(r2 R2) HKTA {
+			return mmap(identity.Ap[A](r1))(ma(r2))
+		}
+	}
 }
 
 // Traverse maps each value with f into a reader wrapped in the monad and swaps the order of

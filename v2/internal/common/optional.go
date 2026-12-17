@@ -293,7 +293,9 @@ func optionalImap[S, A, B any](sa Optional[S, A], ab func(A) B, ba func(B) A) Op
 
 // OptionalIMap implements a bidirectional mapping of the transform
 func OptionalIMap[S, A, B any](ab func(A) B, ba func(B) A) OptionalOperator[S, A, B] {
-	return F.Bind23of3(optionalImap[S, A, B])(ab, ba)
+	return func(sa Optional[S, A]) Optional[S, B] {
+		return optionalImap(sa, ab, ba)
+	}
 }
 
 func OptionalModifyOption[S, A any](f func(A) A) func(Optional[S, A]) OptionKleisli[S, S] {
@@ -319,7 +321,9 @@ func optionalIchain[S, A, B any](sa Optional[S, A], ab OptionKleisli[A, B], ba O
 
 // OptionalIChain implements a bidirectional mapping of the transform if the transform can produce optionals (e.g. in case of type mappings)
 func OptionalIChain[S, A, B any](ab OptionKleisli[A, B], ba OptionKleisli[B, A]) OptionalOperator[S, A, B] {
-	return F.Bind23of3(optionalIchain[S, A, B])(ab, ba)
+	return func(sa Optional[S, A]) Optional[S, B] {
+		return optionalIchain(sa, ab, ba)
+	}
 }
 
 // OptionalIChainAny implements a bidirectional mapping to and from any

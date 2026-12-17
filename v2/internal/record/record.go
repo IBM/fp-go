@@ -15,12 +15,12 @@
 
 package record
 
-import (
-	F "github.com/IBM/fp-go/v2/function"
-)
-
 func Reduce[M ~map[K]V, K comparable, V, R any](r M, f func(R, V) R, initial R) R {
-	return ReduceWithIndex(r, F.Ignore1of3[K](f), initial)
+	current := initial
+	for _, v := range r {
+		current = f(current, v)
+	}
+	return current
 }
 
 func ReduceWithIndex[M ~map[K]V, K comparable, V, R any](r M, f func(K, R, V) R, initial R) R {
@@ -32,7 +32,11 @@ func ReduceWithIndex[M ~map[K]V, K comparable, V, R any](r M, f func(K, R, V) R,
 }
 
 func ReduceRef[M ~map[K]V, K comparable, V, R any](r M, f func(R, *V) R, initial R) R {
-	return ReduceRefWithIndex(r, F.Ignore1of3[K](f), initial)
+	current := initial
+	for _, v := range r {
+		current = f(current, &v) // #nosec G601
+	}
+	return current
 }
 
 func ReduceRefWithIndex[M ~map[K]V, K comparable, V, R any](r M, f func(K, R, *V) R, initial R) R {

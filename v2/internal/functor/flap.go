@@ -15,10 +15,6 @@
 
 package functor
 
-import (
-	F "github.com/IBM/fp-go/v2/function"
-)
-
 func flap[FAB ~func(A) B, A, B any](a A) func(FAB) B {
 	return func(f FAB) B {
 		return f(a)
@@ -32,7 +28,7 @@ func MonadFlap[FAB ~func(A) B, A, B, HKTFAB, HKTB any](
 	fab HKTFAB,
 	a A,
 ) HKTB {
-	return Flap[FAB](F.CurryBA(fmap), a)(fab)
+	return fmap(fab, flap[FAB](a))
 }
 
 // Flap is the curried version of MonadFlap.

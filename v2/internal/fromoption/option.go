@@ -17,7 +17,6 @@ package fromoption
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
-	C "github.com/IBM/fp-go/v2/internal/chain"
 	O "github.com/IBM/fp-go/v2/option"
 )
 
@@ -30,12 +29,12 @@ func MonadChainOptionK[A, B, HKTEA, HKTEB any](
 	fromOption func(Option[B]) HKTEB,
 	ma HKTEA,
 	f func(A) Option[B]) HKTEB {
-	return C.MonadChain[A, B](mchain, ma, F.Flow2(f, fromOption))
+	return mchain(ma, F.Flow2(f, fromOption))
 }
 
 func ChainOptionK[A, B, HKTEA, HKTEB any](
 	mchain func(func(A) HKTEB) func(HKTEA) HKTEB,
 	fromOption func(Option[B]) HKTEB,
 	f func(A) Option[B]) func(HKTEA) HKTEB {
-	return C.Chain[A, B](mchain, F.Flow2(f, fromOption))
+	return mchain(F.Flow2(f, fromOption))
 }

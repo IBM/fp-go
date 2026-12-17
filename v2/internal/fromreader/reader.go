@@ -22,7 +22,9 @@ import (
 )
 
 func Ask[GR ~func(R) R, R, HKTRA any](fromReader func(GR) HKTRA) func() HKTRA {
-	return F.Nullary2(G.Ask[GR], fromReader)
+	return func() HKTRA {
+		return fromReader(G.Ask[GR]())
+	}
 }
 
 func Asks[GA ~func(R) A, R, A, HKTRA any](fromReader func(GA) HKTRA) func(GA) HKTRA {
@@ -41,7 +43,7 @@ func MonadChainReaderK[GB ~func(R) B, R, A, B, HKTRA, HKTRB any](
 	ma HKTRA,
 	f func(A) GB,
 ) HKTRB {
-	return C.MonadChain[A, B](mchain, ma, FromReaderK(fromReader, f))
+	return mchain(ma, FromReaderK(fromReader, f))
 }
 
 func ChainReaderK[GB ~func(R) B, R, A, B, HKTRA, HKTRB any](
@@ -49,7 +51,7 @@ func ChainReaderK[GB ~func(R) B, R, A, B, HKTRA, HKTRB any](
 	fromReader func(GB) HKTRB,
 	f func(A) GB,
 ) func(HKTRA) HKTRB {
-	return C.Chain[A, B](mchain, FromReaderK(fromReader, f))
+	return mchain(FromReaderK(fromReader, f))
 }
 
 func MonadChainFirstReaderK[GB ~func(R) B, R, A, B, HKTRA, HKTRB any](

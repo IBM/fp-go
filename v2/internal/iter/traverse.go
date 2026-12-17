@@ -71,13 +71,19 @@ func MonadTraverse[GA ~func(yield func(A) bool), GB ~func(yield func(B) bool), A
 	ta GA,
 	f func(A) HKT_B) HKT_GB {
 
-	return Traverse[GA](
-		F.Curry2(F.Swap(fmap_b)),
-		fof_gb,
-		F.Curry2(F.Swap(fmap_gb)),
-		F.Curry2(F.Swap(fap_gb)),
-		f,
-	)(ta)
+	fof := F.Bind2nd(fmap_b, Of[GB])
+
+	empty := F.Nullary2(Empty[GB], fof_gb)
+
+	cb := F.Curry2(Concat[GB])
+	concat_gb := F.Bind2nd(fmap_gb, cb)
+	concat := func(first HKT_GB, second HKT_GB) HKT_GB {
+		return fap_gb(concat_gb(first), second)
+	}
+
+	// convert to an array
+	hktb := MonadMapToArray[GA, []HKT_B](ta, f)
+	return INTA.MonadSequenceSegment(fof, empty, concat, hktb, 0, len(hktb))
 }
 
 // Traverse is the curried version of MonadTraverse, returning a function that traverses an iterator.
@@ -118,10 +124,18 @@ func Traverse[GA ~func(yield func(A) bool), GB ~func(yield func(B) bool), A, B, 
 
 	f Kleisli[A, HKT_B]) Kleisli[GA, HKT_GB] {
 
-	return TraverseWithIndex[GA](
-		fmap_b(Of[GB]),
-		M.ApplicativeMonoid(fof_gb, fmap_gb, fap_gb, Monoid[GB]()),
-		F.Ignore1of2[int](f),
+	fof := fmap_b(Of[GB])
+	empty := fof_gb(Empty[GB]())
+	cb := F.Curry2(Concat[GB])
+	concat_gb := fmap_gb(cb)
+
+	concat := func(first, second HKT_GB) HKT_GB {
+		return fap_gb(second)(concat_gb(first))
+	}
+
+	return F.Flow2(
+		MapToArray[GA, []HKT_B](f),
+		INTA.SequenceSegment(fof, empty, concat),
 	)
 }
 
@@ -164,7 +178,9 @@ func MonadSequence[GA ~func(yield func(HKTA) bool), HKTA, HKTRA any](
 
 	ta GA) HKTRA {
 
-	return Sequence[GA](fof, m)(ta)
+	// convert to an array
+	hktb := ToArray[GA, []HKTA](ta)
+	return INTA.MonadSequenceSegment(fof, m.Empty, m.Concat, hktb, 0, len(hktb))
 }
 
 // MonadTraverseWithIndex traverses an iterator sequence with index tracking, applying an effectful
@@ -205,7 +221,9 @@ func MonadTraverseWithIndex[GA ~func(yield func(A) bool), A, HKTB, HKTRB any](
 	ta GA,
 	f func(int, A) HKTB) HKTRB {
 
-	return TraverseWithIndex[GA](fof, m, f)(ta)
+	// convert to an array
+	hktb := MonadMapToArrayWithIndex[GA, []HKTB](ta, f)
+	return INTA.MonadSequenceSegment(fof, m.Empty, m.Concat, hktb, 0, len(hktb))
 }
 
 // Sequence is the curried version of MonadSequence, returning a function that sequences an iterator of effects.
@@ -233,7 +251,9 @@ func Sequence[GA ~func(yield func(HKTA) bool), HKTA, HKTRA any](
 	fof OfType[HKTA, HKTRA],
 	m M.Monoid[HKTRA]) func(GA) HKTRA {
 
-	return TraverseWithIndex[GA](fof, m, F.Ignore1of2[int](F.Identity[HKTA]))
+	return func(ma GA) HKTRA {
+		return MonadSequence(fof, m, ma)
+	}
 }
 
 // TraverseWithIndex is the curried version of MonadTraverseWithIndex, returning a function that
@@ -268,11 +288,9 @@ func TraverseWithIndex[GA ~func(yield func(A) bool), A, HKTB, HKTRB any](
 
 	f func(int, A) HKTB) func(GA) HKTRB {
 
-	// collect the effects into an array, then combine them with the monoid
-	return F.Flow2(
-		MapToArrayWithIndex[GA, []HKTB](f),
-		INTA.Sequence[[]HKTB](fof, m.Empty, m.Concat),
-	)
+	return func(ma GA) HKTRB {
+		return MonadTraverseWithIndex(fof, m, ma, f)
+	}
 }
 
 // MonadTraverseReduce combines traversal with reduction, applying an effectful transformation
@@ -319,7 +337,15 @@ func MonadTraverseReduce[GHKTRB ~func() HKTRB, GA ~func(yield func(A) bool), GB,
 	reduce func(GB, B) GB,
 	initial GB,
 ) GHKTRB {
-	return MonadTraverseReduceWithIndex[GHKTRB](fof, fmap, fap, ta, F.Ignore1of2[int](transform), reduce, initial)
+	mmap := fmap(F.Curry2(reduce))
+
+	return MonadReduce[GHKTRB](ta, func(r HKTRB, a A) HKTRB {
+		return F.Pipe2(
+			r,
+			mmap,
+			fap(transform(a)),
+		)
+	}, fof(initial))
 }
 
 // MonadTraverseReduceWithIndex combines indexed traversal with reduction, applying an effectful
@@ -371,7 +397,15 @@ func MonadTraverseReduceWithIndex[GHKTRB ~func() HKTRB, GA ~func(yield func(A) b
 	reduce func(GB, B) GB,
 	initial GB,
 ) GHKTRB {
-	return MonadReduceWithIndex[GHKTRB](ta, INTA.TraverseStep(F.Constant1[int](fmap(F.Curry2(reduce))), fap, transform), fof(initial))
+	mmap := fmap(F.Curry2(reduce))
+
+	return MonadReduceWithIndex[GHKTRB](ta, func(idx int, r HKTRB, a A) HKTRB {
+		return F.Pipe2(
+			r,
+			mmap,
+			fap(transform(idx, a)),
+		)
+	}, fof(initial))
 }
 
 // TraverseReduce is the curried version of MonadTraverseReduce, returning a function that
@@ -413,7 +447,9 @@ func TraverseReduce[GHKTRB ~func() HKTRB, GA ~func(yield func(A) bool), GB, A, B
 	reduce func(GB, B) GB,
 	initial GB,
 ) func(GA) GHKTRB {
-	return TraverseReduceWithIndex[GHKTRB, GA](fof, fmap, fap, F.Ignore1of2[int](transform), reduce, initial)
+	return func(ta GA) GHKTRB {
+		return MonadTraverseReduce[GHKTRB](fof, fmap, fap, ta, transform, reduce, initial)
+	}
 }
 
 // TraverseReduceWithIndex is the curried version of MonadTraverseReduceWithIndex, returning a

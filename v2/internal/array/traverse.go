@@ -66,10 +66,11 @@ func MonadSequenceSegment[HKTB, HKTRB any](
 	}
 }
 
-// SequenceSegment creates a function that sequences a whole array of effects.
+// SequenceSegment creates a function that sequences a segment of an array of effects.
 // Unlike MonadSequenceSegment, this returns a curried function that can be reused.
 //
-// It uses the same divide-and-conquer strategy as MonadSequenceSegment.
+// This function builds a computation tree at construction time, which can be more efficient
+// when the same sequencing pattern needs to be applied multiple times to arrays of the same length.
 //
 // Type parameters:
 //   - HKTB: The higher-kinded type containing values
@@ -87,7 +88,43 @@ func SequenceSegment[HKTB, HKTRB any](
 	empty HKTRB,
 	concat func(HKTRB, HKTRB) HKTRB,
 ) func([]HKTB) HKTRB {
-	return Sequence[[]HKTB](fof, F.Constant(empty), concat)
+
+	concat_f := func(left, right func([]HKTB) HKTRB) func([]HKTB) HKTRB {
+		return func(fbs []HKTB) HKTRB {
+			return concat(left(fbs), right(fbs))
+		}
+	}
+	empty_f := F.Constant1[[]HKTB](empty)
+	at := func(idx int) func([]HKTB) HKTRB {
+		return func(fbs []HKTB) HKTRB {
+			return fof(fbs[idx])
+		}
+	}
+
+	var divide func(start, end int) func([]HKTB) HKTRB
+	divide = func(start, end int) func([]HKTB) HKTRB {
+		switch end - start {
+		case 0:
+			return empty_f
+		case 1:
+			return at(start)
+		default:
+			mid := (start + end) / 2
+			left := divide(start, mid)
+			right := divide(mid, end)
+
+			return concat_f(left, right)
+		}
+	}
+
+	// TODO this could be cached by length
+	get_divide := func(len int) func([]HKTB) HKTRB {
+		return divide(0, len)
+	}
+
+	return func(fbs []HKTB) HKTRB {
+		return get_divide(len(fbs))(fbs)
+	}
 }
 
 // MonadTraverse maps each element of an array to an effect, then sequences the results.
@@ -134,7 +171,7 @@ func MonadTraverse[GA ~[]A, GB ~[]B, A, B, HKTB, HKTAB, HKTRB any](
 
 	ta GA,
 	f func(A) HKTB) HKTRB {
-	return MonadTraverseWithIndex(fof, fmap, fap, ta, F.Ignore1of2[int](f))
+	return MonadTraverseReduce(fof, fmap, fap, ta, f, Append[GB, B], nil)
 }
 
 // MonadTraverseWithIndex is like MonadTraverse but the transformation function also receives the index.
@@ -161,7 +198,7 @@ func MonadTraverseWithIndex[GA ~[]A, GB ~[]B, A, B, HKTB, HKTAB, HKTRB any](
 
 	ta GA,
 	f func(int, A) HKTB) HKTRB {
-	return TraverseWithIndex[GA](fof, fmap, fap, f)(ta)
+	return MonadTraverseReduceWithIndex(fof, fmap, fap, ta, f, Append[GB, B], nil)
 }
 
 // Traverse creates a curried function that maps each element to an effect and sequences the results.
@@ -183,7 +220,10 @@ func Traverse[GA ~[]A, GB ~[]B, A, B, HKTB, HKTAB, HKTRB any](
 	fap func(HKTB) func(HKTAB) HKTRB,
 
 	f func(A) HKTB) func(GA) HKTRB {
-	return TraverseWithIndex[GA](fof, fmap, fap, F.Ignore1of2[int](f))
+
+	return func(ma GA) HKTRB {
+		return MonadTraverse(fof, fmap, fap, ma, f)
+	}
 }
 
 // MakeTraversable creates a fully curried traversal function that can be specialized for different effects.
@@ -240,7 +280,9 @@ func MakeTraversable[GA ~[]A, GB ~[]B, A, B, HKTB, HKTAB, HKTRB any](
 	fmap func(func(GB) func(B) GB) func(HKTRB) HKTAB,
 	fap func(HKTB) func(HKTAB) HKTRB,
 ) func(func(A) HKTB) func(GA) HKTRB {
-	return F.Bind123of4(Traverse[GA, GB, A, B, HKTB, HKTAB, HKTRB])(fof, fmap, fap)
+	return func(f func(A) HKTB) func(GA) HKTRB {
+		return Traverse[GA](fof, fmap, fap, f)
+	}
 }
 
 // TraverseWithIndex creates a curried function like Traverse but with index-aware transformation.
@@ -262,14 +304,20 @@ func TraverseWithIndex[GA ~[]A, GB ~[]B, A, B, HKTB, HKTAB, HKTRB any](
 	fap func(HKTB) func(HKTAB) HKTRB,
 
 	f func(int, A) HKTB) func(GA) HKTRB {
-	return TraverseReduceWithIndex[GA](fof, fmap, fap, f, Append[GB, B], nil)
+
+	return func(ma GA) HKTRB {
+		return MonadTraverseWithIndex(fof, fmap, fap, ma, f)
+	}
 }
 
-// MonadSequence sequences an array of effects into an effect of an array using the
-// divide-and-conquer strategy of MonadSequenceSegment.
-//
-// We need to pass the members of the applicative explicitly, because golang does neither
-// support higher kinded types nor template methods on structs or interfaces.
+/*
+*
+We need to pass the members of the applicative explicitly, because golang does neither support higher kinded types nor template methods on structs or interfaces
+
+HKTRB = HKT<GB>
+HKTB = HKT<B>
+HKTAB = HKT<func(A)B>
+*/
 func MonadSequence[GA ~[]HKTA, HKTA, HKTRA any](
 	fof func(HKTA) HKTRA,
 	empty func() HKTRA,
@@ -279,48 +327,17 @@ func MonadSequence[GA ~[]HKTA, HKTA, HKTRA any](
 	return MonadSequenceSegment(fof, empty, concat, ta, 0, len(ta))
 }
 
-// Sequence is the curried version of MonadSequence.
 func Sequence[GA ~[]HKTA, HKTA, HKTRA any](
 	fof func(HKTA) HKTRA,
 	empty func() HKTRA,
 	concat func(HKTRA, HKTRA) HKTRA,
 ) func(GA) HKTRA {
-	return F.Bind123of4(MonadSequence[GA, HKTA, HKTRA])(fof, empty, concat)
-}
 
-// TraverseStep returns the reducer step shared by all applicative traversals: it maps
-// the accumulated effect r with mmap(k) and applies the effect f(k, a) to the result.
-//
-// Type parameters:
-//   - K: The index or key type
-//   - A: The input element type
-//   - HKTB: The effect produced for a single element
-//   - HKTAB: The intermediate applicative type holding the partially applied accumulator
-//   - HKTRB: The effect holding the accumulated result
-//
-// Parameters:
-//   - mmap: Maps the accumulated effect into an effect of a function awaiting the next value
-//   - fap: Applies an effect of a function to an effect of a value (Ap)
-//   - f: The function producing the effect for an element and its index or key
-//
-// Returns:
-//   - A reducer of the shape func(K, HKTRB, A) HKTRB
-func TraverseStep[K, A, HKTB, HKTAB, HKTRB any](
-	mmap func(K) func(HKTRB) HKTAB,
-	fap func(HKTB) func(HKTAB) HKTRB,
-	f func(K, A) HKTB,
-) func(K, HKTRB, A) HKTRB {
-	return func(k K, r HKTRB, a A) HKTRB {
-		return F.Pipe2(
-			r,
-			mmap(k),
-			fap(f(k, a)),
-		)
+	return func(ma GA) HKTRA {
+		return MonadSequence(fof, empty, concat, ma)
 	}
 }
 
-// MonadTraverseReduce maps each element to an effect and folds the results into an
-// accumulator using reduce, starting from initial.
 func MonadTraverseReduce[GA ~[]A, GB, A, B, HKTB, HKTAB, HKTRB any](
 	fof func(GB) HKTRB,
 	fmap func(func(GB) func(B) GB) func(HKTRB) HKTAB,
@@ -332,11 +349,17 @@ func MonadTraverseReduce[GA ~[]A, GB, A, B, HKTB, HKTAB, HKTRB any](
 	reduce func(GB, B) GB,
 	initial GB,
 ) HKTRB {
-	return MonadTraverseReduceWithIndex(fof, fmap, fap, ta, F.Ignore1of2[int](transform), reduce, initial)
+	mmap := fmap(F.Curry2(reduce))
+
+	return Reduce(ta, func(r HKTRB, a A) HKTRB {
+		return F.Pipe2(
+			r,
+			mmap,
+			fap(transform(a)),
+		)
+	}, fof(initial))
 }
 
-// MonadTraverseReduceWithIndex is like MonadTraverseReduce but the transformation
-// function also receives the index.
 func MonadTraverseReduceWithIndex[GA ~[]A, GB, A, B, HKTB, HKTAB, HKTRB any](
 	fof func(GB) HKTRB,
 	fmap func(func(GB) func(B) GB) func(HKTRB) HKTAB,
@@ -348,10 +371,17 @@ func MonadTraverseReduceWithIndex[GA ~[]A, GB, A, B, HKTB, HKTAB, HKTRB any](
 	reduce func(GB, B) GB,
 	initial GB,
 ) HKTRB {
-	return ReduceWithIndex(ta, TraverseStep(F.Constant1[int](fmap(F.Curry2(reduce))), fap, transform), fof(initial))
+	mmap := fmap(F.Curry2(reduce))
+
+	return ReduceWithIndex(ta, func(idx int, r HKTRB, a A) HKTRB {
+		return F.Pipe2(
+			r,
+			mmap,
+			fap(transform(idx, a)),
+		)
+	}, fof(initial))
 }
 
-// TraverseReduce is the curried version of MonadTraverseReduce.
 func TraverseReduce[GA ~[]A, GB, A, B, HKTB, HKTAB, HKTRB any](
 	fof func(GB) HKTRB,
 	fmap func(func(GB) func(B) GB) func(HKTRB) HKTAB,
@@ -361,7 +391,9 @@ func TraverseReduce[GA ~[]A, GB, A, B, HKTB, HKTAB, HKTRB any](
 	reduce func(GB, B) GB,
 	initial GB,
 ) func(GA) HKTRB {
-	return TraverseReduceWithIndex[GA](fof, fmap, fap, F.Ignore1of2[int](transform), reduce, initial)
+	return func(ta GA) HKTRB {
+		return MonadTraverseReduce(fof, fmap, fap, ta, transform, reduce, initial)
+	}
 }
 
 // TraverseReduceWithIndex creates a curried function for index-aware custom reduction during traversal.

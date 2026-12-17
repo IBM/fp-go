@@ -16,8 +16,6 @@
 package alt
 
 import (
-	"slices"
-
 	F "github.com/IBM/fp-go/v2/function"
 )
 
@@ -26,9 +24,14 @@ import (
 func AltAllArray[HKTA any](
 	falt AltType[HKTA],
 ) func(HKTA) func([]HKTA) HKTA {
-	all := AltAllSeq(falt)
 	return func(startWith HKTA) func([]HKTA) HKTA {
-		return F.Flow2(slices.Values[[]HKTA], all(startWith))
+		return func(as []HKTA) HKTA {
+			current := startWith
+			for _, next := range as {
+				current = falt(F.Constant(next))(current)
+			}
+			return current
+		}
 	}
 }
 

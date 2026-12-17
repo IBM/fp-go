@@ -26,7 +26,7 @@ func MonadMap[A, B, HKTGA, HKTGB, HKTFGA, HKTFGB any](
 	gmap func(HKTGA, func(A) B) HKTGB,
 	fa HKTFGA,
 	f func(A) B) HKTFGB {
-	return Map(F.CurryBA(fmap), F.CurryBA(gmap), f)(fa)
+	return fmap(fa, F.Bind2nd(gmap, f))
 }
 
 // Map is the curried version of MonadMap.
@@ -45,7 +45,9 @@ func MonadLet[S1, S2, B, HKTS1, HKTS2 any](
 	key func(B) func(S1) S2,
 	f func(S1) B,
 ) HKTS2 {
-	return Let(F.CurryBA(mmap), key, f)(first)
+	return mmap(first, func(s1 S1) S2 {
+		return key(f(s1))(s1)
+	})
 }
 
 // Let is the curried version of MonadLet.

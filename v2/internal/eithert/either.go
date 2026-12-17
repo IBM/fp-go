@@ -29,7 +29,7 @@ func MonadAlt[LAZY ~func() HKTFA, E, A, HKTFA any](
 	first HKTFA,
 	second LAZY) HKTFA {
 
-	return MonadChainLeft(fchain, fof, first, F.Ignore1of1[E](second))
+	return fchain(first, ET.Fold(F.Ignore1of1[E](second), F.Flow2(ET.Of[E, A], fof)))
 }
 
 func Alt[LAZY ~func() HKTFA, E, A, HKTFA any](
@@ -38,7 +38,7 @@ func Alt[LAZY ~func() HKTFA, E, A, HKTFA any](
 
 	second LAZY) func(HKTFA) HKTFA {
 
-	return ChainLeft(fchain, fof, F.Ignore1of1[E](second))
+	return fchain(ET.Fold(F.Ignore1of1[E](second), F.Flow2(ET.Of[E, A], fof)))
 }
 
 // HKTFA = HKT<F, Either<E, A>>
@@ -82,13 +82,15 @@ func MonadChain[E, A, B, HKTFA, HKTFB any](
 	fof func(ET.Either[E, B]) HKTFB,
 	ma HKTFA,
 	f func(A) HKTFB) HKTFB {
-	return FoldE(fchain, ma, F.Flow2(ET.Left[B, E], fof), f)
+	// dispatch to the even more generic implementation
+	return fchain(ma, ET.Fold(F.Flow2(ET.Left[B, E], fof), f))
 }
 
 func Chain[E, A, B, HKTFA, HKTFB any](
 	fchain func(func(ET.Either[E, A]) HKTFB) func(HKTFA) HKTFB,
 	fof func(ET.Either[E, B]) HKTFB,
 	f func(A) HKTFB) func(HKTFA) HKTFB {
+	// dispatch to the even more generic implementation
 	return fchain(ET.Fold(F.Flow2(ET.Left[B, E], fof), f))
 }
 
@@ -153,7 +155,7 @@ func OrLeft[E1, E2, A, HKTE1A, HKTE2, HKTE2A any](
 	mof func(ET.Either[E2, A]) HKTE2A,
 	onLeft func(E1) HKTE2) func(HKTE1A) HKTE2A {
 
-	return OrElse(mchain, mof, F.Flow2(onLeft, F.Bind2nd(mmap, ET.Left[A, E2])))
+	return F.Bind2nd(mchain, ET.Fold(F.Flow2(onLeft, F.Bind2nd(mmap, ET.Left[A, E2])), F.Flow2(ET.Right[E2, A], mof)))
 }
 
 func MonadMapLeft[E, A, B, HKTFA, HKTFB any](fmap func(HKTFA, func(ET.Either[E, A]) ET.Either[B, A]) HKTFB, fa HKTFA, f func(E) B) HKTFB {
@@ -169,7 +171,7 @@ func MonadChainLeft[EA, A, EB, HKTFA, HKTFB any](
 	fof func(ET.Either[EB, A]) HKTFB,
 	fa HKTFA,
 	f func(EA) HKTFB) HKTFB {
-	return OrElse(fchain, fof, f)(fa)
+	return fchain(fa, ET.Fold(f, F.Flow2(ET.Right[EB, A], fof)))
 }
 
 func ChainLeft[EA, A, EB, HKTFA, HKTFB any](
@@ -186,8 +188,10 @@ func MonadChainFirstLeft[EA, A, EB, B, HKTFA, HKTFB any](
 	fa HKTFA,
 	f func(EA) HKTFB) HKTFA {
 
-	return MonadChainLeft(fchain, fof, fa, func(ea EA) HKTFA {
-		return fmap(f(ea), F.Constant1[ET.Either[EB, B]](ET.Left[A](ea)))
+	return fchain(fa, func(e ET.Either[EA, A]) HKTFA {
+		return ET.Fold(func(ea EA) HKTFA {
+			return fmap(f(ea), F.Constant1[ET.Either[EB, B]](e))
+		}, F.Flow2(ET.Right[EA, A], fof))(e)
 	})
 }
 
@@ -197,7 +201,7 @@ func ChainFirstLeft[EA, A, EB, B, HKTFA, HKTFB any](
 	fof func(ET.Either[EA, A]) HKTFA,
 	f func(EA) HKTFB) func(HKTFA) HKTFA {
 
-	return ChainLeft(fchain, fof, func(ea EA) HKTFA {
-		return fmap(F.Constant1[ET.Either[EB, B]](ET.Left[A](ea)))(f(ea))
+	return fchain(func(e ET.Either[EA, A]) HKTFA {
+		return ET.Fold(F.Flow2(f, fmap(F.Constant1[ET.Either[EB, B]](e))), F.Flow2(ET.Right[EA, A], fof))(e)
 	})
 }

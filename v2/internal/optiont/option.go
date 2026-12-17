@@ -37,10 +37,14 @@ func OfF[A, HKTA, HKTEA any](fmap func(HKTA, func(A) O.Option[A]) HKTEA, fa HKTA
 }
 
 func MonadMap[A, B, HKTFA, HKTFB any](fmap func(HKTFA, func(O.Option[A]) O.Option[B]) HKTFB, fa HKTFA, f func(A) B) HKTFB {
+	// HKTGA = Either[E, A]
+	// HKTGB = Either[E, B]
 	return FC.MonadMap(fmap, O.MonadMap[A, B], fa, f)
 }
 
 func Map[A, B, HKTFA, HKTFB any](fmap func(func(O.Option[A]) O.Option[B]) func(HKTFA) HKTFB, f func(A) B) func(HKTFA) HKTFB {
+	// HKTGA = Either[E, A]
+	// HKTGB = Either[E, B]
 	return FC.Map(fmap, O.Map[A, B], f)
 }
 
@@ -49,14 +53,16 @@ func MonadChain[A, B, HKTFA, HKTFB any](
 	fof func(O.Option[B]) HKTFB,
 	ma HKTFA,
 	f func(A) HKTFB) HKTFB {
-	return MonadMatchE(ma, fchain, F.Nullary2(O.None[B], fof), f)
+	// dispatch to the even more generic implementation
+	return fchain(ma, O.Fold(F.Nullary2(O.None[B], fof), f))
 }
 
 func Chain[A, B, HKTFA, HKTFB any](
 	fchain func(func(O.Option[A]) HKTFB) func(HKTFA) HKTFB,
 	fof func(O.Option[B]) HKTFB,
 	f func(A) HKTFB) func(ma HKTFA) HKTFB {
-	return MatchE(fchain, F.Nullary2(O.None[B], fof), f)
+	// dispatch to the even more generic implementation
+	return fchain(O.Fold(F.Nullary2(O.None[B], fof), f))
 }
 
 func MonadAp[A, B, HKTFAB, HKTFGAB, HKTFA, HKTFB any](
@@ -127,7 +133,7 @@ func MonadAlt[LAZY ~func() HKTFA, A, HKTFA any](
 	first HKTFA,
 	second LAZY) HKTFA {
 
-	return MonadMatchE(first, fchain, second, F.Flow2(O.Of[A], fof))
+	return fchain(first, O.Fold(second, F.Flow2(O.Of[A], fof)))
 }
 
 func Alt[LAZY ~func() HKTFA, A, HKTFA any](
@@ -136,7 +142,7 @@ func Alt[LAZY ~func() HKTFA, A, HKTFA any](
 
 	second LAZY) func(HKTFA) HKTFA {
 
-	return OrElse(fchain, fof, second)
+	return fchain(O.Fold(second, F.Flow2(O.Of[A], fof)))
 }
 
 // OrElse recovers from a None by running the lazily provided computation onNone, a Some is
@@ -162,5 +168,5 @@ func OrElse[A, HKTFA any](
 }
 
 func SomeF[A, HKTA, HKTEA any](fmap func(HKTA, func(A) O.Option[A]) HKTEA, fa HKTA) HKTEA {
-	return OfF(fmap, fa)
+	return fmap(fa, O.Some[A])
 }
