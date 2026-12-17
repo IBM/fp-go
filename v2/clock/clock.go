@@ -165,8 +165,20 @@ func Sleep(ctx context.Context, d time.Duration) error {
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
-	ch, stop := FromContext(ctx).After(d)
+	c := FromContext(ctx)
+	if IsReal(c) {
+		// fast path, avoids allocating the stop function of After
+		t := time.NewTimer(d)
+		defer t.Stop()
+		return wait(ctx, t.C)
+	}
+	ch, stop := c.After(d)
 	defer stop()
+	return wait(ctx, ch)
+}
+
+// wait blocks until ch receives or ctx is done
+func wait(ctx context.Context, ch <-chan time.Time) error {
 	select {
 	case <-ch:
 		return nil

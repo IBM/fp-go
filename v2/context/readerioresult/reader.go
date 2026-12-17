@@ -803,7 +803,15 @@ func Delay[A any](delay time.Duration) Operator[A, A] {
 //
 // Returns a ReaderIOResult that produces the current time after the delay.
 func Timer(delay time.Duration) ReaderIOResult[time.Time] {
-	return Delay[time.Time](delay)(FromReader(clock.Now))
+	// direct closure: Delay(delay)(FromReader(clock.Now)) allocates three closures per call
+	return func(ctx context.Context) IOResult[time.Time] {
+		return func() Either[time.Time] {
+			if err := clock.Sleep(ctx, delay); err != nil {
+				return either.Left[time.Time](err)
+			}
+			return either.Of[error](clock.Now(ctx))
+		}
+	}
 }
 
 // Defer creates a [ReaderIOResult] by lazily generating a new computation each time it's executed.
