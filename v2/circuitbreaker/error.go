@@ -3,35 +3,18 @@ package circuitbreaker
 
 import (
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/url"
-	"slices"
 	"syscall"
 	"time"
 
 	E "github.com/IBM/fp-go/v2/errors"
-	F "github.com/IBM/fp-go/v2/function"
 	FH "github.com/IBM/fp-go/v2/http"
-	"github.com/IBM/fp-go/v2/lazy"
-	M "github.com/IBM/fp-go/v2/monoid"
 	"github.com/IBM/fp-go/v2/option"
-	"github.com/IBM/fp-go/v2/ord"
-	P "github.com/IBM/fp-go/v2/predicate"
-	"github.com/IBM/fp-go/v2/readeroption"
 )
-
-// infrastructureErrnos are the syscall errors that indicate an infrastructure problem
-var infrastructureErrnos = []syscall.Errno{
-	syscall.ECONNREFUSED,
-	syscall.ECONNRESET,
-	syscall.ECONNABORTED,
-	syscall.ENETUNREACH,
-	syscall.EHOSTUNREACH,
-	syscall.EPIPE,
-	syscall.ETIMEDOUT,
-}
 
 // CircuitBreakerError represents an error that occurs when a circuit breaker is in the open state.
 //
@@ -200,35 +183,52 @@ var AnyError = option.FromPredicate(E.IsNonNil)
 //	    // Open circuit breaker
 //	}
 func shouldOpenCircuit(err error) bool {
-	return F.Pipe2(
-		err,
-		// the first classifier that recognises the error decides
-		M.ConcatAll(readeroption.AltMonoid[error, bool]())([]option.Kleisli[error, bool]{
-			// only 5xx errors open the circuit, 4xx errors are client errors
-			F.Flow2(E.As[*FH.HttpError](), option.Map(F.Flow2((*FH.HttpError).StatusCode, isServerErrorStatus))),
-			F.Flow2(E.As[*net.OpError](), option.Map(netOpErrorOpens)),
-			F.Flow2(E.As[*net.DNSError](), option.MapTo[*net.DNSError](true)),
-			F.Flow2(E.As[*url.Error](), option.Map(urlErrorOpens)),
-			// check for specific syscall errors that indicate infrastructure problems
-			F.Flow2(P.Or(isTLSError)(isInfrastructureError), option.Of[bool]),
-		}),
-		option.GetOrElse(lazy.Of(false)),
-	)
-}
+	// direct errors.As chain: a point-free classifier list allocates dozens of closures per error
+	if err == nil {
+		return false
+	}
 
-// isServerErrorStatus tests for a 5xx HTTP status code
-var isServerErrorStatus = ord.Between(ord.FromStrictCompare[int]())(http.StatusInternalServerError, 600)
+	// Check for HTTP errors with server status codes (5xx)
+	var httpErr *FH.HttpError
+	if errors.As(err, &httpErr) {
+		statusCode := httpErr.StatusCode()
+		// Only 5xx errors should open the circuit
+		// 4xx errors are client errors and shouldn't affect circuit state
+		return statusCode >= http.StatusInternalServerError && statusCode < 600
+	}
 
-// netOpErrorOpens decides whether a network operation error opens the circuit: timeouts
-// do, otherwise the underlying error decides if there is one
-func netOpErrorOpens(opErr *net.OpError) bool {
-	return opErr.Timeout() || opErr.Err == nil || isInfrastructureError(opErr.Err)
-}
+	// Check for network operation errors
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		// Network timeouts should open the circuit
+		if opErr.Timeout() {
+			return true
+		}
+		// Check the underlying error
+		if opErr.Err != nil {
+			return isInfrastructureError(opErr.Err)
+		}
+		return true
+	}
 
-// urlErrorOpens decides whether a URL error opens the circuit: timeouts do, otherwise
-// the wrapped error decides, since URL errors often wrap network errors
-func urlErrorOpens(urlErr *url.Error) bool {
-	return urlErr.Timeout() || shouldOpenCircuit(urlErr.Err)
+	// Check for DNS errors
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return true
+	}
+
+	// Check for URL errors (often wrap network errors)
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		if urlErr.Timeout() {
+			return true
+		}
+		// Recursively check the wrapped error
+		return shouldOpenCircuit(urlErr.Err)
+	}
+
+	// Check for specific syscall errors that indicate infrastructure problems
+	return isInfrastructureError(err) || isTLSError(err)
 }
 
 // isInfrastructureError checks if an error is a low-level infrastructure error
@@ -254,14 +254,26 @@ func urlErrorOpens(urlErr *url.Error) bool {
 //
 // Thread Safety: This function is pure and safe for concurrent use.
 func isInfrastructureError(err error) bool {
+
 	// syscall.Errno is a value type (it implements error with a value receiver), so the
-	// error has to be extracted as a syscall.Errno, not as a *syscall.Errno, which would
+	// target of errors.As has to be a *syscall.Errno. Using a **syscall.Errno here would
 	// never match anything.
-	return F.Pipe2(
-		err,
-		E.As[syscall.Errno](),
-		option.Exists(F.Bind1st(slices.Contains[[]syscall.Errno], infrastructureErrnos)),
-	)
+	var syscallErr syscall.Errno
+
+	if errors.As(err, &syscallErr) {
+		switch syscallErr {
+		case syscall.ECONNREFUSED,
+			syscall.ECONNRESET,
+			syscall.ECONNABORTED,
+			syscall.ENETUNREACH,
+			syscall.EHOSTUNREACH,
+			syscall.EPIPE,
+			syscall.ETIMEDOUT:
+			return true
+		}
+
+	}
+	return false
 }
 
 // isTLSError checks if an error is a TLS/certificate error that should cause the circuit to open.
@@ -282,9 +294,19 @@ func isInfrastructureError(err error) bool {
 //
 // Thread Safety: This function is pure and safe for concurrent use.
 func isTLSError(err error) bool {
-	// certificate verification failed or unknown authority
-	return option.IsSome(E.As[*x509.CertificateInvalidError]()(err)) ||
-		option.IsSome(E.As[*x509.UnknownAuthorityError]()(err))
+	// Certificate verification failed
+	var certErr *x509.CertificateInvalidError
+	if errors.As(err, &certErr) {
+		return true
+	}
+
+	// Unknown authority
+	var unknownAuthErr *x509.UnknownAuthorityError
+	if errors.As(err, &unknownAuthErr) {
+		return true
+	}
+
+	return false
 }
 
 // InfrastructureError is a predicate that converts errors to Options based on whether

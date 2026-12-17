@@ -19,7 +19,6 @@ import (
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/pair"
-	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readerio"
 )
 
@@ -80,7 +79,16 @@ func MakeIORef[A any](a A) IO[IORef[A]] {
 //
 //go:inline
 func Write[A any](a A) io.Kleisli[IORef[A], A] {
-	return Modify(function.Constant1[A](a))
+	// direct closure: Modify(Constant1(a)) allocates per call
+	return func(ref IORef[A]) IO[A] {
+		return func() A {
+			ref.mu.Lock()
+			defer ref.mu.Unlock()
+
+			ref.a = a
+			return a
+		}
+	}
 }
 
 // Read atomically reads the current value from an IORef.
@@ -189,7 +197,16 @@ func Modify[A any](f Endomorphism[A]) io.Kleisli[IORef[A], A] {
 //	    })),
 //	)()
 func ModifyIOK[A any](f io.Kleisli[A, A]) io.Kleisli[IORef[A], A] {
-	return ModifyIOKWithResult(function.Flow2(f, io.Map(pair.Of[A])))
+	// direct closure: deriving it from ModifyIOKWithResult allocates per call
+	return func(ref IORef[A]) IO[A] {
+		return func() A {
+			ref.mu.Lock()
+			defer ref.mu.Unlock()
+
+			ref.a = f(ref.a)()
+			return ref.a
+		}
+	}
 }
 
 // ModifyReaderIOK atomically modifies the value in an IORef using a ReaderIO-based transformation.
@@ -230,7 +247,18 @@ func ModifyIOK[A any](f io.Kleisli[A, A]) io.Kleisli[IORef[A], A] {
 //	config := Config{multiplier: 5}
 //	newValue := modifyWithConfig(ref)(config)()  // Returns 50, ref now contains 50
 func ModifyReaderIOK[R, A any](f readerio.Kleisli[R, A, A]) readerio.Kleisli[R, IORef[A], A] {
-	return ModifyReaderIOKWithResult(function.Flow2(f, readerio.Map[R](pair.Of[A])))
+	// direct closure: deriving it from ModifyReaderIOKWithResult allocates per call
+	return func(ref IORef[A]) ReaderIO[R, A] {
+		return func(r R) readerio.IO[A] {
+			return func() A {
+				ref.mu.Lock()
+				defer ref.mu.Unlock()
+
+				ref.a = f(ref.a)(r)()
+				return ref.a
+			}
+		}
+	}
 }
 
 // ModifyWithResult atomically modifies the value in an IORef and returns both
@@ -368,5 +396,17 @@ func ModifyIOKWithResult[A, B any](f io.Kleisli[A, Pair[A, B]]) io.Kleisli[IORef
 //	config := Config{logEnabled: true}
 //	oldValue := incrementWithLog(ref)(config)()  // Logs and returns 42, ref now contains 43
 func ModifyReaderIOKWithResult[R, A, B any](f readerio.Kleisli[R, A, Pair[A, B]]) readerio.Kleisli[R, IORef[A], B] {
-	return function.Flip(function.Flow2(reader.Sequence(f), ModifyIOKWithResult[A, B]))
+	// direct closure: deriving it from ModifyIOKWithResult allocates per call
+	return func(ref IORef[A]) ReaderIO[R, B] {
+		return func(r R) readerio.IO[B] {
+			return func() B {
+				ref.mu.Lock()
+				defer ref.mu.Unlock()
+
+				result := f(ref.a)(r)()
+				ref.a = pair.Head(result)
+				return pair.Tail(result)
+			}
+		}
+	}
 }

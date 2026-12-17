@@ -86,35 +86,54 @@ var (
 	mapDeps = F.Curry2(A.MonadMap[Dependency, IOResult[any]])
 
 	handlers = map[int]handler{
-		// required: fails if the dependency fails
-		IDENTITY: traverseWith(F.Identity[IOResult[any]]),
-		// optional: a failing dependency becomes None
-		OPTION: traverseWith(IO.Map(F.Flow3(
-			result.ToOption[any],
-			F.ToAny[Option[any]],
-			result.Of[any],
-		))),
-		// lazy and required: the dependency is injected unevaluated
-		IOEITHER: traverseWith(F.Flow2(
-			F.ToAny[IOResult[any]],
-			IOE.Of[error, any],
-		)),
-		// lazy and optional: the dependency is injected unevaluated as an IOOption
-		IOOPTION: traverseWith(F.Flow3(
-			IOE.ToIOOption[error, any],
-			F.ToAny[IOOption[any]],
-			IOE.Of[error, any],
-		)),
+		IDENTITY: func(mp paramIndex) func([]IOResult[any]) IOResult[paramValue] {
+			return func(res []IOResult[any]) IOResult[paramValue] {
+				return F.Pipe1(
+					mp,
+					IOE.TraverseRecord[int](getAt(res)),
+				)
+			}
+		},
+		OPTION: func(mp paramIndex) func([]IOResult[any]) IOResult[paramValue] {
+			return func(res []IOResult[any]) IOResult[paramValue] {
+				return F.Pipe3(
+					mp,
+					IO.TraverseRecord[int](getAt(res)),
+					IO.Map(R.Map[int](F.Flow2(
+						result.ToOption[any],
+						F.ToAny[Option[any]],
+					))),
+					IOE.FromIO[error, paramValue],
+				)
+			}
+		},
+		IOEITHER: func(mp paramIndex) func([]IOResult[any]) IOResult[paramValue] {
+			return func(res []IOResult[any]) IOResult[paramValue] {
+				return F.Pipe2(
+					mp,
+					R.Map[int](F.Flow2(
+						getAt(res),
+						F.ToAny[IOResult[any]],
+					)),
+					IOE.Of[error, paramValue],
+				)
+			}
+		},
+		IOOPTION: func(mp paramIndex) func([]IOResult[any]) IOResult[paramValue] {
+			return func(res []IOResult[any]) IOResult[paramValue] {
+				return F.Pipe2(
+					mp,
+					R.Map[int](F.Flow3(
+						getAt(res),
+						IOE.ToIOOption[error, any],
+						F.ToAny[IOOption[any]],
+					)),
+					IOE.Of[error, paramValue],
+				)
+			}
+		},
 	}
 )
-
-// traverseWith returns the [handler] that resolves the parameters at the positions of a
-// [paramIndex] by transforming the resolved dependency at each position with f
-func traverseWith(f func(IOResult[any]) IOResult[any]) handler {
-	return F.Flip(func(res []IOResult[any]) func(paramIndex) IOResult[paramValue] {
-		return IOE.TraverseRecord[int](F.Flow2(getAt(res), f))
-	})
-}
 
 func getAt[T any](ar []T) func(idx int) T {
 	return func(idx int) T {

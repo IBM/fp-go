@@ -189,10 +189,13 @@ func Retrying[HKTTRAMPOLINE, HKTA, HKTSTATUS, A any](
 	// stop with the result
 	land := F.Flow2(tailrec.Land[R.RetryStatus, A], monadOf)
 
+	// whether the policy returned a delay, built once instead of per retry step
+	hasDelay := F.Flow2(R.PreviousDelayLens.Get, O.IsSome[time.Duration])
+
 	// bounce to the next iteration if the policy returned a delay, otherwise stop with the result
 	next := func(a A) func(R.RetryStatus) tailrec.Trampoline[R.RetryStatus, A] {
 		return F.Ternary(
-			F.Flow2(R.PreviousDelayLens.Get, O.IsSome[time.Duration]),
+			hasDelay,
 			tailrec.Bounce[A, R.RetryStatus],
 			F.Constant1[R.RetryStatus](tailrec.Land[R.RetryStatus](a)),
 		)
