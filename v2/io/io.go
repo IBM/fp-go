@@ -17,6 +17,7 @@ package io
 
 import (
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/IBM/fp-go/v2/function"
@@ -147,12 +148,17 @@ func MonadApSeq[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
 // apply operation and the second thread computes ma. Communication between the threads happens via a channel
 func MonadApPar[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
 	return func() B {
-		c := make(chan A, 1)
+		// one heap object instead of a channel: a buffered channel costs an extra
+		// allocation, an unbuffered one leaks the goroutine if mab panics
+		p := new(parResult[A])
+		p.wg.Add(1)
 		go func() {
-			c <- ma()
-			close(c)
+			defer p.wg.Done()
+			p.a = ma()
 		}()
-		return mab()(<-c)
+		f := mab()
+		p.wg.Wait()
+		return f(p.a)
 	}
 }
 
@@ -426,4 +432,10 @@ func WithDuration[A any](a IO[A]) IO[Pair[time.Duration, A]] {
 		t1 := time.Now()
 		return pair.MakePair(t1.Sub(t0), res)
 	}
+}
+
+// parResult holds the result of the goroutine started by MonadApPar.
+type parResult[A any] struct {
+	wg sync.WaitGroup
+	a  A
 }
