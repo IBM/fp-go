@@ -189,5 +189,10 @@ func LocalIOK[E, A, R1, R2 any](f io.Kleisli[R2, R1]) Kleisli[R2, E, ReaderIOEit
 //
 //go:inline
 func LocalIOEitherK[A, R1, R2, E any](f ioeither.Kleisli[E, R2, R1]) Kleisli[R2, E, ReaderIOEither[R1, E, A], A] {
-	return function.Flow2(ioeither.Chain[E, R1, A], function.Bind1st(function.Flow2[ioeither.Kleisli[E, R2, R1], ioeither.Operator[E, R1, A]], f))
+	return func(ri ReaderIOEither[R1, E, A]) ReaderIOEither[R2, E, A] {
+		return function.Flow2(
+			f,
+			ioeither.Chain(ri),
+		)
+	}
 }

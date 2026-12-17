@@ -396,7 +396,7 @@ func TestSequenceReaderIOEither_Success(t *testing.T) {
 }
 
 func TestSequenceReaderIOEither_EdgeCases(t *testing.T) {
-	t.Run("inner ReaderIO runs once, after the outer IO", func(t *testing.T) {
+	t.Run("outer reader and inner ReaderIO run when the IO runs, on every run", func(t *testing.T) {
 		var events []string
 		inner := func(r1 int) IO[int] {
 			recordEffect(&events, "inner:r")
@@ -411,9 +411,38 @@ func TestSequenceReaderIOEither_EdgeCases(t *testing.T) {
 		}
 		k := SequenceReaderIO(outer)
 		ioe := k(1)(2)
-		assert.Equal(t, []string{"outer:r"}, events)
+		assert.Empty(t, events, "nothing runs before the IO runs")
 		assert.Equal(t, E.Right[string](1), ioe())
 		assert.Equal(t, []string{"outer:r", "outer:io", "inner:r", "inner:io"}, events)
+		assert.Equal(t, E.Right[string](1), ioe())
+		assert.Equal(t, []string{"outer:r", "outer:io", "inner:r", "inner:io", "outer:r", "outer:io", "inner:r", "inner:io"}, events)
+	})
+
+	t.Run("outer reader and inner ReaderEither run when the IO runs, inner not after an outer Left", func(t *testing.T) {
+		var events []string
+		inner := func(r1 int) Either[string, int] {
+			recordEffect(&events, "inner")
+			return E.Right[string](r1)
+		}
+		outer := func(r2 int) IOEither[string, ReaderEither[int, string, int]] {
+			recordEffect(&events, "outer:r")
+			return func() Either[string, ReaderEither[int, string, int]] {
+				recordEffect(&events, "outer:io")
+				if r2 < 0 {
+					return E.Left[ReaderEither[int, string, int]]("outer")
+				}
+				return E.Right[string](ReaderEither[int, string, int](inner))
+			}
+		}
+		k := SequenceReaderEither(outer)
+		ioe := k(1)(2)
+		assert.Empty(t, events, "nothing runs before the IO runs")
+		assert.Equal(t, E.Right[string](1), ioe())
+		assert.Equal(t, []string{"outer:r", "outer:io", "inner"}, events)
+
+		events = nil
+		assert.Equal(t, E.Left[int]("outer"), k(1)(-1)())
+		assert.Equal(t, []string{"outer:r", "outer:io"}, events)
 	})
 }
 
