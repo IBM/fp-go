@@ -66,7 +66,7 @@ func FromEither[GA ~func() O.Option[A], E, A any](e ET.Either[E, A]) GA {
 }
 
 func MonadMap[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](fa GA, f func(A) B) GB {
-	return Map[GA, GB](f)(fa)
+	return optiont.MonadMap(IO.MonadMap[GA, GB, O.Option[A], O.Option[B]], fa, f)
 }
 
 func Map[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](f func(A) B) func(GA) GB {
@@ -74,12 +74,17 @@ func Map[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](f func(A) B) 
 }
 
 func MonadChain[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](fa GA, f func(A) GB) GB {
-	return Chain[GA](f)(fa)
+	return optiont.MonadChain(IO.MonadChain[GA, GB, O.Option[A], O.Option[B]], IO.MonadOf[GB, O.Option[B]], fa, f)
 }
 
 // MonadChainFirst runs the monad returned by the function but returns the result of the original monad
 func MonadChainFirst[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](ma GA, f func(A) GB) GA {
-	return ChainFirst[GA](f)(ma)
+	return C.MonadChainFirst(
+		MonadChain[GA, GA, A, A],
+		MonadMap[GB, GA, B, A],
+		ma,
+		f,
+	)
 }
 
 // ChainFirst runs the monad returned by the function but returns the result of the original monad
@@ -93,7 +98,13 @@ func ChainFirst[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](f func
 
 // MonadChainFirstIOK runs the monad returned by the function but returns the result of the original monad
 func MonadChainFirstIOK[GA ~func() O.Option[A], GIOB ~func() B, A, B any](first GA, f func(A) GIOB) GA {
-	return ChainFirstIOK[GA](f)(first)
+	return FI.MonadChainFirstIOK(
+		MonadChain[GA, GA, A, A],
+		MonadMap[func() O.Option[B], GA, B, A],
+		FromIO[func() O.Option[B], GIOB, B],
+		first,
+		f,
+	)
 }
 
 // ChainFirstIOK runs the monad returned by the function but returns the result of the original monad
@@ -111,7 +122,12 @@ func Chain[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](f func(A) G
 }
 
 func MonadChainOptionK[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](ma GA, f func(A) O.Option[B]) GB {
-	return ChainOptionK[GA, GB](f)(ma)
+	return optiont.MonadChainOptionK(
+		IO.MonadChain[GA, GB, O.Option[A], O.Option[B]],
+		FromOption[GB, B],
+		ma,
+		f,
+	)
 }
 
 func ChainOptionK[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](f func(A) O.Option[B]) func(GA) GB {
@@ -123,7 +139,12 @@ func ChainOptionK[GA ~func() O.Option[A], GB ~func() O.Option[B], A, B any](f fu
 }
 
 func MonadChainIOK[GA ~func() O.Option[A], GB ~func() O.Option[B], GR ~func() B, A, B any](ma GA, f func(A) GR) GB {
-	return ChainIOK[GA, GB](f)(ma)
+	return FI.MonadChainIOK(
+		MonadChain[GA, GB, A, B],
+		FromIO[GB, GR, B],
+		ma,
+		f,
+	)
 }
 
 func ChainIOK[GA ~func() O.Option[A], GB ~func() O.Option[B], GR ~func() B, A, B any](f func(A) GR) func(GA) GB {
@@ -135,7 +156,10 @@ func ChainIOK[GA ~func() O.Option[A], GB ~func() O.Option[B], GR ~func() B, A, B
 }
 
 func MonadAp[GB ~func() O.Option[B], GAB ~func() O.Option[func(A) B], GA ~func() O.Option[A], A, B any](mab GAB, ma GA) GB {
-	return Ap[GB, GAB](ma)(mab)
+	return optiont.MonadAp(
+		IO.MonadAp[GA, GB, func() func(O.Option[A]) O.Option[B], O.Option[A], O.Option[B]],
+		IO.MonadMap[GAB, func() func(O.Option[A]) O.Option[B], O.Option[func(A) B], func(O.Option[A]) O.Option[B]],
+		mab, ma)
 }
 
 func Ap[GB ~func() O.Option[B], GAB ~func() O.Option[func(A) B], GA ~func() O.Option[A], A, B any](ma GA) func(GAB) GB {
@@ -150,27 +174,46 @@ func Flatten[GA ~func() O.Option[A], GAA ~func() O.Option[GA], A any](mma GAA) G
 }
 
 func Optionize0[GA ~func() O.Option[A], A any](f func() (A, bool)) func() GA {
-	return F.Constant[GA](O.Optionize0(f))
+	ef := O.Optionize0(f)
+	return func() GA {
+		return MakeIO[GA](ef)
+	}
 }
 
 func Optionize1[GA ~func() O.Option[A], T1, A any](f func(t1 T1) (A, bool)) func(T1) GA {
-	ef := F.Bind1of1(O.Optionize1(f))
-	return func(t1 T1) GA { return ef(t1) }
+	ef := O.Optionize1(f)
+	return func(t1 T1) GA {
+		return MakeIO[GA](func() O.Option[A] {
+			return ef(t1)
+		})
+	}
 }
 
 func Optionize2[GA ~func() O.Option[A], T1, T2, A any](f func(t1 T1, t2 T2) (A, bool)) func(T1, T2) GA {
-	ef := F.Bind12of2(O.Optionize2(f))
-	return func(t1 T1, t2 T2) GA { return ef(t1, t2) }
+	ef := O.Optionize2(f)
+	return func(t1 T1, t2 T2) GA {
+		return MakeIO[GA](func() O.Option[A] {
+			return ef(t1, t2)
+		})
+	}
 }
 
 func Optionize3[GA ~func() O.Option[A], T1, T2, T3, A any](f func(t1 T1, t2 T2, t3 T3) (A, bool)) func(T1, T2, T3) GA {
-	ef := F.Bind123of3(O.Optionize3(f))
-	return func(t1 T1, t2 T2, t3 T3) GA { return ef(t1, t2, t3) }
+	ef := O.Optionize3(f)
+	return func(t1 T1, t2 T2, t3 T3) GA {
+		return MakeIO[GA](func() O.Option[A] {
+			return ef(t1, t2, t3)
+		})
+	}
 }
 
 func Optionize4[GA ~func() O.Option[A], T1, T2, T3, T4, A any](f func(t1 T1, t2 T2, t3 T3, t4 T4) (A, bool)) func(T1, T2, T3, T4) GA {
-	ef := F.Bind1234of4(O.Optionize4(f))
-	return func(t1 T1, t2 T2, t3 T3, t4 T4) GA { return ef(t1, t2, t3, t4) }
+	ef := O.Optionize4(f)
+	return func(t1 T1, t2 T2, t3 T3, t4 T4) GA {
+		return MakeIO[GA](func() O.Option[A] {
+			return ef(t1, t2, t3, t4)
+		})
+	}
 }
 
 // Memoize computes the value of the provided IO monad lazily but exactly once
@@ -199,7 +242,13 @@ func Defer[GA ~func() O.Option[A], A any](gen func() GA) GA {
 }
 
 func MonadAlt[LAZY ~func() GIOA, GIOA ~func() O.Option[A], A any](first GIOA, second LAZY) GIOA {
-	return Alt(second)(first)
+	return optiont.MonadAlt(
+		IO.MonadOf[GIOA],
+		IO.MonadChain[GIOA, GIOA],
+
+		first,
+		second,
+	)
 }
 
 func Alt[LAZY ~func() GIOA, GIOA ~func() O.Option[A], A any](second LAZY) func(GIOA) GIOA {

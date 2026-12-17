@@ -57,7 +57,12 @@ func ChainOptionK[A, B any](f func(A) Option[B]) Operator[A, B] {
 }
 
 func MonadChainIOK[A, B any](ma IOOption[A], f io.Kleisli[A, B]) IOOption[B] {
-	return ChainIOK(f)(ma)
+	return fromio.MonadChainIOK(
+		MonadChain[A, B],
+		FromIO[B],
+		ma,
+		f,
+	)
 }
 
 func ChainIOK[A, B any](f io.Kleisli[A, B]) Operator[A, B] {
@@ -73,7 +78,7 @@ func FromIO[A any](mr IO[A]) IOOption[A] {
 }
 
 func MonadMap[A, B any](fa IOOption[A], f func(A) B) IOOption[B] {
-	return Map(f)(fa)
+	return optiont.MonadMap(io.MonadMap[Option[A], Option[B]], fa, f)
 }
 
 func Map[A, B any](f func(A) B) Operator[A, B] {
@@ -81,7 +86,7 @@ func Map[A, B any](f func(A) B) Operator[A, B] {
 }
 
 func MonadChain[A, B any](fa IOOption[A], f Kleisli[A, B]) IOOption[B] {
-	return Chain(f)(fa)
+	return optiont.MonadChain(io.MonadChain[Option[A], Option[B]], io.MonadOf[Option[B]], fa, f)
 }
 
 func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
@@ -89,7 +94,10 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 }
 
 func MonadAp[B, A any](mab IOOption[func(A) B], ma IOOption[A]) IOOption[B] {
-	return Ap[B](ma)(mab)
+	return optiont.MonadAp(
+		io.MonadAp[Option[A], Option[B]],
+		io.MonadMap[Option[func(A) B], func(Option[A]) Option[B]],
+		mab, ma)
 }
 
 func Ap[B, A any](ma IOOption[A]) Operator[func(A) B, B] {
@@ -162,7 +170,13 @@ func FromEither[E, A any](e Either[E, A]) IOOption[A] {
 
 // MonadAlt identifies an associative operation on a type constructor
 func MonadAlt[A any](first, second IOOption[A]) IOOption[A] {
-	return Alt(second)(first)
+	return optiont.MonadAlt(
+		io.MonadOf[Option[A]],
+		io.MonadChain[Option[A], Option[A]],
+
+		first,
+		lazy.Of(second),
+	)
 }
 
 // Alt identifies an associative operation on a type constructor
@@ -176,7 +190,12 @@ func Alt[A any](second IOOption[A]) Operator[A, A] {
 
 // MonadChainFirst runs the monad returned by the function but returns the result of the original monad
 func MonadChainFirst[A, B any](ma IOOption[A], f Kleisli[A, B]) IOOption[A] {
-	return ChainFirst(f)(ma)
+	return chain.MonadChainFirst(
+		MonadChain[A, A],
+		MonadMap[B, A],
+		ma,
+		f,
+	)
 }
 
 // ChainFirst runs the monad returned by the function but returns the result of the original monad
@@ -190,7 +209,13 @@ func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
 
 // MonadChainFirstIOK runs the monad returned by the function but returns the result of the original monad
 func MonadChainFirstIOK[A, B any](first IOOption[A], f io.Kleisli[A, B]) IOOption[A] {
-	return ChainFirstIOK(f)(first)
+	return fromio.MonadChainFirstIOK(
+		MonadChain[A, A],
+		MonadMap[B, A],
+		FromIO[B],
+		first,
+		f,
+	)
 }
 
 // ChainFirstIOK runs the monad returned by the function but returns the result of the original monad
