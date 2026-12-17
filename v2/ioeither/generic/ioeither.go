@@ -92,7 +92,7 @@ func FromIO[GA ~func() either.Either[E, A], GR ~func() A, E, A any](mr GR) GA {
 
 // Deprecated:
 func MonadMap[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A, B any](fa GA, f func(A) B) GB {
-	return Map[GA, GB](f)(fa)
+	return eithert.MonadMap(IO.MonadMap[GA, GB, either.Either[E, A], either.Either[E, B]], fa, f)
 }
 
 // Deprecated:
@@ -102,7 +102,7 @@ func Map[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A, B
 
 // Deprecated:
 func MonadMapTo[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A, B any](fa GA, b B) GB {
-	return MapTo[GA, GB](b)(fa)
+	return MonadMap[GA, GB](fa, F.Constant1[A](b))
 }
 
 // Deprecated:
@@ -112,7 +112,7 @@ func MapTo[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A,
 
 // Deprecated:
 func MonadChain[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A, B any](fa GA, f func(A) GB) GB {
-	return Chain[GA](f)(fa)
+	return eithert.MonadChain(IO.MonadChain[GA, GB, either.Either[E, A], either.Either[E, B]], IO.MonadOf[GB, either.Either[E, B]], fa, f)
 }
 
 // Deprecated:
@@ -121,7 +121,7 @@ func Chain[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A,
 }
 
 func MonadChainTo[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A, B any](fa GA, fb GB) GB {
-	return ChainTo[GA](fb)(fa)
+	return MonadChain(fa, F.Constant1[A](fb))
 }
 
 func ChainTo[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A, B any](fb GB) func(GA) GB {
@@ -130,12 +130,22 @@ func ChainTo[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, 
 
 // Deprecated:
 func MonadChainEitherK[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A, B any](ma GA, f func(A) either.Either[E, B]) GB {
-	return ChainEitherK[GA, GB](f)(ma)
+	return FE.MonadChainEitherK(
+		MonadChain[GA, GB, E, A, B],
+		FromEither[GB, E, B],
+		ma,
+		f,
+	)
 }
 
 // Deprecated:
 func MonadChainIOK[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], GR ~func() B, E, A, B any](ma GA, f func(A) GR) GB {
-	return ChainIOK[GA, GB](f)(ma)
+	return FI.MonadChainIOK(
+		MonadChain[GA, GB, E, A, B],
+		FromIO[GB, GR, E, B],
+		ma,
+		f,
+	)
 }
 
 func ChainIOK[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], GR ~func() B, E, A, B any](f func(A) GR) func(GA) GB {
@@ -157,7 +167,10 @@ func ChainEitherK[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B]
 
 // Deprecated:
 func MonadAp[GB ~func() either.Either[E, B], GAB ~func() either.Either[E, func(A) B], GA ~func() either.Either[E, A], E, A, B any](mab GAB, ma GA) GB {
-	return Ap[GB, GAB](ma)(mab)
+	return eithert.MonadAp(
+		IO.MonadAp[GA, GB, func() func(either.Either[E, A]) either.Either[E, B], either.Either[E, A], either.Either[E, B]],
+		IO.MonadMap[GAB, func() func(either.Either[E, A]) either.Either[E, B], either.Either[E, func(A) B], func(either.Either[E, A]) either.Either[E, B]],
+		mab, ma)
 }
 
 // Deprecated:
@@ -170,7 +183,10 @@ func Ap[GB ~func() either.Either[E, B], GAB ~func() either.Either[E, func(A) B],
 
 // Deprecated:
 func MonadApSeq[GB ~func() either.Either[E, B], GAB ~func() either.Either[E, func(A) B], GA ~func() either.Either[E, A], E, A, B any](mab GAB, ma GA) GB {
-	return ApSeq[GB, GAB](ma)(mab)
+	return eithert.MonadAp(
+		IO.MonadApSeq[GA, GB, func() func(either.Either[E, A]) either.Either[E, B], either.Either[E, A], either.Either[E, B]],
+		IO.MonadMap[GAB, func() func(either.Either[E, A]) either.Either[E, B], either.Either[E, func(A) B], func(either.Either[E, A]) either.Either[E, B]],
+		mab, ma)
 }
 
 // Deprecated:
@@ -183,7 +199,10 @@ func ApSeq[GB ~func() either.Either[E, B], GAB ~func() either.Either[E, func(A) 
 
 // Deprecated:
 func MonadApPar[GB ~func() either.Either[E, B], GAB ~func() either.Either[E, func(A) B], GA ~func() either.Either[E, A], E, A, B any](mab GAB, ma GA) GB {
-	return ApPar[GB, GAB](ma)(mab)
+	return eithert.MonadAp(
+		IO.MonadApPar[GA, GB, func() func(either.Either[E, A]) either.Either[E, B], either.Either[E, A], either.Either[E, B]],
+		IO.MonadMap[GAB, func() func(either.Either[E, A]) either.Either[E, B], either.Either[E, func(A) B], func(either.Either[E, A]) either.Either[E, B]],
+		mab, ma)
 }
 
 // Deprecated:
@@ -196,12 +215,15 @@ func ApPar[GB ~func() either.Either[E, B], GAB ~func() either.Either[E, func(A) 
 
 // Deprecated:
 func Flatten[GA ~func() either.Either[E, A], GAA ~func() either.Either[E, GA], E, A any](mma GAA) GA {
-	return Chain[GAA](F.Identity[GA])(mma)
+	return MonadChain(mma, F.Identity[GA])
 }
 
 // Deprecated:
 func TryCatch[GA ~func() either.Either[E, A], E, A any](f func() (A, error), onThrow func(error) E) GA {
-	return MapLeft[func() either.Either[error, A], GA](onThrow)(TryCatchError[func() either.Either[error, A]](f))
+	return MakeIO(func() either.Either[E, A] {
+		a, err := f()
+		return either.TryCatch(a, err, onThrow)
+	})
 }
 
 // Deprecated:
@@ -220,7 +242,11 @@ func Memoize[GA ~func() either.Either[E, A], E, A any](ma GA) GA {
 
 // Deprecated:
 func MonadMapLeft[GA1 ~func() either.Either[E1, A], GA2 ~func() either.Either[E2, A], E1, E2, A any](fa GA1, f func(E1) E2) GA2 {
-	return MapLeft[GA1, GA2](f)(fa)
+	return eithert.MonadMapLeft(
+		IO.MonadMap[GA1, GA2, either.Either[E1, A], either.Either[E2, A]],
+		fa,
+		f,
+	)
 }
 
 // Deprecated:
@@ -235,19 +261,34 @@ func MapLeft[GA1 ~func() either.Either[E1, A], GA2 ~func() either.Either[E2, A],
 //
 // Deprecated:
 func Delay[GA ~func() either.Either[E, A], E, A any](delay time.Duration) func(GA) GA {
-	return IO.Delay[GA](delay)
+	// direct closure: delegating to IO.Delay allocates more per call
+	return func(ga GA) GA {
+		return func() either.Either[E, A] {
+			time.Sleep(delay)
+			return ga()
+		}
+	}
 }
 
 // After creates an operation that passes after the given [time.Time]
 //
 // Deprecated:
 func After[GA ~func() either.Either[E, A], E, A any](timestamp time.Time) func(GA) GA {
-	return IO.After[GA](timestamp)
+	// direct closure: delegating to IO.After allocates more per call
+	return func(ga GA) GA {
+		return func() either.Either[E, A] {
+			// wait as long as necessary
+			if current := time.Now(); current.Before(timestamp) {
+				time.Sleep(timestamp.Sub(current))
+			}
+			return ga()
+		}
+	}
 }
 
 // Deprecated:
 func MonadBiMap[GA ~func() either.Either[E1, A], GB ~func() either.Either[E2, B], E1, E2, A, B any](fa GA, f func(E1) E2, g func(A) B) GB {
-	return BiMap[GA, GB](f, g)(fa)
+	return eithert.MonadBiMap(IO.MonadMap[GA, GB, either.Either[E1, A], either.Either[E2, B]], fa, f, g)
 }
 
 // BiMap maps a pair of functions over the two type arguments of the bifunctor.
@@ -265,7 +306,7 @@ func Fold[GA ~func() either.Either[E, A], GB ~func() B, E, A, B any](onLeft func
 }
 
 func MonadFold[GA ~func() either.Either[E, A], GB ~func() B, E, A, B any](ma GA, onLeft func(E) GB, onRight func(A) GB) GB {
-	return Fold[GA](onLeft, onRight)(ma)
+	return eithert.FoldE(IO.MonadChain[GA, GB, either.Either[E, A], B], ma, onLeft, onRight)
 }
 
 // GetOrElse extracts the value or maps the error
@@ -277,7 +318,12 @@ func GetOrElse[GA ~func() either.Either[E, A], GB ~func() A, E, A any](onLeft fu
 //
 // Deprecated:
 func MonadChainFirst[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], E, A, B any](ma GA, f func(A) GB) GA {
-	return ChainFirst[GA](f)(ma)
+	return C.MonadChainFirst(
+		MonadChain[GA, GA, E, A, A],
+		MonadMap[GB, GA, E, B, A],
+		ma,
+		f,
+	)
 }
 
 // ChainFirst runs the monad returned by the function but returns the result of the original monad
@@ -295,7 +341,13 @@ func ChainFirst[GA ~func() either.Either[E, A], GB ~func() either.Either[E, B], 
 //
 // Deprecated:
 func MonadChainFirstIOK[GA ~func() either.Either[E, A], GIOB ~func() B, E, A, B any](first GA, f func(A) GIOB) GA {
-	return ChainFirstIOK[GA](f)(first)
+	return FI.MonadChainFirstIOK(
+		MonadChain[GA, GA, E, A, A],
+		MonadMap[func() either.Either[E, B], GA, E, B, A],
+		FromIO[func() either.Either[E, B], GIOB, E, B],
+		first,
+		f,
+	)
 }
 
 // ChainFirstIOK runs the monad returned by the function but returns the result of the original monad
@@ -314,7 +366,13 @@ func ChainFirstIOK[GA ~func() either.Either[E, A], GIOB ~func() B, E, A, B any](
 //
 // Deprecated:
 func MonadChainFirstEitherK[GA ~func() either.Either[E, A], E, A, B any](first GA, f func(A) either.Either[E, B]) GA {
-	return ChainFirstEitherK[GA](f)(first)
+	return FE.MonadChainFirstEitherK(
+		MonadChain[GA, GA, E, A, A],
+		MonadMap[func() either.Either[E, B], GA, E, B, A],
+		FromEither[func() either.Either[E, B], E, B],
+		first,
+		f,
+	)
 }
 
 // ChainFirstEitherK runs the monad returned by the function but returns the result of the original monad
@@ -372,7 +430,7 @@ func Alt[LAZY ~func() GIOA, GIOA ~func() either.Either[E, A], E, A any](second L
 
 // Deprecated:
 func MonadFlap[GEAB ~func() either.Either[E, func(A) B], GEB ~func() either.Either[E, B], E, B, A any](fab GEAB, a A) GEB {
-	return Flap[GEAB, GEB](a)(fab)
+	return FC.MonadFlap(MonadMap[GEAB, GEB], fab, a)
 }
 
 // Deprecated:
