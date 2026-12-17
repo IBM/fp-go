@@ -23,8 +23,16 @@ func entryName(entry ContextEntry) string {
 }
 
 // contextPath renders a validation context as a dot separated path.
+// It writes into a builder directly: joining a mapped slice allocates the intermediate slice.
 func contextPath(ctx Context) string {
-	return strings.Join(A.MonadMap(ctx, entryName), ".")
+	var path strings.Builder
+	for i, entry := range ctx {
+		if i > 0 {
+			path.WriteString(".")
+		}
+		path.WriteString(entryName(entry))
+	}
+	return path.String()
 }
 
 // Error implements the error interface for ValidationError.
@@ -243,7 +251,13 @@ func Failures[T any](err Errors) Validation[T] {
 //	fail := FailureWithMessage[int]("abc", "expected integer")
 //	result := fail([]ContextEntry{{Key: "age", Type: "int"}})
 func FailureWithMessage[T any](value any, message string) Reader[Context, Validation[T]] {
-	return FailureWithError[T](value, message)(nil)
+	return func(context Context) Validation[T] {
+		return Failures[T](A.Of(&ValidationError{
+			Value:    value,
+			Context:  context,
+			Messsage: message,
+		}))
+	}
 }
 
 // FailureWithError creates a validation failure with a custom message and underlying cause.

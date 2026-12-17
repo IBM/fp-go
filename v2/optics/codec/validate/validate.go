@@ -303,7 +303,13 @@ func OfLazy[I, A any](fa Lazy[A]) Validate[I, A] {
 //   - Only applies the function to successful validations
 //   - Satisfies the functor laws: composition and identity
 func MonadMap[I, A, B any](fa Validate[I, A], f func(A) B) Validate[I, B] {
-	return Map[I](f)(fa)
+	return readert.MonadMap[
+		Validate[I, A],
+		Validate[I, B]](
+		decode.MonadMap,
+		fa,
+		f,
+	)
 }
 
 // Map creates an operator that transforms validation results.
@@ -659,7 +665,11 @@ func ChainLeft[I, A any](f Kleisli[I, Errors, A]) Operator[I, A, A] {
 //   - MonadAlt: Simplified alternative that ignores error details
 //   - Alt: Curried version of MonadAlt
 func MonadChainLeft[I, A any](fa Validate[I, A], f Kleisli[I, Errors, A]) Validate[I, A] {
-	return ChainLeft(f)(fa)
+	return readert.MonadChain(
+		decode.MonadChainLeft,
+		fa,
+		f,
+	)
 }
 
 // OrElse provides an alternative validation when the primary validation fails.
@@ -1074,5 +1084,5 @@ func Alt[I, A any](second Lazy[Validate[I, A]]) Operator[I, A, A] {
 //   - OrElse: Semantic alias for ChainLeft
 //   - AltMonoid: For combining multiple alternatives with monoid structure
 func MonadAlt[I, A any](first Validate[I, A], second Lazy[Validate[I, A]]) Validate[I, A] {
-	return Alt(second)(first)
+	return MonadChainLeft(first, function.Ignore1of1[Errors](second))
 }
