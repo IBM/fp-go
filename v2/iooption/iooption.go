@@ -20,16 +20,15 @@ import (
 
 	ET "github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/chain"
-	"github.com/IBM/fp-go/v2/internal/fromio"
-	"github.com/IBM/fp-go/v2/internal/optiont"
+	"github.com/IBM/fp-go/v2/internal/parallel"
 	"github.com/IBM/fp-go/v2/io"
-	"github.com/IBM/fp-go/v2/lazy"
 	"github.com/IBM/fp-go/v2/option"
 )
 
 func Of[A any](r A) IOOption[A] {
-	return optiont.Of(io.Of[Option[A]], r)
+	// fused: optiont.Of goes through the io.Of dictionary and does not inline
+	o := option.Of(r)
+	return func() Option[A] { return o }
 }
 
 func Some[A any](r A) IOOption[A] {
@@ -37,7 +36,8 @@ func Some[A any](r A) IOOption[A] {
 }
 
 func None[A any]() IOOption[A] {
-	return optiont.None(io.Of[Option[A]])
+	// fused: optiont.None goes through the io.Of dictionary
+	return func() Option[A] { return option.None[A]() }
 }
 
 func MonadOf[A any](r A) IOOption[A] {
@@ -49,76 +49,95 @@ func FromOption[A any](o Option[A]) IOOption[A] {
 }
 
 func ChainOptionK[A, B any](f func(A) Option[B]) Operator[A, B] {
-	return optiont.ChainOptionK(
-		io.Chain[Option[A], Option[B]],
-		FromOption[B],
-		f,
-	)
+	// fused: optiont.ChainOptionK builds a Fold and a Flow2 closure and an io.Of per run
+	return func(ma IOOption[A]) IOOption[B] {
+		return func() Option[B] {
+			a, ok := option.Unwrap(ma())
+			if !ok {
+				return option.None[B]()
+			}
+			return f(a)
+		}
+	}
 }
 
 func MonadChainIOK[A, B any](ma IOOption[A], f io.Kleisli[A, B]) IOOption[B] {
-	return fromio.MonadChainIOK(
-		MonadChain[A, B],
-		FromIO[B],
-		ma,
-		f,
-	)
+	// fused: fromio.MonadChainIOK composes FromIO with f, one closure per run
+	return func() Option[B] {
+		a, ok := option.Unwrap(ma())
+		if !ok {
+			return option.None[B]()
+		}
+		return option.Some(f(a)())
+	}
 }
 
 func ChainIOK[A, B any](f io.Kleisli[A, B]) Operator[A, B] {
-	return fromio.ChainIOK(
-		Chain[A, B],
-		FromIO[B],
-		f,
-	)
+	return func(ma IOOption[A]) IOOption[B] {
+		return MonadChainIOK(ma, f)
+	}
 }
 
 func FromIO[A any](mr IO[A]) IOOption[A] {
-	return optiont.OfF(io.MonadMap[A, Option[A]], mr)
+	// fused: optiont.OfF goes through the io.MonadMap dictionary
+	return func() Option[A] { return option.Some(mr()) }
 }
 
 func MonadMap[A, B any](fa IOOption[A], f func(A) B) IOOption[B] {
-	return optiont.MonadMap(io.MonadMap[Option[A], Option[B]], fa, f)
+	// fused: optiont.MonadMap builds an option.Map closure on top of io.MonadMap
+	return func() Option[B] { return option.MonadMap(fa(), f) }
 }
 
 func Map[A, B any](f func(A) B) Operator[A, B] {
-	return optiont.Map(io.Map[Option[A], Option[B]], f)
+	return func(fa IOOption[A]) IOOption[B] {
+		return MonadMap(fa, f)
+	}
 }
 
 func MonadChain[A, B any](fa IOOption[A], f Kleisli[A, B]) IOOption[B] {
-	return optiont.MonadChain(io.MonadChain[Option[A], Option[B]], io.MonadOf[Option[B]], fa, f)
+	// fused: optiont.MonadChain builds a Fold closure and an io.Of per None
+	return func() Option[B] {
+		a, ok := option.Unwrap(fa())
+		if !ok {
+			return option.None[B]()
+		}
+		return f(a)()
+	}
 }
 
 func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
-	return optiont.Chain(io.Chain[Option[A], Option[B]], io.Of[Option[B]], f)
+	return func(fa IOOption[A]) IOOption[B] {
+		return MonadChain(fa, f)
+	}
 }
 
+// MonadAp runs mab on the calling goroutine and ma on a new one, like [io.MonadAp].
 func MonadAp[B, A any](mab IOOption[func(A) B], ma IOOption[A]) IOOption[B] {
-	return optiont.MonadAp(
-		io.MonadAp[Option[A], Option[B]],
-		io.MonadMap[Option[func(A) B], func(Option[A]) Option[B]],
-		mab, ma)
+	// fused: optiont.MonadAp maps mab to a curried option.Ap first, one extra closure per run
+	return func() Option[B] {
+		fab, fa := parallel.Run(mab, ma)
+		return option.MonadAp(fab, fa)
+	}
 }
 
 func Ap[B, A any](ma IOOption[A]) Operator[func(A) B, B] {
-	return optiont.Ap(
-		io.Ap[Option[B], Option[A]],
-		io.Map[Option[func(A) B], func(Option[A]) Option[B]],
-		ma)
+	return func(mab IOOption[func(A) B]) IOOption[B] {
+		return MonadAp(mab, ma)
+	}
 }
 
 func ApSeq[B, A any](ma IOOption[A]) Operator[func(A) B, B] {
-	return optiont.Ap(
-		io.ApSeq[Option[B], Option[A]],
-		io.Map[Option[func(A) B], func(Option[A]) Option[B]],
-		ma)
+	// fused: optiont.Ap over io.ApSeq maps mab to a curried option.Ap, one extra closure per run
+	return func(mab IOOption[func(A) B]) IOOption[B] {
+		return func() Option[B] {
+			fab := mab()
+			return option.MonadAp(fab, ma())
+		}
+	}
 }
 
 func ApPar[B, A any](ma IOOption[A]) Operator[func(A) B, B] {
-	return optiont.Ap(
-		io.ApPar[Option[B], Option[A]],
-		io.Map[Option[func(A) B], func(Option[A]) Option[B]],
-		ma)
+	return Ap[B](ma)
 }
 
 func Flatten[A any](mma IOOption[IOOption[A]]) IOOption[A] {
@@ -151,7 +170,16 @@ func Memoize[A any](ma IOOption[A]) IOOption[A] {
 
 // Fold convers an [IOOption] into an [IO]
 func Fold[A, B any](onNone IO[B], onSome io.Kleisli[A, B]) func(IOOption[A]) IO[B] {
-	return optiont.MatchE(io.Chain[Option[A], B], function.Constant(onNone), onSome)
+	// fused: optiont.MatchE builds an option.Fold closure on top of io.Chain
+	return func(fa IOOption[A]) IO[B] {
+		return func() B {
+			a, ok := option.Unwrap(fa())
+			if !ok {
+				return onNone()
+			}
+			return onSome(a)()
+		}
+	}
 }
 
 // Defer creates an IO by creating a brand new IO via a generator function, each time
@@ -170,62 +198,63 @@ func FromEither[E, A any](e Either[E, A]) IOOption[A] {
 
 // MonadAlt identifies an associative operation on a type constructor
 func MonadAlt[A any](first, second IOOption[A]) IOOption[A] {
-	return optiont.MonadAlt(
-		io.MonadOf[Option[A]],
-		io.MonadChain[Option[A], Option[A]],
-
-		first,
-		lazy.Of(second),
-	)
+	// fused: optiont.MonadAlt builds a Fold, a Flow2 and an io.Of closure per run
+	return func() Option[A] {
+		if o := first(); option.IsSome(o) {
+			return o
+		}
+		return second()
+	}
 }
 
 // Alt identifies an associative operation on a type constructor
 func Alt[A any](second IOOption[A]) Operator[A, A] {
-	return optiont.OrElse(
-		io.Chain[Option[A], Option[A]],
-		io.Of[Option[A]],
-		lazy.Of(second),
-	)
+	return func(first IOOption[A]) IOOption[A] {
+		return MonadAlt(first, second)
+	}
 }
 
 // MonadChainFirst runs the monad returned by the function but returns the result of the original monad
 func MonadChainFirst[A, B any](ma IOOption[A], f Kleisli[A, B]) IOOption[A] {
-	return chain.MonadChainFirst(
-		MonadChain[A, A],
-		MonadMap[B, A],
-		ma,
-		f,
-	)
+	// fused: chain.MonadChainFirst builds a MonadMap and a constant closure per run
+	return func() Option[A] {
+		o := ma()
+		a, ok := option.Unwrap(o)
+		if !ok {
+			return o
+		}
+		if !option.IsSome(f(a)()) {
+			return option.None[A]()
+		}
+		return o
+	}
 }
 
 // ChainFirst runs the monad returned by the function but returns the result of the original monad
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return chain.ChainFirst(
-		Chain[A, A],
-		Map[B, A],
-		f,
-	)
+	return func(ma IOOption[A]) IOOption[A] {
+		return MonadChainFirst(ma, f)
+	}
 }
 
 // MonadChainFirstIOK runs the monad returned by the function but returns the result of the original monad
 func MonadChainFirstIOK[A, B any](first IOOption[A], f io.Kleisli[A, B]) IOOption[A] {
-	return fromio.MonadChainFirstIOK(
-		MonadChain[A, A],
-		MonadMap[B, A],
-		FromIO[B],
-		first,
-		f,
-	)
+	// fused: fromio.MonadChainFirstIOK builds FromIO, MonadMap and constant closures per run
+	return func() Option[A] {
+		o := first()
+		a, ok := option.Unwrap(o)
+		if ok {
+			f(a)()
+		}
+		return o
+	}
 }
 
 // ChainFirstIOK runs the monad returned by the function but returns the result of the original monad
 func ChainFirstIOK[A, B any](f io.Kleisli[A, B]) Operator[A, A] {
-	return fromio.ChainFirstIOK(
-		Chain[A, A],
-		Map[B, A],
-		FromIO[B],
-		f,
-	)
+	return func(first IOOption[A]) IOOption[A] {
+		return MonadChainFirstIOK(first, f)
+	}
 }
 
 // MonadTapIOK is an alias for [MonadChainFirstIOK]. It executes an IO side

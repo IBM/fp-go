@@ -17,9 +17,8 @@ package iooption
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/apply"
-	"github.com/IBM/fp-go/v2/internal/chain"
-	"github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/internal/parallel"
+	"github.com/IBM/fp-go/v2/option"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -75,12 +74,20 @@ func Bind[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[S1, T],
 ) Operator[S1, S2] {
-	return chain.Bind(
-		Chain[S1, S2],
-		Map[T, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind builds a Map and a setter closure per run
+	return func(ma IOOption[S1]) IOOption[S2] {
+		return func() Option[S2] {
+			s1, ok := option.Unwrap(ma())
+			if !ok {
+				return option.None[S2]()
+			}
+			t, ok := option.Unwrap(f(s1)())
+			if !ok {
+				return option.None[S2]()
+			}
+			return option.Some(setter(t)(s1))
+		}
+	}
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
@@ -88,11 +95,16 @@ func Let[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[S1, S2] {
-	return functor.Let(
-		Map[S1, S2],
-		setter,
-		f,
-	)
+	// fused: functor.Let builds a Map over a composed closure
+	return func(ma IOOption[S1]) IOOption[S2] {
+		return func() Option[S2] {
+			s1, ok := option.Unwrap(ma())
+			if !ok {
+				return option.None[S2]()
+			}
+			return option.Some(setter(f(s1))(s1))
+		}
+	}
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -100,21 +112,14 @@ func LetTo[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[S1, S2] {
-	return functor.LetTo(
-		Map[S1, S2],
-		setter,
-		b,
-	)
+	return Map(setter(b))
 }
 
 // BindTo initializes a new state [S1] from a value [T]
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) Operator[T, S1] {
-	return chain.BindTo(
-		Map[T, S1],
-		setter,
-	)
+	return Map(setter)
 }
 
 func BindToP[S1, T any](
@@ -160,12 +165,21 @@ func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa IOOption[T],
 ) Operator[S1, S2] {
-	return apply.ApS(
-		Ap[S2, T],
-		Map[S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// fused: apply.ApS maps to a curried setter and runs Ap on top, two closures per run
+	return func(ma IOOption[S1]) IOOption[S2] {
+		return func() Option[S2] {
+			os1, ot := parallel.Run(ma, fa)
+			s1, ok := option.Unwrap(os1)
+			if !ok {
+				return option.None[S2]()
+			}
+			t, ok := option.Unwrap(ot)
+			if !ok {
+				return option.None[S2]()
+			}
+			return option.Some(setter(t)(s1))
+		}
+	}
 }
 
 // ApSL attaches a value to a context using a lens-based setter.
