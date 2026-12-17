@@ -30,7 +30,6 @@ import (
 	"github.com/IBM/fp-go/v2/internal/common"
 	J "github.com/IBM/fp-go/v2/json"
 	"github.com/IBM/fp-go/v2/option"
-	"github.com/IBM/fp-go/v2/result"
 	S "github.com/IBM/fp-go/v2/string"
 )
 
@@ -216,7 +215,8 @@ func InstanceOf[T any]() Prism[any, T] {
 //   - Safely handling user-provided date inputs
 func ParseDate(layout string) Prism[string, time.Time] {
 	return MakePrismWithName(
-		F.Flow2(result.Curry2(time.Parse)(layout), result.ToOption[time.Time]),
+		// direct closure over getFromEither: currying time.Parse adds a layer per call
+		getFromEither(func(s string) (time.Time, error) { return time.Parse(layout, s) }),
 		F.Bind2nd(time.Time.Format, layout),
 		"PrismParseDate",
 	)
@@ -564,40 +564,37 @@ func (m Match) Group(n int) string {
 // Note: This prism is bijective - you can always reconstruct the original
 // string from a Match, making it suitable for round-trip transformations.
 func RegexMatcher(re *regexp.Regexp) Prism[string, Match] {
+	noMatch := option.None[Match]()
+
 	return MakePrismWithName(
-		matchWith(re, func(s string, loc []int) Match {
-			return Match{
+		// String -> Option[Match]
+		func(s string) Option[Match] {
+			loc := re.FindStringSubmatchIndex(s)
+			if loc == nil {
+				return noMatch
+			}
+
+			// Extract all capture groups
+			groups := make([]string, 0, len(loc)/2)
+			for i := 0; i < len(loc); i += 2 {
+				if loc[i] >= 0 {
+					groups = append(groups, s[loc[i]:loc[i+1]])
+				} else {
+					groups = append(groups, "")
+				}
+			}
+
+			match := Match{
 				Before: s[:loc[0]],
-				Groups: A.MakeBy(len(loc)/2, submatch(s, loc)),
+				Groups: groups,
 				After:  s[loc[1]:],
 			}
-		}),
+
+			return option.Some(match)
+		},
 		Match.Reconstruct,
 		fmt.Sprintf("PrismRegex[%s]", re),
 	)
-}
-
-// matchWith returns an option Kleisli arrow that finds the leftmost match of re in a string
-// and converts the string together with the submatch indices of that match using f.
-func matchWith[T any](re *regexp.Regexp, f func(string, []int) T) option.Kleisli[string, T] {
-	return func(s string) Option[T] {
-		return F.Pipe2(
-			re.FindStringSubmatchIndex(s),
-			option.FromPredicate(A.IsNonEmpty[int]),
-			option.Map(F.Bind1st(f, s)),
-		)
-	}
-}
-
-// submatch returns the text of the i-th capture group given the submatch indices loc,
-// or the empty string if the group did not participate in the match.
-func submatch(s string, loc []int) func(int) string {
-	return func(i int) string {
-		if loc[2*i] < 0 {
-			return ""
-		}
-		return s[loc[2*i]:loc[2*i+1]]
-	}
 }
 
 // NamedMatch represents a regex match result with named capture groups.
@@ -709,30 +706,45 @@ func (nm NamedMatch) Reconstruct() string {
 // are not included. The Full field always contains the complete matched text.
 func RegexNamedMatcher(re *regexp.Regexp) Prism[string, NamedMatch] {
 	names := re.SubexpNames()
+	noMatch := option.None[NamedMatch]()
 
 	return MakePrism(
-		matchWith(re, func(s string, loc []int) NamedMatch {
+		func(s string) Option[NamedMatch] {
+			loc := re.FindStringSubmatchIndex(s)
+			if loc == nil {
+				return noMatch
+			}
+
 			groups := make(map[string]string)
 			for i := 1; i < len(loc)/2; i++ {
 				if S.IsNonEmpty(names[i]) && loc[2*i] >= 0 {
-					groups[names[i]] = submatch(s, loc)(i)
+					groups[names[i]] = s[loc[2*i]:loc[2*i+1]]
 				}
 			}
-			return NamedMatch{
+
+			match := NamedMatch{
 				Before: s[:loc[0]],
 				Groups: groups,
 				Full:   s[loc[0]:loc[1]],
 				After:  s[loc[1]:],
 			}
-		}),
+
+			return option.Some(match)
+		},
 		NamedMatch.Reconstruct,
 	)
 }
 
 // getFromEither lifts a function returning a value and an error into an option Kleisli arrow,
 // discarding the error.
-func getFromEither[T, B any](f func(T) (B, error)) option.Kleisli[T, B] {
-	return F.Flow2(result.Eitherize1(f), result.ToOption[B])
+func getFromEither[A, B any](f func(A) (B, error)) func(A) Option[B] {
+	return func(a A) Option[B] {
+		b, err := f(a)
+		if err != nil {
+			return option.None[B]()
+		}
+		return option.Of(b)
+	}
 }
 
 func atoi64(s string) (int64, error) {
@@ -877,12 +889,12 @@ func atof64(s string) (float64, error) {
 	return strconv.ParseFloat(s, 64)
 }
 
-func atof32(s string) (float64, error) {
-	return strconv.ParseFloat(s, 32)
-}
-
-func toFloat32(f float64) float32 {
-	return float32(f)
+func atof32(s string) (float32, error) {
+	f32, err := strconv.ParseFloat(s, 32)
+	if err != nil {
+		return 0, err
+	}
+	return float32(f32), nil
 }
 
 func f32toa(f float32) string {
@@ -934,7 +946,7 @@ func f64toa(f float64) string {
 //
 //go:inline
 func ParseFloat32() Prism[string, float32] {
-	return MakePrismWithName(F.Flow2(getFromEither(atof32), option.Map(toFloat32)), f32toa, "ParseFloat32")
+	return MakePrismWithName(getFromEither(atof32), f32toa, "ParseFloat32")
 }
 
 // ParseFloat64 creates a prism for parsing and formatting 64-bit floating-point numbers.

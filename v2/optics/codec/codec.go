@@ -170,10 +170,14 @@ func validateFromIs[A, I any](
 }
 
 func isFromValidate[T, I any](val Validate[I, T]) ReaderResult[any, T] {
-	return F.Flow2(
-		result.ToType[I](F.Constant1[any](errors.New("invalid input type"))),
-		result.Chain(F.Flow3(val, reader.Read[Validation[T]](emptyContext), validation.ToResult[T])),
-	)
+	invalidType := result.Left[T](errors.New("invalid input type"))
+	return func(u any) Result[T] {
+		i, ok := u.(I)
+		if !ok {
+			return invalidType
+		}
+		return validation.ToResult(val(i)(emptyContext))
+	}
 }
 
 // Nil creates a Type that validates nil values.
@@ -322,7 +326,21 @@ func validateArrayFromArray[T, O, I any](item Type[T, O, I]) Validate[[]I, []T] 
 }
 
 func validateArray[T, O any](item Type[T, O, any]) Validate[any, []T] {
-	fromArray := validateArrayFromArray(item)
+
+	appendErrors := F.Flow2(
+		A.Concat,
+		pair.MapHead[[]T, validation.Errors],
+	)
+
+	appendValues := F.Flow2(
+		A.Push,
+		pair.MapTail[validation.Errors, []T],
+	)
+
+	itemName := item.Name()
+
+	zero := pair.Zero[validation.Errors, []T]()
+
 	return func(i any) Decode[Context, []T] {
 
 		res, ok := i.([]T)
@@ -338,8 +356,20 @@ func validateArray[T, O any](item Type[T, O, any]) Validate[any, []T] {
 
 		switch kind {
 		case reflect.Array, reflect.Slice, reflect.String:
+
 			return func(c Context) Validation[[]T] {
-				return fromArray(R.Map(reflect.Value.Interface)(val))(c)
+
+				return F.Pipe1(
+					R.MonadReduceWithIndex(val, func(i int, p validationPair[[]T], v reflect.Value) validationPair[[]T] {
+						vIface := v.Interface()
+						return either.MonadFold(
+							item.Validate(vIface)(appendContext[any](strconv.Itoa(i), itemName)(vIface)(c)),
+							appendErrors,
+							appendValues,
+						)(p)
+					}, zero),
+					pairToValidation,
+				)
 			}
 		default:
 			return validation.FailureWithMessage[[]T](val, fmt.Sprintf("type %s is not iterable", kind))
