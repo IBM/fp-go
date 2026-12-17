@@ -16,47 +16,58 @@
 package ioeither
 
 import (
-	"github.com/IBM/fp-go/v2/internal/apply"
+	"github.com/IBM/fp-go/v2/either"
+	"github.com/IBM/fp-go/v2/internal/parallel"
 )
 
 // MonadApFirst combines two effectful actions, keeping only the result of the first.
 func MonadApFirst[A, E, B any](first IOEither[E, A], second IOEither[E, B]) IOEither[E, A] {
-	return apply.MonadApFirst(
-		MonadAp[A, E, B],
-		MonadMap[E, A, func(B) A],
+	// fused: apply.MonadApFirst builds a Map and a curried closure per run;
+	// same as MonadAp(MonadMap(first, ...), second): first runs on the calling
+	// goroutine, second on a new one, the Left of first wins
+	return func() Either[E, A] {
+		ea, eb := parallel.Run(first, second)
+		return apFirst(ea, eb)
+	}
+}
 
-		first,
-		second,
-	)
+// apFirst keeps a, unless a or b is a Left (the one of a wins).
+func apFirst[E, A, B any](ea Either[E, A], eb Either[E, B]) Either[E, A] {
+	_, e := either.Unwrap(eb)
+	if either.IsRight(ea) && either.IsLeft(eb) {
+		return either.Left[A](e)
+	}
+	return ea
 }
 
 // ApFirst combines two effectful actions, keeping only the result of the first.
 func ApFirst[A, E, B any](second IOEither[E, B]) Operator[E, A, A] {
-	return apply.ApFirst(
-		Ap[A, E, B],
-		Map[E, A, func(B) A],
-
-		second,
-	)
+	return func(first IOEither[E, A]) IOEither[E, A] {
+		return MonadApFirst(first, second)
+	}
 }
 
 // MonadApSecond combines two effectful actions, keeping only the result of the second.
 func MonadApSecond[A, E, B any](first IOEither[E, A], second IOEither[E, B]) IOEither[E, B] {
-	return apply.MonadApSecond(
-		MonadAp[B, E, B],
-		MonadMap[E, A, func(B) B],
+	// fused: see MonadApFirst
+	return func() Either[E, B] {
+		ea, eb := parallel.Run(first, second)
+		return apSecond(ea, eb)
+	}
+}
 
-		first,
-		second,
-	)
+// apSecond keeps b, unless a or b is a Left (the one of a wins).
+func apSecond[E, A, B any](ea Either[E, A], eb Either[E, B]) Either[E, B] {
+	_, e := either.Unwrap(ea)
+	if either.IsLeft(ea) {
+		return either.Left[B](e)
+	}
+	return eb
 }
 
 // ApSecond combines two effectful actions, keeping only the result of the second.
 func ApSecond[A, E, B any](second IOEither[E, B]) Operator[E, A, B] {
-	return apply.ApSecond(
-		Ap[B, E, B],
-		Map[E, A, func(B) B],
-
-		second,
-	)
+	return func(first IOEither[E, A]) IOEither[E, B] {
+		return MonadApSecond(first, second)
+	}
 }

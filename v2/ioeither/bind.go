@@ -16,11 +16,10 @@
 package ioeither
 
 import (
+	"github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/apply"
-	"github.com/IBM/fp-go/v2/internal/chain"
 	L "github.com/IBM/fp-go/v2/internal/common"
-	"github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/internal/parallel"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -36,7 +35,7 @@ import (
 func Do[E, S any](
 	empty S,
 ) IOEither[E, S] {
-	return Of[E](empty)
+	return FromEither(either.Right[E](empty))
 }
 
 // Bind attaches the result of a computation to a context [S1] to produce a context [S2].
@@ -80,12 +79,22 @@ func Bind[E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[E, S1, T],
 ) Operator[E, S1, S2] {
-	return chain.Bind(
-		Chain[E, S1, S2],
-		Map[E, T, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind composes Chain, Map and a setter closure per run
+	return func(fa IOEither[E, S1]) IOEither[E, S2] {
+		return func() Either[E, S2] {
+			es1 := fa()
+			s1, e := either.Unwrap(es1)
+			if either.IsLeft(es1) {
+				return either.Left[S2](e)
+			}
+			et := f(s1)()
+			t, e := either.Unwrap(et)
+			if either.IsLeft(et) {
+				return either.Left[S2](e)
+			}
+			return either.Right[E](setter(t)(s1))
+		}
+	}
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
@@ -93,11 +102,17 @@ func Let[E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[E, S1, S2] {
-	return functor.Let(
-		Map[E, S1, S2],
-		setter,
-		f,
-	)
+	// fused: functor.Let composes Map with a setter closure
+	return func(fa IOEither[E, S1]) IOEither[E, S2] {
+		return func() Either[E, S2] {
+			es1 := fa()
+			s1, e := either.Unwrap(es1)
+			if either.IsLeft(es1) {
+				return either.Left[S2](e)
+			}
+			return either.Right[E](setter(f(s1))(s1))
+		}
+	}
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -105,21 +120,14 @@ func LetTo[E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[E, S1, S2] {
-	return functor.LetTo(
-		Map[E, S1, S2],
-		setter,
-		b,
-	)
+	return Map[E](setter(b))
 }
 
 // BindTo initializes a new state [S1] from a value [T]
 func BindTo[E, S1, T any](
 	setter func(T) S1,
 ) Operator[E, T, S1] {
-	return chain.BindTo(
-		Map[E, T, S1],
-		setter,
-	)
+	return Map[E](setter)
 }
 
 // ApS attaches a value to a context [S1] to produce a context [S2] by considering
@@ -159,12 +167,23 @@ func ApS[E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa IOEither[E, T],
 ) Operator[E, S1, S2] {
-	return apply.ApS(
-		Ap[S2, E, T],
-		Map[E, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// fused: apply.ApS composes Ap and Map with a flipped setter closure;
+	// same as MonadAp(MonadMap(fs, flip(setter)), fa): fs runs on the calling
+	// goroutine, fa on a new one, the Left of fs wins
+	return func(fs IOEither[E, S1]) IOEither[E, S2] {
+		return func() Either[E, S2] {
+			es1, et := parallel.Run(fs, fa)
+			s1, e := either.Unwrap(es1)
+			if either.IsLeft(es1) {
+				return either.Left[S2](e)
+			}
+			t, e := either.Unwrap(et)
+			if either.IsLeft(et) {
+				return either.Left[S2](e)
+			}
+			return either.Right[E](setter(t)(s1))
+		}
+	}
 }
 
 // ApSL attaches a value to a context using a lens-based setter.
