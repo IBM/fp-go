@@ -164,7 +164,7 @@ func Second[A, B any](fa Pair[A, B]) B {
 //
 //go:inline
 func MonadMapHead[B, A, A1 any](fa Pair[A, B], f func(A) A1) Pair[A1, B] {
-	return MonadBiMap(fa, f, F.Identity[B])
+	return MakePair(f(Head(fa)), Tail(fa))
 }
 
 // MonadMap maps a function over the tail value of the pair (alias for [MonadMapTail]).
@@ -190,7 +190,7 @@ func MonadMap[A, B, B1 any](fa Pair[A, B], f func(B) B1) Pair[A, B1] {
 //
 //go:inline
 func MonadMapTail[A, B, B1 any](fa Pair[A, B], f func(B) B1) Pair[A, B1] {
-	return MonadBiMap(fa, F.Identity[A], f)
+	return MakePair(Head(fa), f(Tail(fa)))
 }
 
 // MonadBiMap maps functions over both the head and tail values of the pair.
@@ -285,7 +285,9 @@ func BiMap[A, B, A1, B1 any](f func(A) A1, g func(B) B1) func(Pair[A, B]) Pair[A
 //
 //go:inline
 func MonadChainHead[B, A, A1 any](sg Semigroup[B], fa Pair[A, B], f func(A) Pair[A1, B]) Pair[A1, B] {
-	return Swap(MonadChainTail(sg, Swap(fa), F.Flow2(f, Swap[A1, B])))
+	// direct: the Swap/MonadChainTail/Flow2 composition builds a closure per call
+	fb := f(Head(fa))
+	return MakePair(Head(fb), sg.Concat(Tail(fa), Tail(fb)))
 }
 
 // MonadChainTail chains a function over the tail value, combining head values using a semigroup.
