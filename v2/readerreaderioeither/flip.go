@@ -16,8 +16,11 @@
 package readerreaderioeither
 
 import (
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/readert"
+	"github.com/IBM/fp-go/v2/ioeither"
 	"github.com/IBM/fp-go/v2/reader"
+	"github.com/IBM/fp-go/v2/readerio"
 	"github.com/IBM/fp-go/v2/readerioeither"
 )
 
@@ -177,10 +180,16 @@ func SequenceReader[R1, R2, C, E, A any](ma ReaderReaderIOEither[R2, C, E, Reade
 //	sequenced := SequenceReaderIO(original)
 //	result := sequenced(Logger{Level: "INFO"})(Config{FilePath: "/data"})(Context{TraceID: "abc"})()
 func SequenceReaderIO[R1, R2, C, E, A any](ma ReaderReaderIOEither[R2, C, E, ReaderIO[R1, A]]) Kleisli[R2, C, E, R1, A] {
-	return readert.SequenceReader(
-		readerioeither.ChainIOK[C, E, ReaderIO[R1, A], A],
-		ma,
-	)
+	// direct closures: readert.SequenceReader with ChainIOK allocates more per run
+	return func(r1 R1) ReaderReaderIOEither[R2, C, E, A] {
+		rd := ioeither.ChainIOK[E](readerio.Read[A](r1))
+		return func(r2 R2) ReaderIOEither[C, E, A] {
+			return F.Pipe1(
+				ma(r2),
+				reader.Map[C](rd),
+			)
+		}
+	}
 }
 
 // Traverse transforms a ReaderReaderIOEither computation by applying a function that produces

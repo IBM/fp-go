@@ -20,7 +20,6 @@ import (
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/ioeither"
-	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readerio"
 	"github.com/IBM/fp-go/v2/readerioeither"
 )
@@ -273,7 +272,12 @@ func Local[S, E, A, B, R1, R2 any](f func(R2) R1) func(StateReaderIOEither[S, R1
 func Asks[
 	S, R, E, A any,
 ](f func(R) StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, A] {
-	return function.Flow2(function.Flip(f), reader.Flatten[R, IOEither[E, Pair[S, A]]])
+	// direct closures: Flow2(Flip(f), reader.Flatten) allocates two closures per run
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(r R) IOEither[E, Pair[S, A]] {
+			return f(r)(s)(r)
+		}
+	}
 }
 
 // FromEitherK lifts an Either-returning function into a Kleisli arrow for StateReaderIOEither.
