@@ -17,9 +17,7 @@ package generic
 
 import (
 	AA "github.com/IBM/fp-go/v2/array/generic"
-	F "github.com/IBM/fp-go/v2/function"
 	L "github.com/IBM/fp-go/v2/internal/common"
-	"github.com/IBM/fp-go/v2/lazy"
 	O "github.com/IBM/fp-go/v2/option"
 )
 
@@ -28,10 +26,15 @@ import (
 // - if the new value is some and the array is empty, it creates a new array with one element
 // - if the new value is some and the array is not empty, it replaces the head
 func AtHead[AS []A, A any]() L.Lens[AS, O.Option[A]] {
-	return L.MakeLensCurriedWithName(AA.Head[AS, A], O.Fold(
-		lazy.Of(F.Constant1[AS](AA.Empty[AS]())),
-		func(v A) L.Endomorphism[AS] {
-			return F.Flow2(AA.UpdateAt[AS](0, v), O.GetOrElse(lazy.Of(AA.Of[AS](v))))
-		},
-	), "Head")
+	// direct setter: the curried Fold/UpdateAt/GetOrElse form allocates several closures per Set
+	return L.MakeLensWithName(AA.Head[AS, A], func(as AS, a O.Option[A]) AS {
+		return O.MonadFold(a, AA.Empty[AS], func(v A) AS {
+			if AA.IsEmpty(as) {
+				return AA.Of[AS](v)
+			}
+			cpy := AA.Copy(as)
+			cpy[0] = v
+			return cpy
+		})
+	}, "Head")
 }
