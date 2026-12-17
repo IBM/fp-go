@@ -128,7 +128,9 @@ func Second[GBC ~func(B) C, GABC ~func(T.Tuple2[A, B]) T.Tuple2[A, C], A, B, C a
 
 // Deprecated:
 func ProMap[GA ~func(E) A, GB ~func(D) B, E, A, D, B any](f func(D) E, g func(A) B) func(GA) GB {
-	return F.Flow2(Local[GA, func(D) A](f), Map[func(D) A, GB](g))
+	return func(fea GA) GB {
+		return MakeReader(F.Flow3(f, fea, g))
+	}
 }
 
 // Local changes the value of the local context during the execution of the action `ma` (similar to `Contravariant`'s
@@ -136,7 +138,9 @@ func ProMap[GA ~func(E) A, GB ~func(D) B, E, A, D, B any](f func(D) E, g func(A)
 //
 // Deprecated:
 func Local[GA1 ~func(R1) A, GA2 ~func(R2) A, R2, R1, A any](f func(R2) R1) func(GA1) GA2 {
-	return Compose[func(R2) R1, GA1, GA2](f)
+	return func(r1 GA1) GA2 {
+		return F.Flow2(f, r1)
+	}
 }
 
 // Deprecated:
