@@ -16,11 +16,20 @@
 package stateio
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/pair"
-	"github.com/IBM/fp-go/v2/reader"
 )
+
+// uncurryState transforms a curried function into an uncurried function that operates on pairs.
+// This is an internal helper function used by WithResource to adapt StateIO computations
+// to work with the IO resource management functions.
+//
+// It converts: func(A) io.Kleisli[S, B] -> io.Kleisli[Pair[S, A], B]
+func uncurryState[S, A, B any](f func(A) io.Kleisli[S, B]) io.Kleisli[Pair[S, A], B] {
+	return func(r Pair[S, A]) IO[B] {
+		return f(pair.Tail(r))(pair.Head(r))
+	}
+}
 
 // WithResource provides safe resource management for StateIO computations.
 // It ensures that resources are properly acquired and released, even if errors occur.
@@ -63,9 +72,11 @@ func WithResource[A, S, RES, ANY any](
 	onCreate StateIO[S, RES],
 	onRelease Kleisli[S, RES, ANY],
 ) Kleisli[S, Kleisli[S, RES, A], A] {
-	// for a given initial state: acquire, then bracket the release (which sees the state after acquisition)
-	bracket := F.Flow2(onCreate, F.Bind2nd(io.WithResource[Pair[S, RES], Pair[S, A], Pair[S, ANY]], pair.Merge(onRelease)))
+	release := uncurryState(onRelease)
 	return func(f Kleisli[S, RES, A]) StateIO[S, A] {
-		return F.Flow2(bracket, reader.Read[IO[Pair[S, A]]](pair.Merge(f)))
+		use := uncurryState(f)
+		return func(s S) IO[Pair[S, A]] {
+			return io.WithResource[Pair[S, RES], Pair[S, A]](onCreate(s), release)(use)
+		}
 	}
 }

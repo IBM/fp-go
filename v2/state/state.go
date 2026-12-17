@@ -17,12 +17,8 @@ package state
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/identity"
-	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/functor"
-	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/pair"
-	"github.com/IBM/fp-go/v2/reader"
 )
 
 // Get returns a State computation that retrieves the current state and returns it as the value.
@@ -53,7 +49,9 @@ func Get[S any]() State[S, S] {
 //
 //go:line
 func Gets[FCT ~func(S) A, A, S any](f FCT) State[S, A] {
-	return MonadMap(Get[S](), f)
+	return func(s S) Pair[S, A] {
+		return pair.MakePair(s, f(s))
+	}
 }
 
 // Put returns a State computation that replaces the current state with a new state.
@@ -100,7 +98,7 @@ func Modify[FCT ~func(S) S, S any](f FCT) State[S, Void] {
 //
 //go:inline
 func Of[S, A any](a A) State[S, A] {
-	return statet.Of[State[S, A]](identity.Of[Pair[S, A]], a)
+	return pair.FromTail[S](a)
 }
 
 // MonadMap transforms the value produced by a State computation using the given function,
@@ -116,7 +114,11 @@ func Of[S, A any](a A) State[S, A] {
 //
 //go:inline
 func MonadMap[S any, FCT ~func(A) B, A, B any](fa State[S, A], f FCT) State[S, B] {
-	return Map[S](f)(fa)
+	// direct closure: the point-free reader.MonadMap(fa, pair.Map(f)) allocates more
+	return func(s S) Pair[S, B] {
+		p := fa(s)
+		return pair.MakePair(pair.Head(p), f(pair.Tail(p)))
+	}
 }
 
 // Map returns a function that transforms the value of a State computation.
@@ -132,7 +134,10 @@ func MonadMap[S any, FCT ~func(A) B, A, B any](fa State[S, A], f FCT) State[S, B
 //
 //go:inline
 func Map[S any, FCT ~func(A) B, A, B any](f FCT) Operator[S, A, B] {
-	return statet.Map[State[S, A], State[S, B]](identity.Map[Pair[S, A], Pair[S, B]], f)
+	// direct closure: the point-free reader.Map(pair.Map(f)) allocates more
+	return func(fa State[S, A]) State[S, B] {
+		return MonadMap(fa, f)
+	}
 }
 
 // MonadChain sequences two State computations, where the second computation depends
@@ -152,7 +157,10 @@ func Map[S any, FCT ~func(A) B, A, B any](f FCT) Operator[S, A, B] {
 //	result := chained(Counter{count: 10})
 //	// result = Pair{head: Counter{count: 15}, tail: 10}
 func MonadChain[S any, FCT ~func(A) State[S, B], A, B any](fa State[S, A], f FCT) State[S, B] {
-	return Chain[S](f)(fa)
+	return func(s S) Pair[S, B] {
+		a := fa(s)
+		return f(pair.Tail(a))(pair.Head(a))
+	}
 }
 
 // Chain returns a function that sequences State computations.
@@ -173,7 +181,7 @@ func MonadChain[S any, FCT ~func(A) State[S, B], A, B any](fa State[S, A], f FCT
 //
 //go:inline
 func Chain[S any, FCT ~func(A) State[S, B], A, B any](f FCT) Operator[S, A, B] {
-	return statet.Chain[State[S, A]](identity.Chain[Pair[S, A], Pair[S, B]], f)
+	return function.Bind2nd(MonadChain[S, FCT, A, B], f)
 }
 
 // MonadAp applies a State computation containing a function to a State computation
@@ -188,7 +196,12 @@ func Chain[S any, FCT ~func(A) State[S, B], A, B any](f FCT) Operator[S, A, B] {
 //	result := MonadAp(fab, fa)(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 5}, tail: 42}
 func MonadAp[B, S, A any](fab State[S, func(A) B], fa State[S, A]) State[S, B] {
-	return Ap[B](fa)(fab)
+	return func(s S) Pair[S, B] {
+		f := fab(s)
+		a := fa(pair.Head(f))
+
+		return pair.MakePair(pair.Head(a), pair.Tail(f)(pair.Tail(a)))
+	}
 }
 
 // Ap returns a function that applies a State computation containing a function
@@ -206,11 +219,7 @@ func MonadAp[B, S, A any](fab State[S, func(A) B], fa State[S, A]) State[S, B] {
 //
 //go:inline
 func Ap[B, S, A any](ga State[S, A]) Operator[S, func(A) B, B] {
-	return statet.Ap[State[S, A], State[S, B], State[S, func(A) B]](
-		identity.Map[Pair[S, A], Pair[S, B]],
-		identity.Chain[Pair[S, func(A) B], Pair[S, B]],
-		ga,
-	)
+	return function.Bind2nd(MonadAp[B, S, A], ga)
 }
 
 // MonadChainFirst sequences two State computations but returns the value from the first
@@ -227,7 +236,12 @@ func Ap[B, S, A any](ga State[S, A]) Operator[S, func(A) B, B] {
 //	result := MonadChainFirst(computation, increment)(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 6}, tail: 42}
 func MonadChainFirst[S any, FCT ~func(A) State[S, B], A, B any](ma State[S, A], f FCT) State[S, A] {
-	return ChainFirst[S](f)(ma)
+	// direct closure: chain.MonadChainFirst allocates per run
+	return func(s S) Pair[S, A] {
+		a := ma(s)
+		b := f(pair.Tail(a))(pair.Head(a))
+		return pair.MakePair(pair.Head(b), pair.Tail(a))
+	}
 }
 
 // ChainFirst returns a function that sequences State computations but keeps the first value.
@@ -243,11 +257,10 @@ func MonadChainFirst[S any, FCT ~func(A) State[S, B], A, B any](ma State[S, A], 
 //	result := computation(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 6}, tail: 42}
 func ChainFirst[S any, FCT ~func(A) State[S, B], A, B any](f FCT) Operator[S, A, A] {
-	return chain.ChainFirst(
-		Chain[S, func(A) State[S, A], A, A],
-		Map[S, func(B) A],
-		f,
-	)
+	// direct closure: chain.ChainFirst allocates per run
+	return func(ma State[S, A]) State[S, A] {
+		return MonadChainFirst(ma, f)
+	}
 }
 
 // Flatten removes one level of nesting from a State computation that produces another
@@ -277,7 +290,9 @@ func Flatten[S, A any](mma State[S, State[S, A]]) State[S, A] {
 //	finalState := Execute[Void, Counter](Counter{count: 5})(computation)
 //	// finalState = Counter{count: 6}
 func Execute[A, S any](s S) func(State[S, A]) S {
-	return function.Flow2(reader.Read[Pair[S, A]](s), pair.Head[S, A])
+	return func(fa State[S, A]) S {
+		return pair.Head(fa(s))
+	}
 }
 
 // Evaluate runs a State computation with the given initial state and returns only
@@ -291,7 +306,9 @@ func Execute[A, S any](s S) func(State[S, A]) S {
 //	value := Evaluate[int, Counter](Counter{count: 5})(computation)
 //	// value = 42
 func Evaluate[A, S any](s S) func(State[S, A]) A {
-	return function.Flow2(reader.Read[Pair[S, A]](s), pair.Tail[S, A])
+	return func(fa State[S, A]) A {
+		return pair.Tail(fa(s))
+	}
 }
 
 // MonadFlap applies a fixed value to a State computation containing a function.
@@ -325,5 +342,7 @@ func MonadFlap[FAB ~func(A) B, S, A, B any](fab State[S, FAB], a A) State[S, B] 
 //	result := computation(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 5}, tail: 42}
 func Flap[S, A, B any](a A) Operator[S, func(A) B, B] {
-	return function.Bind2nd(MonadFlap[func(A) B, S, A, B], a)
+	return functor.Flap(
+		Map[S, func(func(A) B) B],
+		a)
 }

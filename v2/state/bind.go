@@ -17,9 +17,9 @@ package state
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	A "github.com/IBM/fp-go/v2/internal/apply"
 	C "github.com/IBM/fp-go/v2/internal/chain"
 	F "github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/pair"
 )
 
 // Do initializes a do-notation computation with an empty value.
@@ -101,12 +101,15 @@ func Bind[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[ST, S1, T],
 ) Operator[ST, S1, S2] {
-	return C.Bind(
-		Chain[ST, Kleisli[ST, S1, S2], S1, S2],
-		Map[ST, func(T) S2, T, S2],
-		setter,
-		f,
-	)
+	// direct closure: C.Bind via Chain and Map allocates per run
+	return func(ma State[ST, S1]) State[ST, S2] {
+		return func(s ST) Pair[ST, S2] {
+			p := ma(s)
+			s1 := pair.Tail(p)
+			t := f(s1)(pair.Head(p))
+			return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
+		}
+	}
 }
 
 // Let computes a pure value from the current accumulator and binds it to a field.
@@ -147,11 +150,14 @@ func Let[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[ST, S1, S2] {
-	return F.Let(
-		Map[ST, func(S1) S2, S1, S2],
-		key,
-		f,
-	)
+	// direct closure: F.Let via Map allocates more
+	return func(ma State[ST, S1]) State[ST, S2] {
+		return func(s ST) Pair[ST, S2] {
+			p := ma(s)
+			s1 := pair.Tail(p)
+			return pair.MakePair(pair.Head(p), key(f(s1))(s1))
+		}
+	}
 }
 
 // LetTo binds a constant value to a field in the accumulator.
@@ -275,12 +281,15 @@ func ApS[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa State[ST, T],
 ) Operator[ST, S1, S2] {
-	return A.ApS(
-		Ap[S2, ST, T],
-		Map[ST, func(S1) func(T) S2, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// direct closure: A.ApS via Ap and Map allocates per run
+	return func(ma State[ST, S1]) State[ST, S2] {
+		return func(s ST) Pair[ST, S2] {
+			p := ma(s)
+			s1 := pair.Tail(p)
+			t := fa(pair.Head(p))
+			return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
+		}
+	}
 }
 
 // ApSL is a lens-based version of ApS that uses a lens to focus on a specific

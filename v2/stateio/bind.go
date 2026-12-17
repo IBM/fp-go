@@ -17,9 +17,10 @@ package stateio
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	A "github.com/IBM/fp-go/v2/internal/apply"
 	C "github.com/IBM/fp-go/v2/internal/chain"
 	F "github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/io"
+	"github.com/IBM/fp-go/v2/pair"
 )
 
 // Do starts a do-notation chain for building computations in a fluent style.
@@ -67,12 +68,18 @@ func Bind[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[ST, S1, T],
 ) Operator[ST, S1, S2] {
-	return C.Bind(
-		Chain[ST, S1, S2],
-		Map[ST, T, S2],
-		setter,
-		f,
-	)
+	// direct closure: C.Bind via Chain and Map allocates more per run
+	k := func(p Pair[ST, S1]) IO[Pair[ST, S2]] {
+		s1 := pair.Tail(p)
+		return io.MonadMap(f(s1)(pair.Head(p)), func(t Pair[ST, T]) Pair[ST, S2] {
+			return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
+		})
+	}
+	return func(ma StateIO[ST, S1]) StateIO[ST, S2] {
+		return func(s ST) IO[Pair[ST, S2]] {
+			return io.MonadChain(ma(s), k)
+		}
+	}
 }
 
 // Let computes a derived value and binds it to a field in the accumulator state.
@@ -167,12 +174,18 @@ func ApS[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa StateIO[ST, T],
 ) Operator[ST, S1, S2] {
-	return A.ApS(
-		Ap[S2, ST, T],
-		Map[ST, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// direct closure: A.ApS via Map and Ap allocates more per run
+	k := func(p Pair[ST, S1]) IO[Pair[ST, S2]] {
+		s1 := pair.Tail(p)
+		return io.MonadMap(fa(pair.Head(p)), func(t Pair[ST, T]) Pair[ST, S2] {
+			return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
+		})
+	}
+	return func(ma StateIO[ST, S1]) StateIO[ST, S2] {
+		return func(s ST) IO[Pair[ST, S2]] {
+			return io.MonadChain(ma(s), k)
+		}
+	}
 }
 
 // ApSL is a lens-based variant of ApS for working with nested structures.
