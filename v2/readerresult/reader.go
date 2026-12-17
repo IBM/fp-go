@@ -71,7 +71,10 @@ func FromResult[R, A any](e Result[A]) ReaderResult[R, A] {
 //   - FromReaderResultI: equivalent conversion for the RRI.ReaderResult type alias
 //   - FromResultI: lifts an already-evaluated (A, error) pair, ignoring the environment
 func FromIdiomatic[R, A any](f func(R) (A, error)) ReaderResult[R, A] {
-	return readereither.Curry0(f)
+	// direct closure: delegating to readereither.Curry0 adds a layer per call
+	return func(r R) Result[A] {
+		return result.TryCatchError(f(r))
+	}
 }
 
 // FromResultI lifts an idiomatic Go (value, error) pair into a ReaderResult[R, A] that ignores the environment.
@@ -105,7 +108,9 @@ func FromResultI[R, A any](a A, err error) ReaderResult[R, A] {
 //	rr := readerresult.FromReaderResultI(getUserID)
 //	// rr is now a functional ReaderResult[Config, int]
 func FromReaderResultI[R, A any](rr RRI.ReaderResult[R, A]) ReaderResult[R, A] {
-	return FromIdiomatic(rr)
+	return func(r R) Result[A] {
+		return result.TryCatchError(rr(r))
+	}
 }
 
 // RightReader lifts a Reader[R, A] into a ReaderResult[R, A] that always succeeds.
@@ -248,7 +253,7 @@ func ChainReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, B] {
 //	}
 //	result := readerresult.MonadChainI(getUserID, fetchUser)
 func MonadChainI[R, A, B any](ma ReaderResult[R, A], f RRI.Kleisli[R, A, B]) ReaderResult[R, B] {
-	return ChainI(f)(ma)
+	return MonadChain(ma, fromReaderResultKleisliI(f))
 }
 
 // ChainI is the curried version of MonadChainI.
@@ -346,7 +351,7 @@ func MonadAp[B, R, A any](fab ReaderResult[R, func(A) B], fa ReaderResult[R, A])
 //	fa := func(cfg Config) int { return cfg.Port }
 //	result := readerresult.MonadApReader(fab, fa)
 func MonadApReader[B, R, A any](fab ReaderResult[R, func(A) B], fa Reader[R, A]) ReaderResult[R, B] {
-	return ApReader[B](fa)(fab)
+	return MonadAp(fab, FromReader(fa))
 }
 
 // Ap is the curried version of MonadAp.
@@ -380,7 +385,7 @@ func ApReader[B, R, A any](fa Reader[R, A]) Operator[R, func(A) B, B] {
 //	fa := result.Of(3)  // Pre-computed Result, independent of environment
 //	result := readerresult.MonadApResult(fabr, fa)  // Returns Of(8)
 func MonadApResult[B, R, A any](fab ReaderResult[R, func(A) B], fa result.Result[A]) ReaderResult[R, B] {
-	return ApResult[B, R](fa)(fab)
+	return MonadAp(fab, FromResult[R](fa))
 }
 
 // ApResult is the curried version of MonadApResult.
@@ -427,7 +432,7 @@ func ApResultI[B, R, A any](a A, err error) Operator[R, func(A) B, B] {
 //	fa := func(cfg Config) (int, error) { return cfg.Port, nil }
 //	result := readerresult.MonadApI(fabr, fa)
 func MonadApI[B, R, A any](fab ReaderResult[R, func(A) B], fa RRI.ReaderResult[R, A]) ReaderResult[R, B] {
-	return ApI[B](fa)(fab)
+	return MonadAp(fab, FromReaderResultI(fa))
 }
 
 // ApI is the curried version of MonadApI.
@@ -630,7 +635,7 @@ func MonadChainResultK[R, A, B any](ma ReaderResult[R, A], f result.Kleisli[A, B
 //	}
 //	result := readerresult.MonadChainEitherIK(getUserDataRR, parseUser)
 func MonadChainEitherIK[R, A, B any](ma ReaderResult[R, A], f RI.Kleisli[A, B]) ReaderResult[R, B] {
-	return ChainEitherIK[R](f)(ma)
+	return MonadChainEitherK(ma, result.Eitherize1(f))
 }
 
 // ChainEitherK is the curried version of MonadChainEitherK.
@@ -853,7 +858,7 @@ func MonadAlt[R, A any](first ReaderResult[R, A], second Lazy[ReaderResult[R, A]
 //	}
 //	result := readerresult.MonadAltI(primary, alternative)
 func MonadAltI[R, A any](first ReaderResult[R, A], second Lazy[RRI.ReaderResult[R, A]]) ReaderResult[R, A] {
-	return AltI(second)(first)
+	return MonadAlt(first, function.Pipe1(second, lazy.Map(FromReaderResultI[R, A])))
 }
 
 // Alt is the curried version of MonadAlt.
@@ -1008,7 +1013,7 @@ func ChainFirst[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, A] {
 //	result := readerresult.MonadChainFirstI(readerresult.Of[Config](42), log)
 //	// result(cfg) returns result.Of(42)
 func MonadChainFirstI[R, A, B any](ma ReaderResult[R, A], f RRI.Kleisli[R, A, B]) ReaderResult[R, A] {
-	return ChainFirstI(f)(ma)
+	return MonadChainFirst(ma, fromReaderResultKleisliI(f))
 }
 
 // ChainFirstI is the curried version of MonadChainFirstI.
@@ -1097,7 +1102,7 @@ func TapEitherK[R, A, B any](f result.Kleisli[A, B]) Operator[R, A, A] {
 //	result := readerresult.MonadChainFirstResultIK(readerresult.Of[Config](42), log)
 //	// result(cfg) returns result.Of(42)
 func MonadChainFirstResultIK[R, A, B any](ma ReaderResult[R, A], f RI.Kleisli[A, B]) ReaderResult[R, A] {
-	return ChainFirstResultIK[R](f)(ma)
+	return MonadChainFirstResultK(ma, result.Eitherize1(f))
 }
 
 // ChainFirstResultIK is the curried version of MonadChainFirstResultIK.

@@ -21,6 +21,7 @@ import (
 	L "github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/reader"
 	RE "github.com/IBM/fp-go/v2/readereither"
+	G "github.com/IBM/fp-go/v2/readereither/generic"
 	"github.com/IBM/fp-go/v2/result"
 )
 
@@ -41,7 +42,8 @@ import (
 func Do[R, S any](
 	empty S,
 ) ReaderResult[R, S] {
-	return RE.Do[R, error](empty)
+	// direct call into generic: going through readereither.Do exceeds the inline budget and allocates
+	return G.Do[ReaderResult[R, S]](empty)
 }
 
 // Bind attaches the result of a computation to a context [S1] to produce a context [S2].

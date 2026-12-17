@@ -17,12 +17,15 @@ package readereither
 
 import (
 	"github.com/IBM/fp-go/v2/either"
+	ET "github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/eithert"
 	"github.com/IBM/fp-go/v2/internal/fromeither"
+	"github.com/IBM/fp-go/v2/internal/fromreader"
+	"github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/internal/readert"
+	"github.com/IBM/fp-go/v2/lazy"
 	"github.com/IBM/fp-go/v2/reader"
-	G "github.com/IBM/fp-go/v2/readereither/generic"
 )
 
 // FromOption converts an Option[A] into a ReaderEither[E, L, A] using a provided fallback
@@ -50,27 +53,30 @@ func FromOption[E, A, L any](onNone Lazy[L]) Kleisli[E, L, Option[A], A] {
 }
 
 func FromEither[E, L, A any](e Either[L, A]) ReaderEither[E, L, A] {
-	return G.FromEither[ReaderEither[E, L, A]](e)
+	return reader.Of[E](e)
 }
 
 func RightReader[L, E, A any](r Reader[E, A]) ReaderEither[E, L, A] {
-	return G.RightReader[Reader[E, A], ReaderEither[E, L, A]](r)
+	return eithert.RightF(reader.MonadMap[E, A, Either[L, A]], r)
 }
 
 func LeftReader[A, E, L any](l Reader[E, L]) ReaderEither[E, L, A] {
-	return G.LeftReader[Reader[E, L], ReaderEither[E, L, A]](l)
+	return eithert.LeftF(reader.MonadMap[E, L, Either[L, A]], l)
 }
 
 func Left[E, A, L any](l L) ReaderEither[E, L, A] {
-	return G.Left[ReaderEither[E, L, A]](l)
+	return eithert.Left(reader.Of[E, Either[L, A]], l)
 }
 
 func Right[E, L, A any](r A) ReaderEither[E, L, A] {
-	return G.Right[ReaderEither[E, L, A]](r)
+	return eithert.Right(reader.Of[E, Either[L, A]], r)
 }
 
 func OfLazy[E, L, A any](r Lazy[A]) ReaderEither[E, L, A] {
-	return RightReader[L](reader.OfLazy[E](r))
+	return reader.OfLazy[E](function.Pipe1(
+		r,
+		lazy.Map(ET.Of[L, A]),
+	))
 }
 
 func FromReader[L, E, A any](r Reader[E, A]) ReaderEither[E, L, A] {
@@ -100,92 +106,106 @@ func FromReader[L, E, A any](r Reader[E, A]) ReaderEither[E, L, A] {
 // See Also:
 //   - FromOption: for lifting a plain Option instead of a ReaderOption
 func FromReaderOption[E, A, L any](onNone Lazy[L]) Kleisli[E, L, ReaderOption[E, A], A] {
-	return reader.Map[E](either.FromOption[A](onNone))
+	return function.Bind2nd[ReaderOption[E, A]](function.Flow2, either.FromOption[A](onNone))
 }
 
 func MonadMap[E, L, A, B any](fa ReaderEither[E, L, A], f func(A) B) ReaderEither[E, L, B] {
-	return G.MonadMap[ReaderEither[E, L, A], ReaderEither[E, L, B]](fa, f)
+	return readert.MonadMap[ReaderEither[E, L, A], ReaderEither[E, L, B]](ET.MonadMap[L, A, B], fa, f)
 }
 
 func Map[E, L, A, B any](f func(A) B) func(ReaderEither[E, L, A]) ReaderEither[E, L, B] {
-	return G.Map[ReaderEither[E, L, A], ReaderEither[E, L, B]](f)
+	return readert.Map[ReaderEither[E, L, A], ReaderEither[E, L, B]](ET.Map[L, A, B], f)
 }
 
 func MonadChain[E, L, A, B any](ma ReaderEither[E, L, A], f func(A) ReaderEither[E, L, B]) ReaderEither[E, L, B] {
-	return G.MonadChain(ma, f)
+	return readert.MonadChain(ET.MonadChain[L, A, B], ma, f)
 }
 
 func Chain[E, L, A, B any](f func(A) ReaderEither[E, L, B]) func(ReaderEither[E, L, A]) ReaderEither[E, L, B] {
-	return G.Chain[ReaderEither[E, L, A]](f)
+	return readert.Chain[ReaderEither[E, L, A]](ET.Chain[L, A, B], f)
 }
 
 func MonadChainReaderK[L, E, A, B any](ma ReaderEither[E, L, A], f reader.Kleisli[E, A, B]) ReaderEither[E, L, B] {
-	return G.MonadChainReaderK[ReaderEither[E, L, A], ReaderEither[E, L, B]](ma, f)
+	return MonadChain(ma, function.Flow2(f, FromReader[L, E, B]))
 }
 
 func ChainReaderK[L, E, A, B any](f reader.Kleisli[E, A, B]) func(ReaderEither[E, L, A]) ReaderEither[E, L, B] {
-	return G.ChainReaderK[ReaderEither[E, L, A], ReaderEither[E, L, B]](f)
+	return Chain(function.Flow2(f, FromReader[L, E, B]))
 }
 
 func Of[E, L, A any](a A) ReaderEither[E, L, A] {
-	return Right[E, L](a)
+	return readert.MonadOf[ReaderEither[E, L, A]](ET.Of[L, A], a)
 }
 
 func MonadAp[B, E, L, A any](fab ReaderEither[E, L, func(A) B], fa ReaderEither[E, L, A]) ReaderEither[E, L, B] {
-	return G.MonadAp[ReaderEither[E, L, A], ReaderEither[E, L, B]](fab, fa)
+	return readert.MonadAp[ReaderEither[E, L, A], ReaderEither[E, L, B], ReaderEither[E, L, func(A) B], E, A](ET.MonadAp[B, L, A], fab, fa)
 }
 
 func Ap[B, E, L, A any](fa ReaderEither[E, L, A]) func(ReaderEither[E, L, func(A) B]) ReaderEither[E, L, B] {
-	return G.Ap[ReaderEither[E, L, A], ReaderEither[E, L, B], ReaderEither[E, L, func(A) B]](fa)
+	return readert.Ap[ReaderEither[E, L, A], ReaderEither[E, L, B], ReaderEither[E, L, func(A) B], E, A](ET.Ap[B, L, A], fa)
 }
 
 func FromPredicate[E, L, A any](pred func(A) bool, onFalse func(A) L) func(A) ReaderEither[E, L, A] {
-	return G.FromPredicate[ReaderEither[E, L, A]](pred, onFalse)
+	return fromeither.FromPredicate(FromEither[E, L, A], pred, onFalse)
 }
 
 func Fold[E, L, A, B any](onLeft func(L) Reader[E, B], onRight func(A) Reader[E, B]) func(ReaderEither[E, L, A]) Reader[E, B] {
-	return G.Fold[ReaderEither[E, L, A]](onLeft, onRight)
+	return eithert.MatchE(reader.MonadChain[E, Either[L, A], B], onLeft, onRight)
 }
 
 func GetOrElse[E, L, A any](onLeft func(L) Reader[E, A]) func(ReaderEither[E, L, A]) Reader[E, A] {
-	return G.GetOrElse[ReaderEither[E, L, A]](onLeft)
+	return eithert.GetOrElse(reader.MonadChain[E, Either[L, A], A], reader.Of[E, A], onLeft)
 }
 
 func OrLeft[A, L1, E, L2 any](onLeft func(L1) Reader[E, L2]) func(ReaderEither[E, L1, A]) ReaderEither[E, L2, A] {
-	return G.OrLeft[ReaderEither[E, L1, A], ReaderEither[E, L2, A]](onLeft)
+	return eithert.OrLeft(
+		reader.MonadChain[E, Either[L1, A], Either[L2, A]],
+		reader.MonadMap[E, L2, Either[L2, A]],
+		reader.Of[E, Either[L2, A]],
+		onLeft,
+	)
 }
 
 func Ask[E, L any]() ReaderEither[E, L, E] {
-	return G.Ask[ReaderEither[E, L, E]]()
+	return fromreader.Ask(FromReader[L, E, E])()
 }
 
 func Asks[L, E, A any](r Reader[E, A]) ReaderEither[E, L, A] {
-	return G.Asks[Reader[E, A], ReaderEither[E, L, A]](r)
+	return fromreader.Asks(FromReader[L, E, A])(r)
 }
 
 func MonadChainEitherK[E, L, A, B any](ma ReaderEither[E, L, A], f func(A) Either[L, B]) ReaderEither[E, L, B] {
-	return G.MonadChainEitherK[ReaderEither[E, L, A], ReaderEither[E, L, B]](ma, f)
+	return fromeither.MonadChainEitherK(
+		MonadChain[E, L, A, B],
+		FromEither[E, L, B],
+		ma,
+		f,
+	)
 }
 
 func ChainEitherK[E, L, A, B any](f func(A) Either[L, B]) func(ma ReaderEither[E, L, A]) ReaderEither[E, L, B] {
-	return G.ChainEitherK[ReaderEither[E, L, A], ReaderEither[E, L, B]](f)
+	return fromeither.ChainEitherK(
+		Chain[E, L, A, B],
+		FromEither[E, L, B],
+		f,
+	)
 }
 
 func ChainOptionK[E, A, B, L any](onNone func() L) func(func(A) Option[B]) func(ReaderEither[E, L, A]) ReaderEither[E, L, B] {
-	return G.ChainOptionK[ReaderEither[E, L, A], ReaderEither[E, L, B]](onNone)
+	return fromeither.ChainOptionK(MonadChain[E, L, A, B], FromEither[E, L, B], onNone)
 }
 
 func Flatten[E, L, A any](mma ReaderEither[E, L, ReaderEither[E, L, A]]) ReaderEither[E, L, A] {
-	return G.Flatten[ReaderEither[E, L, A]](mma)
+	return MonadChain(mma, function.Identity[ReaderEither[E, L, A]])
 }
 
 func MonadBiMap[E, E1, E2, A, B any](fa ReaderEither[E, E1, A], f func(E1) E2, g func(A) B) ReaderEither[E, E2, B] {
-	return G.MonadBiMap[ReaderEither[E, E1, A], ReaderEither[E, E2, B]](fa, f, g)
+	return eithert.MonadBiMap(reader.MonadMap[E, Either[E1, A], Either[E2, B]], fa, f, g)
 }
 
 // BiMap maps a pair of functions over the two type arguments of the bifunctor.
 func BiMap[E, E1, E2, A, B any](f func(E1) E2, g func(A) B) func(ReaderEither[E, E1, A]) ReaderEither[E, E2, B] {
-	return G.BiMap[ReaderEither[E, E1, A], ReaderEither[E, E2, B]](f, g)
+	return eithert.BiMap(reader.Map[E, Either[E1, A], Either[E2, B]], f, g)
 }
 
 // Local changes the value of the local context during the execution of the action `ma` (similar to `Contravariant`'s
@@ -252,26 +272,26 @@ func Read[E1, A, E any](e E) func(ReaderEither[E, E1, A]) Either[E1, A] {
 //	// result2 = Left(ConfigError{"config not found"})
 func ReadEither[E1, A, E any](e Either[E1, E]) func(ReaderEither[E, E1, A]) Either[E1, A] {
 	return function.Flow2(
-		either.Chain[E1, E],
+		ET.Chain[E1, E],
 		Read[E1, A](e),
 	)
 }
 
 func MonadFlap[L, E, A, B any](fab ReaderEither[L, E, func(A) B], a A) ReaderEither[L, E, B] {
-	return G.MonadFlap[ReaderEither[L, E, func(A) B], ReaderEither[L, E, B]](fab, a)
+	return functor.MonadFlap(MonadMap[L, E, func(A) B, B], fab, a)
 }
 
 func Flap[L, E, B, A any](a A) func(ReaderEither[L, E, func(A) B]) ReaderEither[L, E, B] {
-	return G.Flap[ReaderEither[L, E, func(A) B], ReaderEither[L, E, B]](a)
+	return functor.Flap(Map[L, E, func(A) B, B], a)
 }
 
 func MonadMapLeft[C, E1, E2, A any](fa ReaderEither[C, E1, A], f func(E1) E2) ReaderEither[C, E2, A] {
-	return G.MonadMapLeft[ReaderEither[C, E1, A], ReaderEither[C, E2, A]](fa, f)
+	return eithert.MonadMapLeft(reader.MonadMap[C, Either[E1, A], Either[E2, A]], fa, f)
 }
 
 // MapLeft applies a mapping function to the error channel
 func MapLeft[C, E1, E2, A any](f func(E1) E2) func(ReaderEither[C, E1, A]) ReaderEither[C, E2, A] {
-	return G.MapLeft[ReaderEither[C, E1, A], ReaderEither[C, E2, A]](f)
+	return eithert.MapLeft(reader.Map[C, Either[E1, A], Either[E2, A]], f)
 }
 
 // OrElse recovers from a Left (error) by providing an alternative computation with access to the reader context.
@@ -297,7 +317,7 @@ func MapLeft[C, E1, E2, A any](f func(E1) E2) func(ReaderEither[C, E1, A]) Reade
 //	})
 //	result := recover(readereither.Left[Config, int](errors.New("not found")))(Config{fallbackValue: 42}) // Right(42)
 func OrElse[R, E1, E2, A any](onLeft Kleisli[R, E2, E1, A]) Kleisli[R, E2, ReaderEither[R, E1, A], A] {
-	return G.OrElse[ReaderEither[R, E1, A], ReaderEither[R, E2, A]](onLeft)
+	return Fold(onLeft, Of[R, E2, A])
 }
 
 // MonadChainLeft chains a computation on the left (error) side of a ReaderEither.
@@ -336,7 +356,12 @@ func OrElse[R, E1, E2, A any](onLeft Kleisli[R, E2, E1, A]) Kleisli[R, E2, Reade
 //	    },
 //	)
 func MonadChainLeft[R, EA, EB, A any](fa ReaderEither[R, EA, A], f Kleisli[R, EB, EA, A]) ReaderEither[R, EB, A] {
-	return OrElse(f)(fa)
+	return func(r R) Either[EB, A] {
+		return ET.Fold(
+			func(ea EA) Either[EB, A] { return f(ea)(r) },
+			ET.Right[EB, A],
+		)(fa(r))
+	}
 }
 
 // ChainLeft is the curried version of [MonadChainLeft].
@@ -377,7 +402,9 @@ func MonadChainLeft[R, EA, EB, A any](fa ReaderEither[R, EA, A], f Kleisli[R, EB
 //	    recoverFromError,
 //	)(Config{retryLimit: 3})
 func ChainLeft[R, EA, EB, A any](f Kleisli[R, EB, EA, A]) func(ReaderEither[R, EA, A]) ReaderEither[R, EB, A] {
-	return OrElse(f)
+	return func(fa ReaderEither[R, EA, A]) ReaderEither[R, EB, A] {
+		return MonadChainLeft(fa, f)
+	}
 }
 
 // MonadChainFirstLeft chains a computation on the left (error) side but always returns the original error.
@@ -413,7 +440,13 @@ func ChainLeft[R, EA, EB, A any](f Kleisli[R, EB, EA, A]) func(ReaderEither[R, E
 //	)
 //	// result will always be Left("database error")
 func MonadChainFirstLeft[A, R, EA, EB, B any](ma ReaderEither[R, EA, A], f Kleisli[R, EB, EA, B]) ReaderEither[R, EA, A] {
-	return ChainFirstLeft[A](f)(ma)
+	return eithert.MonadChainFirstLeft(
+		reader.MonadChain[R, Either[EA, A], Either[EA, A]],
+		reader.MonadMap[R, Either[EB, B], Either[EA, A]],
+		reader.Of[R, Either[EA, A]],
+		ma,
+		f,
+	)
 }
 
 func MonadTapLeft[A, R, EA, EB, B any](ma ReaderEither[R, EA, A], f Kleisli[R, EB, EA, B]) ReaderEither[R, EA, A] {
@@ -473,7 +506,13 @@ func MonadFold[E, L, A, B any](ma ReaderEither[E, L, A], onLeft func(L) Reader[E
 }
 
 func MonadAlt[R, E, A any](first ReaderEither[R, E, A], second Lazy[ReaderEither[R, E, A]]) ReaderEither[R, E, A] {
-	return Alt(second)(first)
+	return eithert.MonadAlt(
+		reader.Of[R, Either[E, A]],
+		reader.MonadChain[R, Either[E, A], Either[E, A]],
+
+		first,
+		second,
+	)
 }
 
 func Alt[R, E, A any](second Lazy[ReaderEither[R, E, A]]) Operator[R, E, A, A] {
@@ -486,15 +525,21 @@ func Alt[R, E, A any](second Lazy[ReaderEither[R, E, A]]) Operator[R, E, A, A] {
 }
 
 func MonadChainFirst[E, L, A, B any](ma ReaderEither[E, L, A], f func(A) ReaderEither[E, L, B]) ReaderEither[E, L, A] {
-	return ChainFirst(f)(ma)
+	return readert.MonadChainFirst(ET.MonadChainFirst[L, A, B], ma, f)
 }
 
 func ChainFirst[E, L, A, B any](f func(A) ReaderEither[E, L, B]) func(ReaderEither[E, L, A]) ReaderEither[E, L, A] {
-	return chain.ChainFirst(Chain[E, L, A, A], Map[E, L, B, A], f)
+	return readert.ChainFirst[ReaderEither[E, L, A]](ET.ChainFirst[L, A, B], f)
 }
 
 func MonadChainFirstEitherK[E, L, A, B any](ma ReaderEither[E, L, A], f either.Kleisli[L, A, B]) ReaderEither[E, L, A] {
-	return ChainFirstEitherK[E](f)(ma)
+	return fromeither.MonadChainFirstEitherK(
+		MonadChain[E, L, A, A],
+		MonadMap[E, L, B, A],
+		FromEither[E, L, B],
+		ma,
+		f,
+	)
 }
 
 func ChainFirstEitherK[E, L, A, B any](f either.Kleisli[L, A, B]) func(ReaderEither[E, L, A]) ReaderEither[E, L, A] {
