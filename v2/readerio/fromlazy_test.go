@@ -26,7 +26,7 @@ import (
 func TestFromLazy_Success(t *testing.T) {
 	t.Run("evaluates lazily and ignores the context", func(t *testing.T) {
 		calls := 0
-		rio := FromLazy[ReaderTestConfig](func() int { calls++; return 42 })
+		rio := FromLazy[ReaderTestConfig](func() int { countEffect(&calls); return 42 })
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, 42, rio(ReaderTestConfig{Value: 1})())
 		assert.Equal(t, 42, rio(ReaderTestConfig{Value: 2})())

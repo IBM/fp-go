@@ -30,7 +30,7 @@ func readTestComputation(calls *int) ReaderReaderIOEither[OuterConfig, InnerConf
 	return func(o OuterConfig) RIOE.ReaderIOEither[InnerConfig, error, string] {
 		return func(i InnerConfig) IOE.IOEither[error, string] {
 			return func() E.Either[error, string] {
-				*calls++
+				countEffect(calls)
 				return E.Right[error](o.database + ":" + i.apiKey)
 			}
 		}

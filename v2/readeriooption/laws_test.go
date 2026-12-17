@@ -17,6 +17,7 @@ package readeriooption
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
@@ -39,9 +40,9 @@ var sampleEnv = lawEnv{factor: 3}
 // supplied and "<name>:io" when the IO is executed.
 func tracedReader[A any](log *[]string, name string, result Option[A]) ReaderIOOption[lawEnv, A] {
 	return func(lawEnv) IOOption[A] {
-		*log = append(*log, name+":reader")
+		recordEffect(log, name+":reader")
 		return func() Option[A] {
-			*log = append(*log, name+":io")
+			recordEffect(log, name+":io")
 			return result
 		}
 	}
@@ -51,7 +52,7 @@ func tracedReader[A any](log *[]string, name string, result Option[A]) ReaderIOO
 func countingIO[A any](counter *int, result Option[A]) ReaderIOOption[lawEnv, A] {
 	return func(lawEnv) IOOption[A] {
 		return func() Option[A] {
-			*counter++
+			countEffect(counter)
 			return result
 		}
 	}
@@ -113,7 +114,7 @@ func TestEvaluationOrder_Success(t *testing.T) {
 		var log []string
 		ma := tracedReader(&log, "a", O.Some(1))
 		result := MonadChain(ma, func(int) ReaderIOOption[lawEnv, int] {
-			log = append(log, "k")
+			recordEffect(&log, "k")
 			return tracedReader(&log, "b", O.Some(2))
 		})
 		io := result(sampleEnv)
@@ -145,7 +146,7 @@ func TestEvaluationOrder_Success(t *testing.T) {
 	t.Run("Alt creates the alternative only when the first IO yields None", func(t *testing.T) {
 		var log []string
 		second := func() ReaderIOOption[lawEnv, int] {
-			log = append(log, "second")
+			recordEffect(&log, "second")
 			return tracedReader(&log, "b", O.Some(2))
 		}
 		io := MonadAlt(tracedReader(&log, "a", O.None[int]()), second)(sampleEnv)
@@ -157,12 +158,12 @@ func TestEvaluationOrder_Success(t *testing.T) {
 	t.Run("MonadFold evaluates the branch after running the IO", func(t *testing.T) {
 		var log []string
 		onNone := func(lawEnv) func() string {
-			log = append(log, "none:reader")
+			recordEffect(&log, "none:reader")
 			return func() string { return "none" }
 		}
 		onSome := func(n int) ReaderIO[lawEnv, string] {
 			return func(lawEnv) func() string {
-				log = append(log, "some:reader")
+				recordEffect(&log, "some:reader")
 				return func() string { return strconv.Itoa(n) }
 			}
 		}
@@ -193,7 +194,7 @@ func TestShortCircuit_Failure(t *testing.T) {
 
 	t.Run("Alt does not evaluate the alternative on Some", func(t *testing.T) {
 		counter := 0
-		result := Alt(func() ReaderIOOption[lawEnv, int] { counter++; return Some[lawEnv](2) })(Some[lawEnv](1))
+		result := Alt(func() ReaderIOOption[lawEnv, int] { countEffect(&counter); return Some[lawEnv](2) })(Some[lawEnv](1))
 		assert.Equal(t, O.Some(1), run(result))
 		assert.Equal(t, 0, counter)
 	})
@@ -379,7 +380,7 @@ func TestTailRec_Failure(t *testing.T) {
 	t.Run("stops with None", func(t *testing.T) {
 		calls := 0
 		step := func(n int) ReaderIOOption[lawEnv, tailrec.Trampoline[int, int]] {
-			calls++
+			countEffect(&calls)
 			if n == 3 {
 				return None[lawEnv, tailrec.Trampoline[int, int]]()
 			}
@@ -399,11 +400,11 @@ func TestTailRec_EdgeCases(t *testing.T) {
 	t.Run("the first step is created on Kleisli application, the IO runs lazily", func(t *testing.T) {
 		var log []string
 		step := func(n int) ReaderIOOption[lawEnv, tailrec.Trampoline[int, int]] {
-			log = append(log, "step"+strconv.Itoa(n))
+			recordEffect(&log, "step"+strconv.Itoa(n))
 			return func(lawEnv) IOOption[tailrec.Trampoline[int, int]] {
-				log = append(log, "reader"+strconv.Itoa(n))
+				recordEffect(&log, "reader"+strconv.Itoa(n))
 				return func() Option[tailrec.Trampoline[int, int]] {
-					log = append(log, "io"+strconv.Itoa(n))
+					recordEffect(&log, "io"+strconv.Itoa(n))
 					if n == 1 {
 						return O.Some(tailrec.Land[int](n))
 					}
@@ -420,4 +421,22 @@ func TestTailRec_EdgeCases(t *testing.T) {
 		assert.Equal(t, O.Some(1), io())
 		assert.Equal(t, []string{"step0", "reader0", "io0", "step1", "reader1", "io1", "io0", "step1", "reader1", "io1"}, log)
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

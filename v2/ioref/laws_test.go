@@ -135,7 +135,7 @@ func TestIORefLaziness_Success(t *testing.T) {
 	t.Run("operations do not mutate or call functions at construction", func(t *testing.T) {
 		ref := MakeIORef(1)()
 		calls := 0
-		count := func(a int) int { calls++; return a + 1 }
+		count := func(a int) int { countEffect(&calls); return a + 1 }
 
 		write := Write(100)(ref)
 		modify := Modify(count)(ref)
@@ -143,10 +143,10 @@ func TestIORefLaziness_Success(t *testing.T) {
 		modifyRes := ModifyWithResult(F.Flow2(count, pair.Of[int]))(ref)
 		modifyIOKRes := ModifyIOKWithResult(F.Flow2(count, F.Flow2(pair.Of[int], io.Of[pair.Pair[int, int]])))(ref)
 		modifyRIO := ModifyReaderIOK(func(a int) readerio.ReaderIO[int, int] {
-			return func(r int) IO[int] { calls++; return io.Of(a + r) }
+			return func(r int) IO[int] { countEffect(&calls); return io.Of(a + r) }
 		})(ref)
 		modifyRIORes := ModifyReaderIOKWithResult(func(a int) readerio.ReaderIO[int, pair.Pair[int, int]] {
-			return func(r int) IO[pair.Pair[int, int]] { calls++; return io.Of(pair.Of(a + r)) }
+			return func(r int) IO[pair.Pair[int, int]] { countEffect(&calls); return io.Of(pair.Of(a + r)) }
 		})(ref)
 		read := Read(ref)
 
@@ -195,4 +195,22 @@ func TestIORefConcurrency_Integration(t *testing.T) {
 		wg.Wait()
 		assert.Equal(t, 100, Read(ref)())
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

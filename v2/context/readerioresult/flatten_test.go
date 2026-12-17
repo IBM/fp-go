@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync"
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
@@ -33,7 +34,7 @@ import (
 func TestFlattenIO_Success(t *testing.T) {
 	t.Run("runs the produced IO", func(t *testing.T) {
 		calls := 0
-		m := FlattenIO(Of(IO[int](func() int { calls++; return 42 })))
+		m := FlattenIO(Of(IO[int](func() int { countEffect(&calls); return 42 })))
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, result.Of(42), m(t.Context())())
 		assert.Equal(t, 1, calls)
@@ -84,4 +85,22 @@ func ExampleFlattenIOResult() {
 	)
 	fmt.Println(parse(Of("42"))(context.Background())())
 	// Output: Right[int](42)
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

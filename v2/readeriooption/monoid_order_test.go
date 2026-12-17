@@ -32,7 +32,7 @@ var orderMonoid = M.MakeMonoid(func(a, b string) string { return a + b }, "")
 func orderLogged(log *[]string, tag string) ReaderIOOption[string, string] {
 	return func(env string) func() option.Option[string] {
 		return func() option.Option[string] {
-			*log = append(*log, tag)
+			recordEffect(log, tag)
 			return option.Some(env + tag)
 		}
 	}

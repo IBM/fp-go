@@ -84,7 +84,7 @@ func TestBasics_Success(t *testing.T) {
 
 	t.Run("FromImpure runs the side effect and returns the unit value", func(t *testing.T) {
 		count := 0
-		res := G.FromImpure[ioAny](func() { count++ })
+		res := G.FromImpure[ioAny](func() { countEffect(&count) })
 		assert.Equal(t, 0, count)
 		assert.Equal(t, any(F.VOID), res())
 		assert.Equal(t, 1, count)
@@ -275,4 +275,22 @@ func mapAdd(eff ioInt) ioFn {
 
 func run[GA ~func() A, A any](ma GA) func() {
 	return func() { ma() }
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

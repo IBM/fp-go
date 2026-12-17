@@ -17,6 +17,7 @@ package statet_test
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/IBM/fp-go/v2/eq"
@@ -280,7 +281,7 @@ func TestStateThreading_Success(t *testing.T) {
 func logIO(log *[]string, name string, d int) IoS[int] {
 	return func(s int) io.IO[P[int]] {
 		return func() P[int] {
-			*log = append(*log, name)
+			recordEffect(log, name)
 			return pair.MakePair(s*10+d, s)
 		}
 	}
@@ -337,7 +338,7 @@ func TestIO_Laziness(t *testing.T) {
 
 	t.Run("FromF does not run the IO before execution", func(t *testing.T) {
 		count := 0
-		fa := func() int { count++; return count }
+		fa := func() int { countEffect(&count); return count }
 		lifted := ioFromIO(fa)
 		run := lifted(3)
 		assert.Equal(t, 0, count)
@@ -417,4 +418,22 @@ func TestOption_ShortCircuit(t *testing.T) {
 	t.Run("map keeps none", func(t *testing.T) {
 		assert.Equal(t, option.None[P[string]](), optMap(none, ab)(0))
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

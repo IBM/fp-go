@@ -210,7 +210,7 @@ func TestMergeAll_EarlyTermination(t *testing.T) {
 		// Consume only 5 elements
 		count := 0
 		for range merged {
-			count++
+			countEffect(&count)
 			if count >= 5 {
 				break
 			}
@@ -697,7 +697,7 @@ func ExampleMergeBuf_early_termination() {
 
 	count := 0
 	for range merged {
-		count++
+		countEffect(&count)
 		if count >= 3 {
 			break
 		}
@@ -1586,7 +1586,7 @@ func TestMergeAll_Operator_EarlyTermination(t *testing.T) {
 		// Consume only 5 elements
 		count := 0
 		for range merged {
-			count++
+			countEffect(&count)
 			if count >= 5 {
 				break
 			}
@@ -2070,7 +2070,7 @@ func ExampleMergeAll_operator_early_termination() {
 	// Take only first 5 elements
 	count := 0
 	for range merged {
-		count++
+		countEffect(&count)
 		if count >= 5 {
 			break
 		}
@@ -2331,7 +2331,7 @@ func TestMergeMap_EarlyTermination(t *testing.T) {
 		count := 0
 		for v := range expand(input) {
 			_ = v
-			count++
+			countEffect(&count)
 			if count >= 10 {
 				break
 			}
@@ -2707,7 +2707,7 @@ func ExampleMergeMap_early_termination() {
 	// Stop after collecting 5 elements
 	count := 0
 	for range expand(seq) {
-		count++
+		countEffect(&count)
 		if count >= 5 {
 			break
 		}

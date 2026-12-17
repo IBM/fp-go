@@ -56,7 +56,7 @@ func TestApplicativeMonoidSeqEffectOrder(t *testing.T) {
 	var log []string
 	emit := func(s string) IOEither[error, string] {
 		return func() either.Either[error, string] {
-			log = append(log, s)
+			recordEffect(&log, s)
 			return either.Right[error](s)
 		}
 	}
@@ -72,7 +72,7 @@ func TestAltSemigroupOrder(t *testing.T) {
 	var log []string
 	emit := func(s string) IOEither[error, string] {
 		return func() either.Either[error, string] {
-			log = append(log, s)
+			recordEffect(&log, s)
 			return either.Right[error](s)
 		}
 	}

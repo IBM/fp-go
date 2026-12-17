@@ -442,7 +442,7 @@ func TestReadIO(t *testing.T) {
 	t.Run("IO with side effects", func(t *testing.T) {
 		counter := 0
 		configIO := func() Config {
-			counter++
+			countEffect(&counter)
 			return Config{baseURL: fmt.Sprintf("https://api%d.example.com", counter), version: "v1"}
 		}
 
@@ -1080,7 +1080,7 @@ func TestTapIOEitherK(t *testing.T) {
 		logValue := func(v int) IOE.IOEither[error, string] {
 			return func() E.Either[error, string] {
 				logMsg := fmt.Sprintf("Processing value: %d", v)
-				logs = append(logs, logMsg)
+				recordEffect(&logs, logMsg)
 				return E.Right[error](logMsg)
 			}
 		}

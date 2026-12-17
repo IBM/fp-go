@@ -18,6 +18,7 @@ package statereaderioeither_test
 import (
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	E "github.com/IBM/fp-go/v2/either"
@@ -71,7 +72,7 @@ func step(log *[]string, name string, v int) srioe[int] {
 	return func(s int) RIOE.ReaderIOEither[string, error, pair.Pair[int, int]] {
 		return func(_ string) IOE.IOEither[error, pair.Pair[int, int]] {
 			return func() result[int] {
-				*log = append(*log, name)
+				recordEffect(log, name)
 				return E.Right[error](pair.MakePair(s+1, s+v))
 			}
 		}
@@ -83,7 +84,7 @@ func fail[A any](log *[]string, name string) srioe[A] {
 	return func(_ int) RIOE.ReaderIOEither[string, error, pair.Pair[int, A]] {
 		return func(_ string) IOE.IOEither[error, pair.Pair[int, A]] {
 			return func() result[A] {
-				*log = append(*log, name)
+				recordEffect(log, name)
 				return E.Left[pair.Pair[int, A]](errBoom)
 			}
 		}
@@ -249,7 +250,7 @@ func TestLocalAsks_Success(t *testing.T) {
 	t.Run("asks is lazy", func(t *testing.T) {
 		calls := 0
 		m := SR.Asks(func(r string) srioe[int] {
-			calls++
+			countEffect(&calls)
 			return envLen(len(r))
 		})
 		assert.Equal(t, 0, calls)
@@ -339,7 +340,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 			SR.Chain(func(n int) srioe[int] { return step(&log, "b", n) }),
 			SR.Map[int, string, error](N.Add(1)),
 			SR.ChainIOK[int, string, error](func(n int) io.IO[int] {
-				return func() int { log = append(log, "io"); return n }
+				return func() int { recordEffect(&log, "io"); return n }
 			}),
 			SR.Map[int, string, error](N.Add[int]),
 			SR.Ap[int](step(&log, "c", 0)),
@@ -354,7 +355,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 			step(&log, "a", 10),
 			SR.Chain(func(n int) srioe[int] { return step(&log, "b", n) }),
 			SR.ChainIOK[int, string, error](func(n int) io.IO[int] {
-				return func() int { log = append(log, "io"); return n }
+				return func() int { recordEffect(&log, "io"); return n }
 			}),
 		)
 		assert.Equal(t, E.Right[error](pair.MakePair(2, 11)), run(m, 0, ""))
@@ -374,7 +375,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 			fail[int](&log, "fail"),
 			SR.Chain(func(n int) srioe[int] { return step(&log, "chain", n) }),
 			SR.ChainIOK[int, string, error](func(n int) io.IO[int] {
-				return func() int { log = append(log, "io"); return n }
+				return func() int { recordEffect(&log, "io"); return n }
 			}),
 		)
 		assert.Equal(t, E.Left[pair.Pair[int, int]](errBoom), run(m, 0, ""))
@@ -408,4 +409,22 @@ func TestLaziness_EdgeCases(t *testing.T) {
 		assert.Equal(t, E.Left[pair.Pair[int, int]](errBoom), run(noCreate, 0, ""))
 		assert.Equal(t, []string{"create"}, log)
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

@@ -18,6 +18,7 @@ package readerioresult
 import (
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/IBM/fp-go/v2/either"
@@ -40,14 +41,14 @@ func run[A any](m ReaderIOResult[int, A]) result.Result[A] {
 // logged returns a computation that appends name to log when executed and succeeds with a.
 func logged[A any](log *[]string, name string, a A) ReaderIOResult[int, A] {
 	return func(int) IOResult[A] {
-		return func() (A, error) { *log = append(*log, name); return a, nil }
+		return func() (A, error) { recordEffect(log, name); return a, nil }
 	}
 }
 
 // failing returns a computation that appends name to log when executed and fails with errTest.
 func failing[A any](log *[]string, name string) ReaderIOResult[int, A] {
 	return func(int) IOResult[A] {
-		return func() (A, error) { *log = append(*log, name); var a A; return a, errTest }
+		return func() (A, error) { recordEffect(log, name); var a A; return a, errTest }
 	}
 }
 
@@ -166,7 +167,7 @@ func TestChainReaderIOK_Success(t *testing.T) {
 	var log []string
 	k := func(a int) ReaderIO[int, int] {
 		return func(r int) IO[int] {
-			return func() int { log = append(log, strconv.Itoa(a+r)); return a + r }
+			return func() int { recordEffect(&log, strconv.Itoa(a+r)); return a + r }
 		}
 	}
 	assert.Equal(t, result.Of(11), run(F.Pipe1(Of[int](1), ChainReaderIOK(k))))
@@ -189,7 +190,7 @@ func TestChainReaderIOK_Failure(t *testing.T) {
 func TestChainIOK_Success(t *testing.T) {
 	var log []string
 	k := func(a int) IO[string] {
-		return func() string { log = append(log, strconv.Itoa(a)); return strconv.Itoa(a) }
+		return func() string { recordEffect(&log, strconv.Itoa(a)); return strconv.Itoa(a) }
 	}
 	assert.Equal(t, result.Of("1"), run(F.Pipe1(Of[int](1), ChainIOK[int](k))))
 	assert.Equal(t, result.Of("1"), run(MonadChainIOK(Of[int](1), k)))
@@ -241,8 +242,8 @@ func TestApSeq_EdgeCases(t *testing.T) {
 	})
 	t.Run("reads the environment of the function before the value", func(t *testing.T) {
 		var log []string
-		fab := func(r int) IOResult[func(int) int] { log = append(log, "rfab"); return Of[int](N.Add(r))(r) }
-		fa := func(r int) IOResult[int] { log = append(log, "rfa"); return Of[int](r)(r) }
+		fab := func(r int) IOResult[func(int) int] { recordEffect(&log, "rfab"); return Of[int](N.Add(r))(r) }
+		fa := func(r int) IOResult[int] { recordEffect(&log, "rfa"); return Of[int](r)(r) }
 		assert.Equal(t, result.Of(20), run(MonadAp(fab, fa)))
 		assert.Equal(t, result.Of(20), run(F.Pipe1(fab, Ap[int](fa))))
 		assert.Equal(t, []string{"rfab", "rfa", "rfab", "rfa"}, log)
@@ -278,8 +279,8 @@ func TestLaziness_EdgeCases(t *testing.T) {
 			ChainLeft(F.Constant1[error](m)),
 		)
 		_ = MonadAp(Of[int](N.Add(1)), m)
-		_ = ReadIO[int](func() int { log = append(log, "env"); return 1 })(m)
-		_ = ReadIOResult[int](func() (int, error) { log = append(log, "env"); return 1, nil })(m)
+		_ = ReadIO[int](func() int { recordEffect(&log, "env"); return 1 })(m)
+		_ = ReadIOResult[int](func() (int, error) { recordEffect(&log, "env"); return 1, nil })(m)
 		assert.Empty(t, log)
 	})
 	t.Run("applying the environment does not run effects", func(t *testing.T) {
@@ -326,4 +327,22 @@ func TestChain_Integration(t *testing.T) {
 	t.Run("all steps see the same environment", func(t *testing.T) {
 		assert.Equal(t, result.Of(31), run(F.Pipe3(Of[int](1), Chain(add), Chain(add), Chain(add))))
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

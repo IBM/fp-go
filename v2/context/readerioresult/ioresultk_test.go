@@ -29,7 +29,7 @@ import (
 func iorKCounter(calls *int, err error) ioresult.Kleisli[int, int] {
 	return func(n int) ioresult.IOResult[int] {
 		return func() result.Result[int] {
-			*calls++
+			countEffect(calls)
 			if err != nil {
 				return result.Left[int](err)
 			}

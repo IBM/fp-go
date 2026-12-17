@@ -17,6 +17,7 @@ package iooption_test
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 
 	E "github.com/IBM/fp-go/v2/either"
@@ -34,7 +35,7 @@ import (
 // counted returns an IO that increments n each time it is executed
 func counted[A any](n *int, a A) io.IO[A] {
 	return func() A {
-		*n++
+		countEffect(n)
 		return a
 	}
 }
@@ -42,7 +43,7 @@ func counted[A any](n *int, a A) io.IO[A] {
 // logged returns an IOOption that appends name to log each time it is executed
 func logged[A any](log *[]string, name string, a O.Option[A]) IOO.IOOption[A] {
 	return func() O.Option[A] {
-		*log = append(*log, name)
+		recordEffect(log, name)
 		return a
 	}
 }
@@ -142,7 +143,7 @@ func TestLaziness_Success(t *testing.T) {
 	src := IOO.FromIO(counted(&n, 1))
 	calls := 0
 	f := func(a int) (int, bool) {
-		calls++
+		countEffect(&calls)
 		return a, true
 	}
 
@@ -190,17 +191,17 @@ func TestLaziness_Success(t *testing.T) {
 func TestNoneShortCircuit_Failure(t *testing.T) {
 	calls := 0
 	k := func(a int) IOO.IOOption[int] {
-		calls++
+		countEffect(&calls)
 		return IOO.Of(a)
 	}
 	ik := func(a int) io.IO[int] {
-		calls++
+		countEffect(&calls)
 		return io.Of(a)
 	}
 	none := IOO.None[int]()
 
 	results := []IOO.IOOption[int]{
-		IOO.Map(func(a int) int { calls++; return a })(none),
+		IOO.Map(func(a int) int { countEffect(&calls); return a })(none),
 		IOO.Chain(k)(none),
 		IOO.MonadChain(none, k),
 		IOO.ChainFirst(k)(none),
@@ -210,7 +211,7 @@ func TestNoneShortCircuit_Failure(t *testing.T) {
 		IOO.ChainFirstIOK(ik)(none),
 		IOO.MonadChainFirstIOK(none, ik),
 		IOO.TapIOK(ik)(none),
-		IOO.ChainOptionK(func(a int) O.Option[int] { calls++; return O.Some(a) })(none),
+		IOO.ChainOptionK(func(a int) O.Option[int] { countEffect(&calls); return O.Some(a) })(none),
 		IOO.Ap[int](IOO.Of(1))(IOO.None[func(int) int]()),
 		IOO.Ap[int](none)(IOO.Of(utils.Double)),
 		IOO.Bind(func(a int) func(int) int { return F.Constant1[int](a) }, k)(none),
@@ -310,7 +311,7 @@ func TestChainFirst_Success(t *testing.T) {
 
 	t.Run("ChainFirstConsumer passes the value to the consumer", func(t *testing.T) {
 		var seen []int
-		r := IOO.ChainFirstConsumer(func(a int) { seen = append(seen, a) })(IOO.Of(7))
+		r := IOO.ChainFirstConsumer(func(a int) { recordEffect(&seen, a) })(IOO.Of(7))
 		assert.Empty(t, seen)
 		assert.Equal(t, O.Some(7), r())
 		assert.Equal(t, []int{7}, seen)
@@ -318,7 +319,7 @@ func TestChainFirst_Success(t *testing.T) {
 
 	t.Run("ChainConsumer yields Void", func(t *testing.T) {
 		var seen []int
-		r := IOO.ChainConsumer(func(a int) { seen = append(seen, a) })(IOO.Of(7))
+		r := IOO.ChainConsumer(func(a int) { recordEffect(&seen, a) })(IOO.Of(7))
 		assert.Equal(t, O.Some(F.VOID), r())
 		assert.Equal(t, []int{7}, seen)
 	})
@@ -402,4 +403,22 @@ func TestEffects_Integration(t *testing.T) {
 func TestFromEither_Success(t *testing.T) {
 	assert.Equal(t, O.Some(1), IOO.FromEither(E.Right[string](1))())
 	assert.Equal(t, O.None[int](), IOO.FromEither(E.Left[int]("e"))())
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

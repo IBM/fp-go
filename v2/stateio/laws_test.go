@@ -17,6 +17,7 @@ package stateio_test
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 
 	EQ "github.com/IBM/fp-go/v2/eq"
@@ -61,7 +62,7 @@ func modify(f func(int) int) SIO.StateIO[int, F.Void] {
 // record lifts an IO effect that appends marker to log and returns value.
 func record[A any](log *[]string, marker string, value A) SIO.StateIO[int, A] {
 	return SIO.FromIO[int](func() A {
-		*log = append(*log, marker)
+		recordEffect(log, marker)
 		return value
 	})
 }
@@ -190,7 +191,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 			SIO.MonadAp(record(&log, "io", F.Identity[int]), record(&log, "io", 7)),
 			F.Pipe1(record(&log, "io", F.Identity[int]), SIO.Ap[int](record(&log, "io", 7))),
 			SIO.Flatten(record(&log, "io", record(&log, "io", 7))),
-			SIO.FromIOK[int](func(a int) io.IO[int] { return func() int { log = append(log, "io"); return a } })(7),
+			SIO.FromIOK[int](func(a int) io.IO[int] { return func() int { recordEffect(&log, "io"); return a } })(7),
 		}
 		ios := make([]io.IO[pair.Pair[int, int]], len(ms))
 		for i, m := range ms {
@@ -227,7 +228,7 @@ func TestWithResource_Integration(t *testing.T) {
 			return func(s int) io.IO[pair.Pair[int, F.Void]] {
 				return func() pair.Pair[int, F.Void] {
 					releaseState = s
-					log = append(log, "release "+r)
+					recordEffect(&log, "release "+r)
 					return pair.MakePair(s*1000, F.VOID)
 				}
 			}
@@ -281,4 +282,22 @@ func TestBindLet_Integration(t *testing.T) {
 		toAcc := func(x int) bindAcc { return bindAcc{X: x} }
 		assertSameAt(t, eqAcc, F.Pipe1(get(), SIO.BindTo[int](toAcc)), SIO.MonadMap(get(), toAcc))
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

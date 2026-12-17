@@ -240,12 +240,12 @@ func TestDelegation_FilterAndLock(t *testing.T) {
 	t.Run("WithLock acquires before and releases after the computation", func(t *testing.T) {
 		var log []string
 		lock := func() context.CancelFunc {
-			log = append(log, "lock")
-			return func() { log = append(log, "unlock") }
+			recordEffect(&log, "lock")
+			return func() { recordEffect(&log, "unlock") }
 		}
 		body := func(e delEnv) IOResult[int] {
 			return func() Result[int] {
-				log = append(log, "body")
+				recordEffect(&log, "body")
 				return result.Of(e.Base)
 			}
 		}

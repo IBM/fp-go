@@ -275,7 +275,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 
 	t.Run("Defer creates a fresh computation per execution, Memoize runs once", func(t *testing.T) {
 		count := 0
-		gen := func() ReaderIOEither[int, string, int] { count++; return Of[int, string](count) }
+		gen := func() ReaderIOEither[int, string, int] { countEffect(&count); return Of[int, string](count) }
 		d := Defer(gen)
 		assert.Equal(t, 0, count)
 		assert.Equal(t, E.Right[string](1), d(0)())
@@ -283,7 +283,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 
 		runs := 0
 		mem := Memoize(func(r int) IOEither[string, int] {
-			return func() Either[string, int] { runs++; return E.Right[string](r) }
+			return func() Either[string, int] { countEffect(&runs); return E.Right[string](r) }
 		})
 		assert.Equal(t, E.Right[string](1), mem(1)())
 		assert.Equal(t, E.Right[string](1), mem(2)())

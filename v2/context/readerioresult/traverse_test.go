@@ -223,7 +223,7 @@ func TestTraverseArraySeq_Integration(t *testing.T) {
 	var log []int
 	f := func(i int) ReaderIOResult[string] {
 		return F.Pipe1(
-			FromIO(func() int { log = append(log, i); return i }),
+			FromIO(func() int { recordEffect(&log, i); return i }),
 			Chain(failOn(2)),
 		)
 	}

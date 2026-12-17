@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	RIORES "github.com/IBM/fp-go/v2/context/readerioresult"
@@ -83,7 +84,7 @@ func step(log *[]string, name string, v int) srior[int] {
 	return func(s int) RIORES.ReaderIOResult[pair.Pair[int, int]] {
 		return func(_ context.Context) IOR.IOResult[pair.Pair[int, int]] {
 			return func() res[int] {
-				*log = append(*log, name)
+				recordEffect(log, name)
 				return R.Of(pair.MakePair(s+1, s+v))
 			}
 		}
@@ -95,7 +96,7 @@ func fail[A any](log *[]string, name string) srior[A] {
 	return func(_ int) RIORES.ReaderIOResult[pair.Pair[int, A]] {
 		return func(_ context.Context) IOR.IOResult[pair.Pair[int, A]] {
 			return func() res[A] {
-				*log = append(*log, name)
+				recordEffect(log, name)
 				return R.Left[pair.Pair[int, A]](errBoom)
 			}
 		}
@@ -261,7 +262,7 @@ func TestAsks_EdgeCases(t *testing.T) {
 	t.Run("asks is lazy", func(t *testing.T) {
 		calls := 0
 		m := SR.Asks(func(ctx context.Context) srior[int] {
-			calls++
+			countEffect(&calls)
 			return ctxLen(nameLen(ctx))
 		})
 		assert.Equal(t, 0, calls)
@@ -374,7 +375,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 			SR.Chain(func(n int) srior[int] { return step(&log, "b", n) }),
 			SR.Map[int](N.Add(1)),
 			SR.ChainIOK[int](func(n int) io.IO[int] {
-				return func() int { log = append(log, "io"); return n }
+				return func() int { recordEffect(&log, "io"); return n }
 			}),
 			SR.Map[int](N.Add[int]),
 			SR.Ap[int](step(&log, "c", 0)),
@@ -389,7 +390,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 			step(&log, "a", 10),
 			SR.Chain(func(n int) srior[int] { return step(&log, "b", n) }),
 			SR.ChainIOK[int](func(n int) io.IO[int] {
-				return func() int { log = append(log, "io"); return n }
+				return func() int { recordEffect(&log, "io"); return n }
 			}),
 		)
 		assert.Equal(t, R.Of(pair.MakePair(2, 11)), run(m, 0, t.Context()))
@@ -409,7 +410,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 			fail[int](&log, "fail"),
 			SR.Chain(func(n int) srior[int] { return step(&log, "chain", n) }),
 			SR.ChainIOK[int](func(n int) io.IO[int] {
-				return func() int { log = append(log, "io"); return n }
+				return func() int { recordEffect(&log, "io"); return n }
 			}),
 		)
 		assert.Equal(t, R.Left[pair.Pair[int, int]](errBoom), run(m, 0, t.Context()))
@@ -470,4 +471,22 @@ func TestCancellation_EdgeCases(t *testing.T) {
 		m := SR.Chain(ctxLen)(SR.Of[int](1))
 		assert.Equal(t, R.Left[pair.Pair[int, int]](errBoom), run(m, 0, ctx))
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

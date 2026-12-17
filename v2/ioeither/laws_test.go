@@ -423,8 +423,8 @@ func TestFold_Success(t *testing.T) {
 func TestTryCatch_Success(t *testing.T) {
 	t.Run("TryCatch success and failure", func(t *testing.T) {
 		calls := 0
-		ok := TryCatch(func() (int, error) { calls++; return 1, nil }, error.Error)
-		ko := TryCatch(func() (int, error) { calls++; return 0, errA }, error.Error)
+		ok := TryCatch(func() (int, error) { countEffect(&calls); return 1, nil }, error.Error)
+		ko := TryCatch(func() (int, error) { countEffect(&calls); return 0, errA }, error.Error)
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, E.Right[string](1), ok())
 		assert.Equal(t, E.Left[int]("a"), ko())
@@ -546,4 +546,22 @@ func TestMonadVariants_Integration(t *testing.T) {
 	assert.Equal(t, E.Right[error](F.VOID), FromImpure[error](func() {})())
 	assert.Equal(t, E.Right[error](1), Delay[error, int](time.Millisecond)(Of[error](1))())
 	assert.Equal(t, E.Right[error](1), After[error, int](time.Now())(Of[error](1))())
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

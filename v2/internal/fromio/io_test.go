@@ -17,6 +17,7 @@ package fromio_test
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
@@ -30,7 +31,7 @@ func counting() (func(int) IO.IO[string], *int) {
 	calls := 0
 	return func(n int) IO.IO[string] {
 		return func() string {
-			calls++
+			countEffect(&calls)
 			return strconv.Itoa(n)
 		}
 	}, &calls
@@ -71,4 +72,22 @@ func TestChainFirstIOK_EdgeCases(t *testing.T) {
 			assert.Equal(t, i+1, *calls)
 		}
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

@@ -18,6 +18,7 @@ package ioresult
 import (
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/IBM/fp-go/v2/eq"
@@ -35,7 +36,7 @@ var errLaws = errors.New("laws")
 // counter returns an IOResult that counts its executions and succeeds with a.
 func counter[A any](calls *int, a A) IOResult[A] {
 	return func() Result[A] {
-		*calls++
+		countEffect(calls)
 		return result.Of(a)
 	}
 }
@@ -147,7 +148,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 		_ = WithResource[int](fa, k)(k)
 		_ = TraverseArray(k)([]int{1, 2, 3})
 		_ = Memoize(fa)
-		_ = Defer(func() IOResult[int] { calls++; return fa })
+		_ = Defer(func() IOResult[int] { countEffect(&calls); return fa })
 		assert.Equal(t, 0, calls)
 	})
 }
@@ -160,8 +161,8 @@ func TestShortCircuit_Failure(t *testing.T) {
 			Left[int](errLaws),
 			Chain(k),
 			ChainFirst(k),
-			ChainIOK(func(a int) IO[int] { calls++; return io.Of(a) }),
-			Map(func(a int) int { calls++; return a }),
+			ChainIOK(func(a int) IO[int] { countEffect(&calls); return io.Of(a) }),
+			Map(func(a int) int { countEffect(&calls); return a }),
 		)()
 		assert.Equal(t, result.Left[int](errLaws), res)
 		assert.Equal(t, 0, calls)
@@ -171,7 +172,7 @@ func TestShortCircuit_Failure(t *testing.T) {
 		calls := 0
 		k := func(a int) IOResult[int] {
 			return func() Result[int] {
-				calls++
+				countEffect(&calls)
 				return F.Ternary(N.MoreThan(1), F.Constant1[int](result.Left[int](errLaws)), result.Of[int])(a)
 			}
 		}
@@ -236,9 +237,27 @@ func TestEffectsRunOnce_Integration(t *testing.T) {
 
 	t.Run("ApSeq runs function then value effects in order", func(t *testing.T) {
 		var order []string
-		fab := func() Result[func(int) int] { order = append(order, "f"); return result.Of(utils.Double) }
-		fa := func() Result[int] { order = append(order, "a"); return result.Of(2) }
+		fab := func() Result[func(int) int] { recordEffect(&order, "f"); return result.Of(utils.Double) }
+		fa := func() Result[int] { recordEffect(&order, "a"); return result.Of(2) }
 		assert.Equal(t, result.Of(4), ApSeq[int](fa)(fab)())
 		assert.Equal(t, []string{"f", "a"}, order)
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

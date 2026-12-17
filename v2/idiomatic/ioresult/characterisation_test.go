@@ -40,7 +40,7 @@ var (
 // counted returns an IOResult that counts its executions and appends name to the log.
 func counted[A any](log *[]string, name string, a A, err error) IOResult[A] {
 	return func() (A, error) {
-		*log = append(*log, name)
+		recordEffect(log, name)
 		return a, err
 	}
 }
@@ -70,7 +70,7 @@ func TestConstructors_Success(t *testing.T) {
 	})
 	t.Run("LeftIO runs the IO lazily", func(t *testing.T) {
 		calls := 0
-		m := LeftIO[int](func() error { calls++; return errChar })
+		m := LeftIO[int](func() error { countEffect(&calls); return errChar })
 		assert.Equal(t, 0, calls)
 		v, err := m()
 		assert.Equal(t, 0, v)
@@ -79,7 +79,7 @@ func TestConstructors_Success(t *testing.T) {
 	})
 	t.Run("RightIO/FromIO/FromLazy run lazily", func(t *testing.T) {
 		calls := 0
-		gen := func() int { calls++; return 7 }
+		gen := func() int { countEffect(&calls); return 7 }
 		for _, m := range []IOResult[int]{RightIO(gen), FromIO(gen), FromLazy(gen)} {
 			v, err := m()
 			assert.NoError(t, err)
@@ -102,7 +102,7 @@ func TestConstructors_Success(t *testing.T) {
 	})
 	t.Run("FromImpure runs the side effect when executed", func(t *testing.T) {
 		calls := 0
-		m := FromImpure(func() { calls++ })
+		m := FromImpure(func() { countEffect(&calls) })
 		assert.Equal(t, 0, calls)
 		v, err := m()
 		assert.NoError(t, err)
@@ -114,7 +114,7 @@ func TestConstructors_Success(t *testing.T) {
 func TestFromOption_EdgeCases(t *testing.T) {
 	t.Run("onNone is evaluated lazily", func(t *testing.T) {
 		calls := 0
-		m := FromOption[int](func() error { calls++; return errChar })(0, false)
+		m := FromOption[int](func() error { countEffect(&calls); return errChar })(0, false)
 		assert.Equal(t, 0, calls)
 		_, err := m()
 		assert.Equal(t, errChar, err)
@@ -122,7 +122,7 @@ func TestFromOption_EdgeCases(t *testing.T) {
 	})
 	t.Run("ChainOptionK onNone lazily and short-circuit", func(t *testing.T) {
 		calls := 0
-		op := ChainOptionK[int, int](func() error { calls++; return errChar })(func(n int) (int, bool) { return n, n > 0 })
+		op := ChainOptionK[int, int](func() error { countEffect(&calls); return errChar })(func(n int) (int, bool) { return n, n > 0 })
 		_, err := op(Left[int](errChar2))()
 		assert.Equal(t, errChar2, err)
 		assert.Equal(t, 0, calls)
@@ -135,7 +135,7 @@ func TestFromOption_EdgeCases(t *testing.T) {
 
 func TestDefer_Laziness(t *testing.T) {
 	calls := 0
-	m := Defer(func() IOResult[int] { calls++; return Of(calls) })
+	m := Defer(func() IOResult[int] { countEffect(&calls); return Of(calls) })
 	assert.Equal(t, 0, calls)
 	v1, _ := m()
 	v2, _ := m()
@@ -145,7 +145,7 @@ func TestDefer_Laziness(t *testing.T) {
 
 func TestMemoize_EdgeCases(t *testing.T) {
 	calls := 0
-	m := Memoize(func() (int, error) { calls++; return calls, errChar })
+	m := Memoize(func() (int, error) { countEffect(&calls); return calls, errChar })
 	assert.Equal(t, 0, calls)
 	for range 3 {
 		v, err := m()
@@ -322,7 +322,7 @@ func TestChainFirstVariants_Success(t *testing.T) {
 	})
 	t.Run("ChainFirstIOK/TapIOK", func(t *testing.T) {
 		calls := 0
-		f := func(n int) IO[string] { return func() string { calls++; return strconv.Itoa(n) } }
+		f := func(n int) IO[string] { return func() string { countEffect(&calls); return strconv.Itoa(n) } }
 		for _, m := range []IOResult[int]{ChainFirstIOK(f)(Of(1)), MonadChainFirstIOK(Of(1), f), TapIOK(f)(Of(1)), MonadTapIOK(Of(1), f)} {
 			v, err := m()
 			assert.NoError(t, err)
@@ -355,7 +355,7 @@ func TestChainFirstVariants_Failure(t *testing.T) {
 	})
 	t.Run("ChainFirstIOK short-circuits", func(t *testing.T) {
 		calls := 0
-		v, err := ChainFirstIOK(func(int) IO[int] { return func() int { calls++; return 0 } })(FromResult(3, errChar))()
+		v, err := ChainFirstIOK(func(int) IO[int] { return func() int { countEffect(&calls); return 0 } })(FromResult(3, errChar))()
 		assert.Equal(t, errChar, err)
 		assert.Equal(t, 0, v)
 		assert.Equal(t, 0, calls)
@@ -392,7 +392,7 @@ func TestChainLeftVariants_EdgeCases(t *testing.T) {
 	})
 	t.Run("Alt laziness and order", func(t *testing.T) {
 		var log []string
-		second := func() IOResult[int] { log = append(log, "gen"); return counted(&log, "second", 2, nil) }
+		second := func() IOResult[int] { recordEffect(&log, "gen"); return counted(&log, "second", 2, nil) }
 		m := Alt(second)(counted(&log, "first", 0, errChar))
 		assert.Empty(t, log)
 		v, err := m()
@@ -431,10 +431,10 @@ func TestApVariants_EffectOrder(t *testing.T) {
 		var mu sync.Mutex
 		calls := 0
 		mk := func(e error) IOResult[int] {
-			return func() (int, error) { mu.Lock(); calls++; mu.Unlock(); return 3, e }
+			return func() (int, error) { mu.Lock(); countEffect(&calls); mu.Unlock(); return 3, e }
 		}
 		fab := func(e error) IOResult[func(int) int] {
-			return func() (func(int) int, error) { mu.Lock(); calls++; mu.Unlock(); return N.Mul(2), e }
+			return func() (func(int) int, error) { mu.Lock(); countEffect(&calls); mu.Unlock(); return N.Mul(2), e }
 		}
 		v, err := MonadAp(fab(nil), mk(nil))()
 		assert.NoError(t, err)
@@ -576,8 +576,8 @@ func TestDelayAfter_Success(t *testing.T) {
 func TestWithLock_Success(t *testing.T) {
 	var log []string
 	lock := func() context.CancelFunc {
-		log = append(log, "lock")
-		return func() { log = append(log, "unlock") }
+		recordEffect(&log, "lock")
+		return func() { recordEffect(&log, "unlock") }
 	}
 	m := WithLock[int](lock)(counted(&log, "run", 1, errChar))
 	assert.Empty(t, log)
@@ -718,7 +718,7 @@ func TestTraverseVariants_Failure(t *testing.T) {
 
 func TestEitherize_Success(t *testing.T) {
 	calls := 0
-	g := func() (int, error) { calls++; return 1, nil }
+	g := func() (int, error) { countEffect(&calls); return 1, nil }
 	v, err := Eitherize0(g)()()
 	assert.NoError(t, err)
 	assert.Equal(t, 1, v)
@@ -728,4 +728,22 @@ func TestEitherize_Success(t *testing.T) {
 	_, err = Eitherize1(strconv.Atoi)("x")()
 	assert.Error(t, err)
 	assert.Equal(t, 1, calls)
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

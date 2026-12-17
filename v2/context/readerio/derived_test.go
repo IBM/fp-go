@@ -71,7 +71,7 @@ func TestMonadLaws_Derived(t *testing.T) {
 	t.Run("ChainFirst keeps value and runs effect", func(t *testing.T) {
 		var seen []int
 		eff := func(n int) ReaderIO[string] {
-			return FromIO(func() string { seen = append(seen, n); return "" })
+			return FromIO(func() string { recordEffect(&seen, n); return "" })
 		}
 		assert.Equal(t, 10, run(t, ChainFirst(eff)(m)))
 		assert.Equal(t, []int{10}, seen)
@@ -97,8 +97,8 @@ func TestMonadAp_Laziness(t *testing.T) {
 
 	t.Run("ApSeq runs the function effect before the value effect", func(t *testing.T) {
 		var order []string
-		fab := FromIO(func() func(int) int { order = append(order, "fab"); return N.Add(1) })
-		fa := FromIO(func() int { order = append(order, "fa"); return 1 })
+		fab := FromIO(func() func(int) int { recordEffect(&order, "fab"); return N.Add(1) })
+		fa := FromIO(func() int { recordEffect(&order, "fa"); return 1 })
 		assert.Equal(t, 2, run(t, ApSeq[int](fa)(fab)))
 		assert.Equal(t, []string{"fab", "fa"}, order)
 	})
@@ -106,7 +106,7 @@ func TestMonadAp_Laziness(t *testing.T) {
 
 func TestChainConsumer_Success(t *testing.T) {
 	var seen []int
-	consume := func(n int) { seen = append(seen, n) }
+	consume := func(n int) { recordEffect(&seen, n) }
 
 	t.Run("ChainConsumer consumes and returns Void", func(t *testing.T) {
 		rio := ChainConsumer(consume)(Of(1))
@@ -185,7 +185,7 @@ func TestRetrying_Success(t *testing.T) {
 
 func TestFromLazy_EdgeCases(t *testing.T) {
 	count := 0
-	rio := FromLazy(io.FromImpure(func() { count++ }))
+	rio := FromLazy(io.FromImpure(func() { countEffect(&count) }))
 	assert.Equal(t, 0, count)
 	run(t, rio)
 	run(t, rio)

@@ -17,6 +17,7 @@ package readert_test
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/IBM/fp-go/v2/either"
@@ -97,12 +98,14 @@ func rioChainC[A, B any](f func(A) RIO[B]) func(RIO[A]) RIO[B] {
 	return readert.Chain[RIO[A], RIO[B]](io.Chain[A, B], f)
 }
 
+// rioAp uses the sequential io.MonadApSeq, so effect order is deterministic in the tests
 func rioAp[A, B any](fab RIO[func(A) B], fa RIO[A]) RIO[B] {
-	return readert.MonadAp[RIO[A], RIO[B], RIO[func(A) B], int, A](io.MonadAp[A, B], fab, fa)
+	return readert.MonadAp[RIO[A], RIO[B], RIO[func(A) B], int, A](io.MonadApSeq[A, B], fab, fa)
 }
 
+// rioApC uses the sequential io.ApSeq, so effect order is deterministic in the tests
 func rioApC[A, B any](fa RIO[A]) func(RIO[func(A) B]) RIO[B] {
-	return readert.Ap[RIO[A], RIO[B], RIO[func(A) B], int, A](io.Ap[B, A], fa)
+	return readert.Ap[RIO[A], RIO[B], RIO[func(A) B], int, A](io.ApSeq[B, A], fa)
 }
 
 func rioChainFirst[A, B any](fa RIO[A], f func(A) RIO[B]) RIO[A] {
@@ -263,7 +266,7 @@ func TestChainFirst_Success(t *testing.T) {
 		var seen []int
 		f := func(a int) RIO[string] {
 			return func(r int) io.IO[string] {
-				return func() string { seen = append(seen, a, r); return "ignored" }
+				return func() string { recordEffect(&seen, a, r); return "ignored" }
 			}
 		}
 		assert.Equal(t, 5, rioChainFirst(rioOf(5), f)(7)())
@@ -290,7 +293,7 @@ func TestChainFirst_Failure(t *testing.T) {
 // logRd creates a reader that records the evaluation of the reader function itself
 func logRd(log *[]string, name string) Rd[int] {
 	return func(r int) int {
-		*log = append(*log, name)
+		recordEffect(log, name)
 		return r
 	}
 }
@@ -313,7 +316,7 @@ func TestAp_EvaluationOrder(t *testing.T) {
 	t.Run("IO effects of Ap run function first", func(t *testing.T) {
 		var log []string
 		eff := func(name string, v int) RIO[int] {
-			return func(r int) io.IO[int] { return func() int { log = append(log, name); return v + r } }
+			return func(r int) io.IO[int] { return func() int { recordEffect(&log, name); return v + r } }
 		}
 		fab := rioMap(eff("fab", 1), func(a int) func(int) int { return func(b int) int { return a*10 + b } })
 		assert.Equal(t, 23, rioAp(fab, eff("fa", 2))(1)())
@@ -325,8 +328,8 @@ func TestAp_EvaluationOrder(t *testing.T) {
 func TestLaziness(t *testing.T) {
 	t.Run("reader is not run at construction", func(t *testing.T) {
 		count := 0
-		m := func(r int) int { count++; return r }
-		k := func(a int) Rd[int] { return func(r int) int { count++; return a + r } }
+		m := func(r int) int { countEffect(&count); return r }
+		k := func(a int) Rd[int] { return func(r int) int { countEffect(&count); return a + r } }
 
 		comps := []Rd[int]{
 			rdMap(m, N2),
@@ -347,7 +350,7 @@ func TestLaziness(t *testing.T) {
 
 	t.Run("IO is not run before execution", func(t *testing.T) {
 		count := 0
-		m := func(r int) io.IO[int] { return func() int { count++; return r } }
+		m := func(r int) io.IO[int] { return func() int { countEffect(&count); return r } }
 		comps := []RIO[int]{
 			rioMap(m, N2),
 			rioMapC(N2)(m),
@@ -371,7 +374,7 @@ func TestLaziness(t *testing.T) {
 
 	t.Run("FromReader does not run the reader at construction", func(t *testing.T) {
 		count := 0
-		r := func(e int) int { count++; return e }
+		r := func(e int) int { countEffect(&count); return e }
 		lifted := rioFromReader(r)
 		liftedC := rioFromReaderC(r)
 		assert.Equal(t, 0, count)
@@ -479,7 +482,7 @@ func TestTraverse_Success(t *testing.T) {
 func TestSequence_Laziness(t *testing.T) {
 	count := 0
 	ma := func(r2 string) func(int) string {
-		count++
+		countEffect(&count)
 		return func(r1 int) string { return r2 + strconv.Itoa(r1) }
 	}
 	flipped := readert.SequenceReader(identity.Map[func(int) string, string], ma)
@@ -511,7 +514,7 @@ func roAltC[A any](second func() ROpt[A]) func(ROpt[A]) ROpt[A] {
 // someIf returns a reader that succeeds with the environment plus d if the environment is positive
 func someIf(count *int, d int) ROpt[int] {
 	return func(r int) option.Option[int] {
-		*count++
+		countEffect(count)
 		if r > 0 {
 			return option.Some(r + d)
 		}
@@ -583,4 +586,22 @@ func TestAlt_EdgeCases(t *testing.T) {
 			)
 		}
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

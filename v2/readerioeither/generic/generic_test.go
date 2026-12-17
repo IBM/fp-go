@@ -18,6 +18,7 @@ package generic
 import (
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	E "github.com/IBM/fp-go/v2/either"
@@ -187,14 +188,14 @@ func TestErrorChannel_Success(t *testing.T) {
 
 func TestReaderOps_Success(t *testing.T) {
 	count := 0
-	d := Defer(func() rioe[int] { count++; return right(count) })
+	d := Defer(func() rioe[int] { countEffect(&count); return right(count) })
 	assert.Equal(t, 0, count)
 	assert.Equal(t, E.Right[string](1), run(d))
 	assert.Equal(t, E.Right[string](2), run(d))
 
 	runs := 0
 	mem := Memoize(rioe[int](func(r int) func() E.Either[string, int] {
-		return func() E.Either[string, int] { runs++; return E.Right[string](r) }
+		return func() E.Either[string, int] { countEffect(&runs); return E.Right[string](r) }
 	}))
 	assert.Equal(t, E.Right[string](1), mem(1)())
 	assert.Equal(t, E.Right[string](1), mem(2)())
@@ -244,11 +245,11 @@ func TestTraverseSequence_Success(t *testing.T) {
 func TestBracket_Success(t *testing.T) {
 	var events []string
 	acquire := rioe[int](func(r int) func() E.Either[string, int] {
-		return func() E.Either[string, int] { events = append(events, "acquire"); return E.Right[string](r) }
+		return func() E.Either[string, int] { recordEffect(&events, "acquire"); return E.Right[string](r) }
 	})
 	release := func(a int, res E.Either[string, string]) rioe[int] {
 		return func(int) func() E.Either[string, int] {
-			return func() E.Either[string, int] { events = append(events, "release"); return E.Right[string](a) }
+			return func() E.Either[string, int] { recordEffect(&events, "release"); return E.Right[string](a) }
 		}
 	}
 	ok := Bracket[rioe[int], rioe[string], rioe[int]](acquire, F.Flow2(strconv.Itoa, right[string]), release)
@@ -273,3 +274,21 @@ func TestEitherize_Success(t *testing.T) {
 }
 
 type rioe2[A any] = func(int) func() E.Either[error, A]
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
+}

@@ -126,7 +126,7 @@ func TestPromapWithIO(t *testing.T) {
 		// ReaderIOResult with side effect
 		getPortWithEffect := func(c SimpleConfig) func() (int, error) {
 			return func() (int, error) {
-				counter++
+				countEffect(&counter)
 				return c.Port, nil
 			}
 		}
@@ -149,7 +149,7 @@ func TestPromapWithIO(t *testing.T) {
 
 		getErrorWithEffect := func(c SimpleConfig) func() (int, error) {
 			return func() (int, error) {
-				counter++
+				countEffect(&counter)
 				return 0, fmt.Errorf("io error")
 			}
 		}

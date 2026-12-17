@@ -114,7 +114,7 @@ func TestPromapWithIO(t *testing.T) {
 		// ReaderIOEither with side effect
 		getPortWithEffect := func(c SimpleConfig) IOEither[string, int] {
 			return func() E.Either[string, int] {
-				counter++
+				countEffect(&counter)
 				return E.Of[string](c.Port)
 			}
 		}

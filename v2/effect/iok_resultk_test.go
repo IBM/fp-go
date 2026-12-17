@@ -44,7 +44,7 @@ func TestMonadChainIOK_Failure(t *testing.T) {
 	err := errors.New("upstream")
 	calls := 0
 	eff := MonadChainIOK(Fail[TestConfig, int](err), func(n int) IO[int] {
-		return func() int { calls++; return n }
+		return func() int { countEffect(&calls); return n }
 	})
 	assert.Equal(t, result.Left[int](err), runIOResultK(eff))
 	assert.Equal(t, 0, calls)
@@ -54,7 +54,7 @@ func TestMonadChainFirstIOK(t *testing.T) {
 	t.Run("keeps the value and runs the side effect", func(t *testing.T) {
 		var seen []int
 		record := func(n int) IO[string] {
-			return func() string { seen = append(seen, n); return strconv.Itoa(n) }
+			return func() string { recordEffect(&seen, n); return strconv.Itoa(n) }
 		}
 		assert.Equal(t, result.Of(7), runIOResultK(MonadChainFirstIOK(Of[TestConfig](7), record)))
 		assert.Equal(t, result.Of(8), runIOResultK(MonadTapIOK(Of[TestConfig](8), record)))
@@ -64,7 +64,7 @@ func TestMonadChainFirstIOK(t *testing.T) {
 	t.Run("skips the side effect on failure", func(t *testing.T) {
 		err := errors.New("upstream")
 		calls := 0
-		record := func(n int) IO[int] { return func() int { calls++; return n } }
+		record := func(n int) IO[int] { return func() int { countEffect(&calls); return n } }
 		assert.Equal(t, result.Left[int](err), runIOResultK(MonadTapIOK(Fail[TestConfig, int](err), record)))
 		assert.Equal(t, 0, calls)
 	})

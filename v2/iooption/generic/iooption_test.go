@@ -17,6 +17,7 @@ package generic
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ type (
 
 func countedInt(n *int, a int) plainIO {
 	return func() int {
-		*n++
+		countEffect(n)
 		return a
 	}
 }
@@ -88,22 +89,22 @@ func TestFunctorMonad_Success(t *testing.T) {
 func TestNoneShortCircuit_Failure(t *testing.T) {
 	calls := 0
 	k := func(a int) intIO {
-		calls++
+		countEffect(&calls)
 		return Of[intIO](a)
 	}
 	pk := func(a int) plainIO {
-		calls++
+		countEffect(&calls)
 		return func() int { return a }
 	}
 	none := None[intIO]()
 	results := []intIO{
-		Map[intIO, intIO](func(a int) int { calls++; return a })(none),
+		Map[intIO, intIO](func(a int) int { countEffect(&calls); return a })(none),
 		Chain[intIO](k)(none),
 		MonadChain(none, k),
 		ChainFirst[intIO](k)(none),
 		ChainIOK[intIO, intIO](pk)(none),
 		ChainFirstIOK[intIO](pk)(none),
-		ChainOptionK[intIO, intIO](func(a int) O.Option[int] { calls++; return O.Some(a) })(none),
+		ChainOptionK[intIO, intIO](func(a int) O.Option[int] { countEffect(&calls); return O.Some(a) })(none),
 	}
 	for _, r := range results {
 		assert.Equal(t, O.None[int](), r())
@@ -114,7 +115,7 @@ func TestNoneShortCircuit_Failure(t *testing.T) {
 func TestOptionize_Success(t *testing.T) {
 	calls := 0
 	f := func(a int) (int, bool) {
-		calls++
+		countEffect(&calls)
 		return a, a > 0
 	}
 
@@ -197,4 +198,22 @@ func TestEffects_Integration(t *testing.T) {
 	t.Run("MakeIO is the identity", func(t *testing.T) {
 		assert.Equal(t, O.Some(utils.Double(1)), MakeIO(Of[intIO](2))())
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

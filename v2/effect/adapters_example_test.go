@@ -18,6 +18,7 @@ package effect
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	F "github.com/IBM/fp-go/v2/function"
 	N "github.com/IBM/fp-go/v2/number"
@@ -136,7 +137,7 @@ func ExampleMemoize() {
 	// FromThunk defers the work until the effect is actually run.
 	expensive := Memoize(FromThunk[exMemoConfig](func(context.Context) func() Result[int] {
 		return func() Result[int] {
-			calls++
+			countEffect(&calls)
 			return R.Of(42)
 		}
 	}))
@@ -159,7 +160,7 @@ func ExampleMemoize_perEnvironment() {
 
 	expensive := Memoize(FromThunk[exMemoConfig](func(context.Context) func() Result[int] {
 		return func() Result[int] {
-			calls++
+			countEffect(&calls)
 			return R.Of(calls)
 		}
 	}))
@@ -184,7 +185,7 @@ func ExampleContramapMemoize() {
 	eff := F.Pipe1(
 		FromThunk[exMemoConfig](func(context.Context) func() Result[int] {
 			return func() Result[int] {
-				calls++
+				countEffect(&calls)
 				return R.Of(calls)
 			}
 		}),
@@ -263,4 +264,22 @@ func ExamplePromap() {
 	fmt.Println(RunSync(Provide[string](exOuter{Inner: exInner{Multiplier: 4}})(adapted))(context.Background()))
 	// Output:
 	// m=4 <nil>
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

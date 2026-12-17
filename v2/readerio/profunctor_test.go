@@ -130,7 +130,7 @@ func TestPromapWithIO(t *testing.T) {
 		counter := 0
 		getAndIncrement := func(n int) IO[int] {
 			return func() int {
-				counter++
+				countEffect(&counter)
 				return n + counter
 			}
 		}
@@ -150,7 +150,7 @@ func TestPromapWithIO(t *testing.T) {
 
 		logAndReturn := func(msg string) IO[string] {
 			return func() string {
-				log = append(log, msg)
+				recordEffect(&log, msg)
 				return msg
 			}
 		}
@@ -329,7 +329,7 @@ func TestLocalWithIO(t *testing.T) {
 		counter := 0
 		increment := func(n int) IO[int] {
 			return func() int {
-				counter++
+				countEffect(&counter)
 				return n + counter
 			}
 		}
@@ -558,7 +558,7 @@ func TestRealWorldScenarios(t *testing.T) {
 		logMessage := func(ctx LogContext) IO[func()] {
 			return func() func() {
 				return func() {
-					logs = append(logs, fmt.Sprintf("[%s] User %d", ctx.RequestID, ctx.UserID))
+					recordEffect(&logs, fmt.Sprintf("[%s] User %d", ctx.RequestID, ctx.UserID))
 				}
 			}
 		}

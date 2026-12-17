@@ -18,6 +18,7 @@ package readerio
 import (
 	"context"
 	"strconv"
+	"sync"
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
@@ -94,7 +95,7 @@ func TestBracket_Success(t *testing.T) {
 
 func TestConsumer_Success(t *testing.T) {
 	var seen []int
-	consume := func(a int) { seen = append(seen, a) }
+	consume := func(a int) { recordEffect(&seen, a) }
 
 	assert.Equal(t, F.VOID, ChainConsumer[int](consume)(Of[int](1))(0)())
 	assert.Equal(t, 2, ChainFirstConsumer[int](consume)(Of[int](2))(0)())
@@ -145,4 +146,22 @@ func TestWithLock_Success(t *testing.T) {
 	}
 	assert.Equal(t, 1, WithLock[int, int](lock)(probe(tr, "a", 1))(0)())
 	assert.Equal(t, []string{"a:r", "lock", "a:io", "unlock"}, tr.get())
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

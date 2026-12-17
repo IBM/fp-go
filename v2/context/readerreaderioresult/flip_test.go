@@ -434,7 +434,7 @@ func TestSequenceReaderIO(t *testing.T) {
 				return func() Result[ReaderIO[Config1, int]] {
 					return result.Of(func(cfg1 Config1) io.IO[int] {
 						return func() int {
-							counter++
+							countEffect(&counter)
 							return cfg1.value1 + len(cfg2.value2)
 						}
 					})

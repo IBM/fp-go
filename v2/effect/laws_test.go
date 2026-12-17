@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	RIOR "github.com/IBM/fp-go/v2/context/readerioresult"
@@ -364,7 +365,7 @@ func TestLaziness_Success(t *testing.T) {
 		log := &effectLog{}
 		calls := 0
 		eff := E.MonadChainThunkIK(log.eff("a", 2), func(a int) func(context.Context) func() (int, error) {
-			calls++
+			countEffect(&calls)
 			return func(context.Context) func() (int, error) {
 				return func() (int, error) {
 					log.steps = append(log.steps, "thunk")
@@ -442,7 +443,7 @@ func TestShortCircuit_Failure(t *testing.T) {
 		log := &effectLog{}
 		calls := 0
 		eff := E.MonadChainThunkIK(log.fail("a"), func(a int) func(context.Context) func() (int, error) {
-			calls++
+			countEffect(&calls)
 			return func(context.Context) func() (int, error) {
 				return func() (int, error) { return a, nil }
 			}
@@ -487,4 +488,22 @@ func TestShortCircuit_Failure(t *testing.T) {
 		assert.Equal(t, result.Left[int](errLaw), lawRun(t.Context(), eff))
 		assert.Equal(t, []string{"acquire", "use", "release"}, log.steps)
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

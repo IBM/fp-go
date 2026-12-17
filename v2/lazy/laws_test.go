@@ -42,7 +42,7 @@ func counted[A any](calls *atomic.Int32, a A) Lazy[A] {
 // logged returns a lazy value that appends name to log when evaluated.
 func logged[A any](log *[]string, name string, a A) Lazy[A] {
 	return func() A {
-		*log = append(*log, name)
+		recordEffect(log, name)
 		return a
 	}
 }
@@ -300,4 +300,22 @@ func TestLaws_DoNotation(t *testing.T) {
 		assert.Equal(t, setX(3)(s), result())
 		assert.Equal(t, []string{"state", "bound"}, log)
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

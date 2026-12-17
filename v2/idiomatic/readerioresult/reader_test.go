@@ -75,7 +75,7 @@ func TestRightIO(t *testing.T) {
 	t.Run("lifts IO as success", func(t *testing.T) {
 		counter := 0
 		io := func() int {
-			counter++
+			countEffect(&counter)
 			return counter
 		}
 
@@ -679,7 +679,7 @@ func TestReadIO(t *testing.T) {
 	t.Run("IO is executed on each call", func(t *testing.T) {
 		counter := 0
 		loadConfig := func() TestConfig {
-			counter++
+			countEffect(&counter)
 			return TestConfig{Multiplier: counter}
 		}
 
@@ -816,7 +816,7 @@ func TestReadIOResult(t *testing.T) {
 	t.Run("IOResult is executed on each call", func(t *testing.T) {
 		counter := 0
 		loadConfig := func() (TestConfig, error) {
-			counter++
+			countEffect(&counter)
 			if counter == 1 {
 				return TestConfig{}, errors.New("first attempt fails")
 			}

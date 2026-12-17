@@ -18,6 +18,7 @@ package readerioresult_test
 import (
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	EQ "github.com/IBM/fp-go/v2/eq"
@@ -56,7 +57,7 @@ func lawSamples() []RIOR.ReaderIOResult[lawsEnv, int] {
 func counting[A any](log *[]string, name string, a A) RIOR.ReaderIOResult[lawsEnv, A] {
 	return func(lawsEnv) RIOR.IOResult[A] {
 		return func() RIOR.Result[A] {
-			*log = append(*log, name)
+			recordEffect(log, name)
 			return result.Of(a)
 		}
 	}
@@ -66,7 +67,7 @@ func counting[A any](log *[]string, name string, a A) RIOR.ReaderIOResult[lawsEn
 func failing[A any](log *[]string, name string) RIOR.ReaderIOResult[lawsEnv, A] {
 	return func(lawsEnv) RIOR.IOResult[A] {
 		return func() RIOR.Result[A] {
-			*log = append(*log, name)
+			recordEffect(log, name)
 			return result.Left[A](errLaws)
 		}
 	}
@@ -313,7 +314,7 @@ func TestLaziness_EdgeCases(t *testing.T) {
 		_ = RIOR.TraverseArray(k)([]int{1, 2, 3})
 		_ = RIOR.ReduceArray[lawsEnv](addInt, 0)([]RIOR.ReaderIOResult[lawsEnv, int]{fa, fa})
 		_ = RIOR.Memoize(fa)
-		_ = RIOR.Defer(func() RIOR.ReaderIOResult[lawsEnv, int] { log = append(log, "gen"); return fa })
+		_ = RIOR.Defer(func() RIOR.ReaderIOResult[lawsEnv, int] { recordEffect(&log, "gen"); return fa })
 		_ = RIOR.Bind(F.Curry2(func(b int, a int) int { return a + b }), k)(fa)
 		assert.Empty(t, log)
 	})
@@ -353,7 +354,7 @@ func TestEffects_Integration(t *testing.T) {
 
 	t.Run("Defer calls the generator on every run", func(t *testing.T) {
 		var log []string
-		d := RIOR.Defer(func() RIOR.ReaderIOResult[lawsEnv, int] { log = append(log, "gen"); return counting(&log, "fa", 1) })
+		d := RIOR.Defer(func() RIOR.ReaderIOResult[lawsEnv, int] { recordEffect(&log, "gen"); return counting(&log, "fa", 1) })
 		run(d)
 		run(d)
 		assert.Equal(t, []string{"gen", "fa", "gen", "fa"}, log)
@@ -413,4 +414,22 @@ func TestShortCircuit_Failure(t *testing.T) {
 		assert.Equal(t, result.Of(1), run(filter(RIOR.Of[lawsEnv](1))))
 		assert.Equal(t, result.Left[int](errLaws), run(filter(RIOR.Of[lawsEnv](-1))))
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

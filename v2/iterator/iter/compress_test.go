@@ -336,7 +336,7 @@ func ExampleCompress_all_false() {
 
 	count := 0
 	for range filtered {
-		count++
+		countEffect(&count)
 	}
 	fmt.Printf("Count: %d\n", count)
 	// Output: Count: 0

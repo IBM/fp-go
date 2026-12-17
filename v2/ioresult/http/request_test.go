@@ -20,6 +20,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
@@ -89,7 +90,7 @@ func TestRequest_Failure(t *testing.T) {
 		calls := 0
 		body := ioresult.Left[[]byte](assert.AnError)
 		counting := MakeClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			calls++
+			countEffect(&calls)
 			return http.DefaultTransport.RoundTrip(r)
 		})})
 		res := ReadText(counting)(MakeBodyRequest(http.MethodPost, body)(srv.URL))()
@@ -110,7 +111,7 @@ func TestRequest_Failure(t *testing.T) {
 func TestRequest_EdgeCases(t *testing.T) {
 	t.Run("constructing a request does not send it", func(t *testing.T) {
 		calls := 0
-		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls++ }))
+		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { countEffect(&calls) }))
 		t.Cleanup(srv.Close)
 		read := ReadAll(MakeClient(http.DefaultClient))(MakeGetRequest(srv.URL))
 		assert.Equal(t, 0, calls)
@@ -123,3 +124,21 @@ func TestRequest_EdgeCases(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
+}

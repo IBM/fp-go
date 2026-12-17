@@ -180,7 +180,7 @@ func TestApVariants_Failure(t *testing.T) {
 
 func TestConsumer_Success(t *testing.T) {
 	var seen []int
-	c := func(a int) { seen = append(seen, a) }
+	c := func(a int) { recordEffect(&seen, a) }
 
 	assert.Equal(t, E.Right[string](F.VOID), ChainConsumer[int, string](c)(Of[int, string](1))(0)())
 	assert.Equal(t, E.Right[string](2), ChainFirstConsumer[int, string](c)(Of[int, string](2))(0)())
@@ -207,7 +207,7 @@ func TestTapAliases_Success(t *testing.T) {
 	var seen []string
 	rec := func(s string) func(int) ReaderIOEither[int, string, string] {
 		return func(a int) ReaderIOEither[int, string, string] {
-			seen = append(seen, s)
+			recordEffect(&seen, s)
 			return Of[int, string](s)
 		}
 	}
@@ -280,11 +280,11 @@ func TestLeftOps_Success(t *testing.T) {
 	assert.Equal(t, E.Right[int](7), MonadChainLeft(Of[int, string](7), recover)(0)())
 
 	var seen []string
-	tap := func(e string) ReaderIOEither[int, int, int] { seen = append(seen, e); return Left[int, int](1) }
+	tap := func(e string) ReaderIOEither[int, int, int] { recordEffect(&seen, e); return Left[int, int](1) }
 	assert.Equal(t, E.Left[int]("e1"), MonadTapLeft(Left[int, int]("e1"), tap)(0)())
 	assert.Equal(t, E.Right[string](2), MonadTapLeft(Of[int, string](2), tap)(0)())
 
-	ioTap := func(e string) IO[int] { return func() int { seen = append(seen, "io:"+e); return 0 } }
+	ioTap := func(e string) IO[int] { return func() int { recordEffect(&seen, "io:"+e); return 0 } }
 	assert.Equal(t, E.Left[int]("e2"), ChainFirstLeftIOK[int, int](ioTap)(Left[int, int]("e2"))(0)())
 	assert.Equal(t, E.Left[int]("e3"), TapLeftIOK[int, int](ioTap)(Left[int, int]("e3"))(0)())
 	assert.Equal(t, E.Right[string](4), TapLeftIOK[int, int](ioTap)(Of[int, string](4))(0)())
@@ -306,7 +306,7 @@ func TestRetrying_Success(t *testing.T) {
 	action := func(s retry.RetryStatus) ReaderIOEither[int, string, int] {
 		return func(r int) IOEither[string, int] {
 			return func() Either[string, int] {
-				count++
+				countEffect(&count)
 				if count < 3 {
 					return E.Left[int]("retry")
 				}
@@ -357,7 +357,7 @@ func TestTailRec_Success(t *testing.T) {
 func TestTailRec_Failure(t *testing.T) {
 	count := 0
 	f := TailRec(func(n int) ReaderIOEither[int, string, tailrec.Trampoline[int, int]] {
-		count++
+		countEffect(&count)
 		return F.Ternary(N.MoreThan(3), F.Constant1[int](Left[int, tailrec.Trampoline[int, int]]("stop")), F.Flow2(N.Add(1), F.Flow2(tailrec.Bounce[int, int], Of[int, string, tailrec.Trampoline[int, int]])))(n)
 	})
 	assert.Equal(t, E.Left[int]("stop"), f(0)(0)())
@@ -369,7 +369,7 @@ func TestTailRec_EdgeCases(t *testing.T) {
 		tr := &tracer{}
 		calls := 0
 		f := TailRec(func(n int) ReaderIOEither[int, string, tailrec.Trampoline[int, int]] {
-			calls++
+			countEffect(&calls)
 			return probe(tr, strconv.Itoa(n), E.Right[string](F.Ternary(N.MoreThan(0), tailrec.Land[int, int], F.Flow2(N.Add(1), tailrec.Bounce[int, int]))(n)))
 		})
 		rd := f(0)
@@ -399,13 +399,13 @@ func TestSequenceReaderIOEither_EdgeCases(t *testing.T) {
 	t.Run("inner ReaderIO runs once, after the outer IO", func(t *testing.T) {
 		var events []string
 		inner := func(r1 int) IO[int] {
-			events = append(events, "inner:r")
-			return func() int { events = append(events, "inner:io"); return r1 }
+			recordEffect(&events, "inner:r")
+			return func() int { recordEffect(&events, "inner:io"); return r1 }
 		}
 		outer := func(r2 int) IOEither[string, ReaderIO[int, int]] {
-			events = append(events, "outer:r")
+			recordEffect(&events, "outer:r")
 			return func() Either[string, ReaderIO[int, int]] {
-				events = append(events, "outer:io")
+				recordEffect(&events, "outer:io")
 				return E.Right[string](ReaderIO[int, int](inner))
 			}
 		}
@@ -422,14 +422,14 @@ func TestWithResource_EdgeCases(t *testing.T) {
 		var events []string
 		create := func(r int) IOEither[string, int] {
 			return func() Either[string, int] {
-				events = append(events, "create:"+strconv.Itoa(r))
+				recordEffect(&events, "create:"+strconv.Itoa(r))
 				return E.Right[string](r * 10)
 			}
 		}
 		release := func(res int) ReaderIOEither[int, string, int] {
 			return func(r int) IOEither[string, int] {
 				return func() Either[string, int] {
-					events = append(events, "release:"+strconv.Itoa(res)+":"+strconv.Itoa(r))
+					recordEffect(&events, "release:"+strconv.Itoa(res)+":"+strconv.Itoa(r))
 					return E.Left[int]("release-failed")
 				}
 			}
@@ -437,7 +437,7 @@ func TestWithResource_EdgeCases(t *testing.T) {
 		use := func(res int) ReaderIOEither[int, string, string] {
 			return func(r int) IOEither[string, string] {
 				return func() Either[string, string] {
-					events = append(events, "use:"+strconv.Itoa(res)+":"+strconv.Itoa(r))
+					recordEffect(&events, "use:"+strconv.Itoa(res)+":"+strconv.Itoa(r))
 					return E.Left[string]("use-failed")
 				}
 			}
@@ -454,7 +454,7 @@ func TestLocalIOEitherK_EdgeCases(t *testing.T) {
 		calls := 0
 		f := func(s string) IOEither[string, int] {
 			return func() Either[string, int] {
-				calls++
+				countEffect(&calls)
 				return F.Ternary(S.IsEmpty, F.Constant1[string](E.Left[int]("empty")), F.Flow2(S.Size, E.Of[string, int]))(s)
 			}
 		}
@@ -465,4 +465,22 @@ func TestLocalIOEitherK_EdgeCases(t *testing.T) {
 		assert.Equal(t, 1, calls)
 		assert.Equal(t, E.Left[int]("empty"), rd("")())
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

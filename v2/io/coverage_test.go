@@ -117,7 +117,7 @@ func TestChainTo(t *testing.T) {
 func TestDefer(t *testing.T) {
 	counter := 0
 	deferred := Defer(func() IO[int] {
-		counter++
+		countEffect(&counter)
 		return Of(counter)
 	})
 
@@ -303,7 +303,7 @@ func TestWithLock(t *testing.T) {
 
 	// Create operation that increments counter
 	operation := func() int {
-		counter++
+		countEffect(&counter)
 		return counter
 	}
 
@@ -459,7 +459,7 @@ func TestTraverseArrayWithIndexSeq(t *testing.T) {
 		src,
 		TraverseArrayWithIndexSeq(func(i int, x int) IO[int] {
 			return func() int {
-				order = append(order, i)
+				recordEffect(&order, i)
 				return x * 2
 			}
 		}),
@@ -474,9 +474,9 @@ func TestTraverseArrayWithIndexSeq(t *testing.T) {
 func TestSequenceArraySeq(t *testing.T) {
 	var order []int
 	src := []IO[int]{
-		func() int { order = append(order, 0); return 1 },
-		func() int { order = append(order, 1); return 2 },
-		func() int { order = append(order, 2); return 3 },
+		func() int { recordEffect(&order, 0); return 1 },
+		func() int { recordEffect(&order, 1); return 2 },
+		func() int { recordEffect(&order, 2); return 3 },
 	}
 
 	result := SequenceArraySeq(src)
@@ -493,7 +493,7 @@ func TestMonadTraverseArraySeq(t *testing.T) {
 
 	result := MonadTraverseArraySeq(src, func(x int) IO[int] {
 		return func() int {
-			order = append(order, x)
+			recordEffect(&order, x)
 			return x * 2
 		}
 	})
@@ -602,8 +602,8 @@ func TestSequenceTuple3(t *testing.T) {
 // Test SequenceSeqTuple2
 func TestSequenceSeqTuple2(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 10 }
-	io2 := func() int { order = append(order, 2); return 20 }
+	io1 := func() int { recordEffect(&order, 1); return 10 }
+	io2 := func() int { recordEffect(&order, 2); return 20 }
 
 	tup := T.MakeTuple2(io1, io2)
 	result := SequenceSeqTuple2(tup)
@@ -640,8 +640,8 @@ func TestSequenceT3(t *testing.T) {
 // Test SequenceSeqT2
 func TestSequenceSeqT2(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 10 }
-	io2 := func() int { order = append(order, 2); return 20 }
+	io1 := func() int { recordEffect(&order, 1); return 10 }
+	io2 := func() int { recordEffect(&order, 2); return 20 }
 
 	result := SequenceSeqT2(io1, io2)
 	tuple := result()
@@ -743,9 +743,9 @@ func TestSequenceT1(t *testing.T) {
 // Test SequenceSeqT3
 func TestSequenceSeqT3(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 10 }
-	io2 := func() int { order = append(order, 2); return 20 }
-	io3 := func() int { order = append(order, 3); return 30 }
+	io1 := func() int { recordEffect(&order, 1); return 10 }
+	io2 := func() int { recordEffect(&order, 2); return 20 }
+	io3 := func() int { recordEffect(&order, 3); return 30 }
 
 	result := SequenceSeqT3(io1, io2, io3)
 	tuple := result()
@@ -771,9 +771,9 @@ func TestTraverseSeqTuple3(t *testing.T) {
 	var order []int
 	inputTuple := T.MakeTuple3(10, 20, 30)
 	result := TraverseSeqTuple3(
-		func(x int) IO[int] { return func() int { order = append(order, 1); return x * 2 } },
-		func(x int) IO[int] { return func() int { order = append(order, 2); return x + 1 } },
-		func(x int) IO[int] { return func() int { order = append(order, 3); return x - 1 } },
+		func(x int) IO[int] { return func() int { recordEffect(&order, 1); return x * 2 } },
+		func(x int) IO[int] { return func() int { recordEffect(&order, 2); return x + 1 } },
+		func(x int) IO[int] { return func() int { recordEffect(&order, 3); return x - 1 } },
 	)(inputTuple)
 
 	tuple := result()
@@ -801,9 +801,9 @@ func TestTraverseParTuple3(t *testing.T) {
 // Test SequenceSeqTuple3
 func TestSequenceSeqTuple3(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 10 }
-	io2 := func() int { order = append(order, 2); return 20 }
-	io3 := func() int { order = append(order, 3); return 30 }
+	io1 := func() int { recordEffect(&order, 1); return 10 }
+	io2 := func() int { recordEffect(&order, 2); return 20 }
+	io3 := func() int { recordEffect(&order, 3); return 30 }
 
 	tup := T.MakeTuple3(io1, io2, io3)
 	result := SequenceSeqTuple3(tup)
@@ -829,10 +829,10 @@ func TestSequenceParTuple3(t *testing.T) {
 // Test SequenceSeqT4
 func TestSequenceSeqT4(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
 
 	result := SequenceSeqT4(io1, io2, io3, io4)
 	tuple := result()
@@ -858,10 +858,10 @@ func TestSequenceParT4(t *testing.T) {
 // Test SequenceSeqTuple4
 func TestSequenceSeqTuple4(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
 
 	tup := T.MakeTuple4(io1, io2, io3, io4)
 	result := SequenceSeqTuple4(tup)
@@ -906,11 +906,11 @@ func TestTraverseTuple4(t *testing.T) {
 // Test SequenceSeqT5
 func TestSequenceSeqT5(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
-	io5 := func() int { order = append(order, 5); return 5 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
+	io5 := func() int { recordEffect(&order, 5); return 5 }
 
 	result := SequenceSeqT5(io1, io2, io3, io4, io5)
 	tuple := result()
@@ -1008,11 +1008,11 @@ func TestSequenceTuple5(t *testing.T) {
 // Test SequenceSeqTuple5
 func TestSequenceSeqTuple5(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
-	io5 := func() int { order = append(order, 5); return 5 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
+	io5 := func() int { recordEffect(&order, 5); return 5 }
 
 	tup := T.MakeTuple5(io1, io2, io3, io4, io5)
 	result := SequenceSeqTuple5(tup)
@@ -1063,11 +1063,11 @@ func TestTraverseSeqTuple5(t *testing.T) {
 	var order []int
 	inputTuple := T.MakeTuple5(1, 2, 3, 4, 5)
 	result := TraverseSeqTuple5(
-		func(x int) IO[int] { return func() int { order = append(order, 1); return x * 10 } },
-		func(x int) IO[int] { return func() int { order = append(order, 2); return x * 20 } },
-		func(x int) IO[int] { return func() int { order = append(order, 3); return x * 30 } },
-		func(x int) IO[int] { return func() int { order = append(order, 4); return x * 40 } },
-		func(x int) IO[int] { return func() int { order = append(order, 5); return x * 50 } },
+		func(x int) IO[int] { return func() int { recordEffect(&order, 1); return x * 10 } },
+		func(x int) IO[int] { return func() int { recordEffect(&order, 2); return x * 20 } },
+		func(x int) IO[int] { return func() int { recordEffect(&order, 3); return x * 30 } },
+		func(x int) IO[int] { return func() int { recordEffect(&order, 4); return x * 40 } },
+		func(x int) IO[int] { return func() int { recordEffect(&order, 5); return x * 50 } },
 	)(inputTuple)
 
 	tuple := result()
@@ -1114,12 +1114,12 @@ func TestSequenceT6(t *testing.T) {
 // Test SequenceSeqT6
 func TestSequenceSeqT6(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
-	io5 := func() int { order = append(order, 5); return 5 }
-	io6 := func() int { order = append(order, 6); return 6 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
+	io5 := func() int { recordEffect(&order, 5); return 5 }
+	io6 := func() int { recordEffect(&order, 6); return 6 }
 
 	result := SequenceSeqT6(io1, io2, io3, io4, io5, io6)
 	tuple := result()
@@ -1225,12 +1225,12 @@ func TestSequenceTuple6(t *testing.T) {
 // Test SequenceSeqTuple6
 func TestSequenceSeqTuple6(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
-	io5 := func() int { order = append(order, 5); return 5 }
-	io6 := func() int { order = append(order, 6); return 6 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
+	io5 := func() int { recordEffect(&order, 5); return 5 }
+	io6 := func() int { recordEffect(&order, 6); return 6 }
 
 	tup := T.MakeTuple6(io1, io2, io3, io4, io5, io6)
 	result := SequenceSeqTuple6(tup)
@@ -1298,13 +1298,13 @@ func TestSequenceTuple7(t *testing.T) {
 // Test SequenceSeqT7
 func TestSequenceSeqT7(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
-	io5 := func() int { order = append(order, 5); return 5 }
-	io6 := func() int { order = append(order, 6); return 6 }
-	io7 := func() int { order = append(order, 7); return 7 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
+	io5 := func() int { recordEffect(&order, 5); return 5 }
+	io6 := func() int { recordEffect(&order, 6); return 6 }
+	io7 := func() int { recordEffect(&order, 7); return 7 }
 
 	result := SequenceSeqT7(io1, io2, io3, io4, io5, io6, io7)
 	tuple := result()
@@ -1352,14 +1352,14 @@ func TestSequenceTuple8(t *testing.T) {
 // Test SequenceSeqT8
 func TestSequenceSeqT8(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
-	io5 := func() int { order = append(order, 5); return 5 }
-	io6 := func() int { order = append(order, 6); return 6 }
-	io7 := func() int { order = append(order, 7); return 7 }
-	io8 := func() int { order = append(order, 8); return 8 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
+	io5 := func() int { recordEffect(&order, 5); return 5 }
+	io6 := func() int { recordEffect(&order, 6); return 6 }
+	io7 := func() int { recordEffect(&order, 7); return 7 }
+	io8 := func() int { recordEffect(&order, 8); return 8 }
 
 	result := SequenceSeqT8(io1, io2, io3, io4, io5, io6, io7, io8)
 	tuple := result()
@@ -1410,15 +1410,15 @@ func TestSequenceTuple9(t *testing.T) {
 // Test SequenceSeqT9
 func TestSequenceSeqT9(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
-	io5 := func() int { order = append(order, 5); return 5 }
-	io6 := func() int { order = append(order, 6); return 6 }
-	io7 := func() int { order = append(order, 7); return 7 }
-	io8 := func() int { order = append(order, 8); return 8 }
-	io9 := func() int { order = append(order, 9); return 9 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
+	io5 := func() int { recordEffect(&order, 5); return 5 }
+	io6 := func() int { recordEffect(&order, 6); return 6 }
+	io7 := func() int { recordEffect(&order, 7); return 7 }
+	io8 := func() int { recordEffect(&order, 8); return 8 }
+	io9 := func() int { recordEffect(&order, 9); return 9 }
 
 	result := SequenceSeqT9(io1, io2, io3, io4, io5, io6, io7, io8, io9)
 	tuple := result()
@@ -1472,16 +1472,16 @@ func TestSequenceTuple10(t *testing.T) {
 // Test SequenceSeqT10
 func TestSequenceSeqT10(t *testing.T) {
 	var order []int
-	io1 := func() int { order = append(order, 1); return 1 }
-	io2 := func() int { order = append(order, 2); return 2 }
-	io3 := func() int { order = append(order, 3); return 3 }
-	io4 := func() int { order = append(order, 4); return 4 }
-	io5 := func() int { order = append(order, 5); return 5 }
-	io6 := func() int { order = append(order, 6); return 6 }
-	io7 := func() int { order = append(order, 7); return 7 }
-	io8 := func() int { order = append(order, 8); return 8 }
-	io9 := func() int { order = append(order, 9); return 9 }
-	io10 := func() int { order = append(order, 10); return 10 }
+	io1 := func() int { recordEffect(&order, 1); return 1 }
+	io2 := func() int { recordEffect(&order, 2); return 2 }
+	io3 := func() int { recordEffect(&order, 3); return 3 }
+	io4 := func() int { recordEffect(&order, 4); return 4 }
+	io5 := func() int { recordEffect(&order, 5); return 5 }
+	io6 := func() int { recordEffect(&order, 6); return 6 }
+	io7 := func() int { recordEffect(&order, 7); return 7 }
+	io8 := func() int { recordEffect(&order, 8); return 8 }
+	io9 := func() int { recordEffect(&order, 9); return 9 }
+	io10 := func() int { recordEffect(&order, 10); return 10 }
 
 	result := SequenceSeqT10(io1, io2, io3, io4, io5, io6, io7, io8, io9, io10)
 	tuple := result()

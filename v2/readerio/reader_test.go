@@ -186,7 +186,7 @@ func TestChainIOK(t *testing.T) {
 func TestDefer(t *testing.T) {
 	counter := 0
 	rio := Defer(func() ReaderIO[ReaderTestConfig, int] {
-		counter++
+		countEffect(&counter)
 		return Of[ReaderTestConfig](counter)
 	})
 
@@ -202,7 +202,7 @@ func TestMemoize(t *testing.T) {
 	counter := 0
 	rio := Of[ReaderTestConfig](0)
 	memoized := Memoize(MonadMap(rio, func(int) int {
-		counter++
+		countEffect(&counter)
 		return counter
 	}))
 
@@ -870,7 +870,7 @@ func TestOfLazy(t *testing.T) {
 	t.Run("calls the function on each execution", func(t *testing.T) {
 		counter := 0
 		rio := OfLazy[ReaderTestConfig](func() int {
-			counter++
+			countEffect(&counter)
 			return counter
 		})
 
@@ -893,7 +893,7 @@ func TestOfLazy(t *testing.T) {
 		// Of captures the value once; OfLazy re-evaluates the producer each time
 		counter := 0
 		rio := OfLazy[ReaderTestConfig](func() int {
-			counter++
+			countEffect(&counter)
 			return counter
 		})
 

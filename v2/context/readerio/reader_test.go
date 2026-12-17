@@ -309,7 +309,7 @@ func TestTapIOK(t *testing.T) {
 func TestDefer(t *testing.T) {
 	counter := 0
 	rio := Defer(func() ReaderIO[int] {
-		counter++
+		countEffect(&counter)
 		return Of(counter)
 	})
 
@@ -324,7 +324,7 @@ func TestMemoize(t *testing.T) {
 	counter := 0
 	rio := Of(0)
 	memoized := Memoize(MonadMap(rio, func(int) int {
-		counter++
+		countEffect(&counter)
 		return counter
 	}))
 
@@ -570,7 +570,7 @@ func TestReadIOWithSideEffects(t *testing.T) {
 	// Test ReadIO with side effects in context creation
 	counter := 0
 	contextIO := func() context.Context {
-		counter++
+		countEffect(&counter)
 		return context.WithValue(t.Context(), "counter", counter)
 	}
 
@@ -592,7 +592,7 @@ func TestReadIOMultipleExecutions(t *testing.T) {
 	// Test that ReadIO creates fresh effects on each execution
 	counter := 0
 	contextIO := func() context.Context {
-		counter++
+		countEffect(&counter)
 		return t.Context()
 	}
 

@@ -45,7 +45,7 @@ func TestFromReaderIO_Success(t *testing.T) {
 	t.Run("defers execution until the effect is run", func(t *testing.T) {
 		calls := 0
 		eff := FromReaderIO(func(c TestConfig) IO[int] {
-			return func() int { calls++; return c.Multiplier }
+			return func() int { countEffect(&calls); return c.Multiplier }
 		})
 		assert.Equal(t, 0, calls)
 		runIOResultK(eff)
@@ -118,7 +118,7 @@ func TestFlattenIO_Success(t *testing.T) {
 		calls := 0
 		eff := F.Pipe2(
 			Of[TestConfig](21),
-			Map[TestConfig](func(n int) IO[int] { return func() int { calls++; return n * 2 } }),
+			Map[TestConfig](func(n int) IO[int] { return func() int { countEffect(&calls); return n * 2 } }),
 			FlattenIO[TestConfig, int],
 		)
 		assert.Equal(t, 0, calls)

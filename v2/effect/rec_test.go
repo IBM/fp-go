@@ -42,7 +42,7 @@ func recSum(calls *int) Kleisli[recConfig, recState, Trampoline[recState, int]] 
 		return F.Pipe1(
 			Asks(F.Identity[recConfig]),
 			Chain(func(cfg recConfig) Effect[recConfig, Trampoline[recState, int]] {
-				*calls++
+				countEffect(calls)
 				if *calls > cfg.Limit {
 					return Fail[recConfig, Trampoline[recState, int]](errors.New("limit exceeded"))
 				}
@@ -99,7 +99,7 @@ func TestTailRec_Failure(t *testing.T) {
 
 		endless := TailRec(func(n int) Effect[recConfig, Trampoline[int, int]] {
 			return FromIO[recConfig](func() Trampoline[int, int] {
-				calls++
+				countEffect(&calls)
 				if calls == 5 {
 					cancel()
 				}

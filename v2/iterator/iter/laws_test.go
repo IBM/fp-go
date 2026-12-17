@@ -33,7 +33,7 @@ import (
 func counting[A any](count *int, as ...A) Seq[A] {
 	return func(yield func(A) bool) {
 		for _, a := range as {
-			*count++
+			countEffect(count)
 			if !yield(a) {
 				return
 			}
@@ -45,7 +45,7 @@ func counting[A any](count *int, as ...A) Seq[A] {
 func counting2[A any](count *int, as ...A) Seq2[int, A] {
 	return func(yield func(int, A) bool) {
 		for i, a := range as {
-			*count++
+			countEffect(count)
 			if !yield(i, a) {
 				return
 			}
@@ -203,7 +203,7 @@ func TestChainFirst_Success(t *testing.T) {
 		var seen []int
 		f := func(x int) IO[string] {
 			return func() string {
-				seen = append(seen, x)
+				recordEffect(&seen, x)
 				return strconv.Itoa(x)
 			}
 		}
@@ -382,7 +382,7 @@ func TestLaziness_Success(t *testing.T) {
 
 	t.Run("FromIO does not run the IO during construction", func(t *testing.T) {
 		var count int
-		seq := FromIO(func() int { count++; return count })
+		seq := FromIO(func() int { countEffect(&count); return count })
 		assert.Equal(t, 0, count)
 		assert.Equal(t, []int{1}, slices.Collect(seq))
 		assert.Equal(t, []int{2}, slices.Collect(seq))
@@ -390,7 +390,7 @@ func TestLaziness_Success(t *testing.T) {
 
 	t.Run("MakeBy does not call the generator during construction", func(t *testing.T) {
 		var count int
-		seq := MakeBy(3, func(i int) int { count++; return i })
+		seq := MakeBy(3, func(i int) int { countEffect(&count); return i })
 		assert.Equal(t, 0, count)
 		assert.Equal(t, []int{0}, takeN(seq, 1))
 		assert.Equal(t, 1, count)

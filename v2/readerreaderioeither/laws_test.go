@@ -17,6 +17,7 @@ package readerreaderioeither
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 
 	ET "github.com/IBM/fp-go/v2/either"
@@ -57,7 +58,7 @@ func countingRR[A any](counter *int, result Either[string, A]) RR[A] {
 	return func(lawOuter) ReaderIOEither[lawInner, string, A] {
 		return func(lawInner) IOEither[string, A] {
 			return func() Either[string, A] {
-				*counter++
+				countEffect(counter)
 				return result
 			}
 		}
@@ -67,11 +68,11 @@ func countingRR[A any](counter *int, result Either[string, A]) RR[A] {
 // loggingRR returns a computation that records the evaluation of each of its layers.
 func loggingRR[A any](log *[]string, name string, result Either[string, A]) RR[A] {
 	return func(lawOuter) ReaderIOEither[lawInner, string, A] {
-		*log = append(*log, name+":outer")
+		recordEffect(log, name+":outer")
 		return func(lawInner) IOEither[string, A] {
-			*log = append(*log, name+":inner")
+			recordEffect(log, name+":inner")
 			return func() Either[string, A] {
-				*log = append(*log, name+":io")
+				recordEffect(log, name+":io")
 				return result
 			}
 		}
@@ -80,7 +81,7 @@ func loggingRR[A any](log *[]string, name string, result Either[string, A]) RR[A
 
 func countingIO[A any](counter *int, a A) IO[A] {
 	return func() A {
-		*counter++
+		countEffect(counter)
 		return a
 	}
 }
@@ -177,7 +178,7 @@ func TestLaziness_Success(t *testing.T) {
 	t.Run("Defer evaluates the generator on every run", func(t *testing.T) {
 		counter := 0
 		gen := func() RR[int] {
-			counter++
+			countEffect(&counter)
 			return Of[lawOuter, lawInner, string](counter)
 		}
 		io := Defer(gen)(sampleOuter)(sampleInner)
@@ -192,7 +193,7 @@ func TestLaziness_Success(t *testing.T) {
 			return func(o lawOuter) ReaderIOEither[lawInner, string, int] {
 				return func(i lawInner) IOEither[string, int] {
 					return func() Either[string, int] {
-						counter++
+						countEffect(&counter)
 						if status.IterNumber < 2 {
 							return ET.Left[int]("retry")
 						}
@@ -239,11 +240,11 @@ func TestEffectOrder_Success(t *testing.T) {
 		var log []string
 		envIO := func(n int) IO[lawOuter] {
 			return func() lawOuter {
-				log = append(log, "env")
+				recordEffect(&log, "env")
 				return lawOuter{factor: n}
 			}
 		}
-		comp := Asks[lawInner, string](func(o lawOuter) int { log = append(log, "comp"); return o.factor })
+		comp := Asks[lawInner, string](func(o lawOuter) int { recordEffect(&log, "comp"); return o.factor })
 		io := LocalIOK[lawInner, string, int](envIO)(comp)(7)(sampleInner)
 		assert.Empty(t, log)
 		assert.Equal(t, ET.Right[string](7), io())
@@ -256,7 +257,7 @@ func TestEffectOrder_Success(t *testing.T) {
 		var log []string
 		envIO := func(n int) IOEither[string, lawOuter] {
 			return func() Either[string, lawOuter] {
-				log = append(log, "env")
+				recordEffect(&log, "env")
 				return ET.Right[string](lawOuter{factor: n})
 			}
 		}
@@ -280,16 +281,16 @@ func TestEffectOrder_Success(t *testing.T) {
 func TestShortCircuit_Failure(t *testing.T) {
 	t.Run("right combinators skip Left", func(t *testing.T) {
 		counter := 0
-		kleisli := func(n int) RR[int] { counter++; return Of[lawOuter, lawInner, string](n) }
+		kleisli := func(n int) RR[int] { countEffect(&counter); return Of[lawOuter, lawInner, string](n) }
 		result := F.Pipe8(
 			Left[lawOuter, lawInner, int]("boom"),
-			Map[lawOuter, lawInner, string](func(n int) int { counter++; return n }),
+			Map[lawOuter, lawInner, string](func(n int) int { countEffect(&counter); return n }),
 			Chain(kleisli),
 			ChainFirst(kleisli),
 			ChainIOK[lawOuter, lawInner, string](func(n int) IO[int] { return countingIO(&counter, n) }),
 			ChainFirstIOK[lawOuter, lawInner, string](func(n int) IO[int] { return countingIO(&counter, n) }),
-			ChainReaderK[lawInner, string](func(n int) Reader[lawOuter, int] { counter++; return reader.Of[lawOuter](n) }),
-			ChainEitherK[lawOuter, lawInner](func(n int) Either[string, int] { counter++; return ET.Right[string](n) }),
+			ChainReaderK[lawInner, string](func(n int) Reader[lawOuter, int] { countEffect(&counter); return reader.Of[lawOuter](n) }),
+			ChainEitherK[lawOuter, lawInner](func(n int) Either[string, int] { countEffect(&counter); return ET.Right[string](n) }),
 			Bind(F.Constant1[int](F.Identity[int]), kleisli),
 		)
 		assert.Equal(t, ET.Left[int]("boom"), runRR(result))
@@ -298,13 +299,13 @@ func TestShortCircuit_Failure(t *testing.T) {
 
 	t.Run("left combinators skip Right", func(t *testing.T) {
 		counter := 0
-		handler := func(e string) RR[int] { counter++; return Left[lawOuter, lawInner, int](e) }
+		handler := func(e string) RR[int] { countEffect(&counter); return Left[lawOuter, lawInner, int](e) }
 		result := F.Pipe4(
 			Right[lawOuter, lawInner, string](1),
 			ChainFirstLeft[int](handler),
 			ChainLeft(handler),
 			ChainFirstLeftIOK[int, lawOuter, lawInner](func(e string) IO[string] { return countingIO(&counter, e) }),
-			Alt(func() RR[int] { counter++; return Right[lawOuter, lawInner, string](2) }),
+			Alt(func() RR[int] { countEffect(&counter); return Right[lawOuter, lawInner, string](2) }),
 		)
 		assert.Equal(t, ET.Right[string](1), runRR(result))
 		assert.Equal(t, 0, counter)
@@ -581,4 +582,22 @@ func TestMonoidLaws_Success(t *testing.T) {
 			}
 		})
 	}
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -61,7 +62,7 @@ func lawCounting[A any](counter *int, res Result[A]) lawRR[A] {
 	return func(lawEnv) ReaderIOResult[context.Context, A] {
 		return func(context.Context) IOResult[A] {
 			return func() Result[A] {
-				*counter++
+				countEffect(counter)
 				return res
 			}
 		}
@@ -71,11 +72,11 @@ func lawCounting[A any](counter *int, res Result[A]) lawRR[A] {
 // lawLogging returns a computation that records the evaluation of each of its layers.
 func lawLogging[A any](log *[]string, name string, res Result[A]) lawRR[A] {
 	return func(lawEnv) ReaderIOResult[context.Context, A] {
-		*log = append(*log, name+":outer")
+		recordEffect(log, name+":outer")
 		return func(context.Context) IOResult[A] {
-			*log = append(*log, name+":inner")
+			recordEffect(log, name+":inner")
 			return func() Result[A] {
-				*log = append(*log, name+":io")
+				recordEffect(log, name+":io")
 				return res
 			}
 		}
@@ -84,7 +85,7 @@ func lawLogging[A any](log *[]string, name string, res Result[A]) lawRR[A] {
 
 func lawCountingIO[A any](counter *int, a A) IO[A] {
 	return func() A {
-		*counter++
+		countEffect(counter)
 		return a
 	}
 }
@@ -197,16 +198,16 @@ func TestLaws_EffectOrder(t *testing.T) {
 func TestLaws_ShortCircuit(t *testing.T) {
 	t.Run("right combinators skip a failure", func(t *testing.T) {
 		counter := 0
-		kleisli := func(n int) lawRR[int] { counter++; return Of[lawEnv](n) }
+		kleisli := func(n int) lawRR[int] { countEffect(&counter); return Of[lawEnv](n) }
 		res := F.Pipe9(
 			Left[lawEnv, int](lawErr),
-			Map[lawEnv](func(n int) int { counter++; return n }),
+			Map[lawEnv](func(n int) int { countEffect(&counter); return n }),
 			Chain(kleisli),
 			ChainFirst(kleisli),
 			ChainIOK[lawEnv](func(n int) IO[int] { return lawCountingIO(&counter, n) }),
 			ChainFirstIOK[lawEnv](func(n int) IO[int] { return lawCountingIO(&counter, n) }),
-			ChainReaderK(func(n int) Reader[lawEnv, int] { counter++; return reader.Of[lawEnv](n) }),
-			ChainEitherK[lawEnv](func(n int) Result[int] { counter++; return result.Of(n) }),
+			ChainReaderK(func(n int) Reader[lawEnv, int] { countEffect(&counter); return reader.Of[lawEnv](n) }),
+			ChainEitherK[lawEnv](func(n int) Result[int] { countEffect(&counter); return result.Of(n) }),
 			Bind(F.Constant1[int](F.Identity[int]), kleisli),
 			ApS(F.Constant1[int](F.Identity[int]), Of[lawEnv](1)),
 		)
@@ -459,4 +460,22 @@ func TestLaws_Monoid(t *testing.T) {
 			}
 		})
 	}
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

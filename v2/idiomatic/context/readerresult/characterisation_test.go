@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	E "github.com/IBM/fp-go/v2/either"
@@ -40,7 +41,7 @@ func cancelledCtx() context.Context {
 // counting returns a ReaderResult that counts its executions.
 func counting[A any](n *int, a A, err error) ReaderResult[A] {
 	return func(_ context.Context) (A, error) {
-		*n++
+		countEffect(n)
 		return a, err
 	}
 }
@@ -236,7 +237,7 @@ func TestLocal_EdgeCases(t *testing.T) {
 	// the context transformation does not run on a cancelled context
 	calls, cancels, runs := 0, 0, 0
 	local := Local[int](func(c context.Context) (context.Context, context.CancelFunc) {
-		calls++
+		countEffect(&calls)
 		return c, func() { cancels++ }
 	})
 	rr := local(counting(&runs, 1, nil))
@@ -312,4 +313,22 @@ func TestChainFirstAndMapChain_Integration(t *testing.T) {
 	_, err := Chain(func(int) ReaderResult[int] { return counting(&calls, 1, nil) })(Left[int](errChar))(ctx)
 	assert.Equal(t, errChar, err)
 	assert.Equal(t, 0, calls)
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

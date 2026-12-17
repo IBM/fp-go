@@ -17,6 +17,7 @@ package readerio
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,10 +34,10 @@ type cancelKey struct{}
 // invoked and when its cancel function is called.
 func recordingCancel(log *[]string) func(context.Context) ContextCancel {
 	return func(ctx context.Context) ContextCancel {
-		*log = append(*log, "derive")
+		recordEffect(log, "derive")
 		newCtx, cancel := context.WithCancel(context.WithValue(ctx, cancelKey{}, "derived"))
 		return pair.MakePair[context.CancelFunc](func() {
-			*log = append(*log, "cancel")
+			recordEffect(log, "cancel")
 			cancel()
 		}, newCtx)
 	}
@@ -48,9 +49,9 @@ func observe(log *[]string) ReaderIO[string] {
 		return func() string {
 			v, _ := ctx.Value(cancelKey{}).(string)
 			if ctx.Err() == nil {
-				*log = append(*log, "use-active")
+				recordEffect(log, "use-active")
 			} else {
-				*log = append(*log, "use-cancelled")
+				recordEffect(log, "use-cancelled")
 			}
 			return v
 		}
@@ -106,7 +107,7 @@ func TestLocalIOK_Success(t *testing.T) {
 		var log []string
 		derive := recordingCancel(&log)
 		f := func(ctx context.Context) IO[ContextCancel] {
-			log = append(log, "build")
+			recordEffect(&log, "build")
 			return func() ContextCancel {
 				return derive(ctx)
 			}
@@ -224,4 +225,22 @@ func TestPromap_Success(t *testing.T) {
 		assert.Equal(t, a, b)
 		assert.Equal(t, []string{"derive", "use-active", "cancel", "derive", "use-active", "cancel"}, log)
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,7 +61,7 @@ func cancelledCtx(t *testing.T) context.Context {
 // counting returns a ReaderResult that counts its executions
 func counting[A any](n *int, a A) ReaderResult[A] {
 	return func(context.Context) Result[A] {
-		*n++
+		countEffect(n)
 		return result.Of(a)
 	}
 }
@@ -284,9 +285,9 @@ func TestTailRec_EdgeCases(t *testing.T) {
 	calls := 0
 	runs := 0
 	step := func(n int) ReaderResult[Trampoline[int, int]] {
-		calls++
+		countEffect(&calls)
 		return func(context.Context) Result[Trampoline[int, int]] {
-			runs++
+			countEffect(&runs)
 			if n == 0 {
 				return result.Of(tailrec.Land[int](n))
 			}
@@ -302,4 +303,22 @@ func TestTailRec_EdgeCases(t *testing.T) {
 	// a cancelled context short-circuits before the first step runs
 	assert.True(t, result.IsLeft(rr(cancelledCtx(t))))
 	assert.Equal(t, 3, runs)
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }
