@@ -148,6 +148,14 @@ func ContraMap[A, R any](f pair.Kleisli[context.CancelFunc, R, context.Context])
 //   - LocalIOK: Takes an IO effect that transforms the context, allowing side effects
 func LocalIOK[A any](f io.Kleisli[context.Context, ContextCancel]) Operator[A, A] {
 	return func(r ReaderIO[A]) ReaderIO[A] {
-		return function.Flow2(f, io.Map(runCancel(r)))
+		// direct closure: Flow2(f, io.Map(runCancel(r))) builds three closures per call
+		return func(ctx context.Context) IO[A] {
+			p := f(ctx)
+			return func() A {
+				otherCancel, otherCtx := pair.Unpack(p())
+				defer otherCancel()
+				return r(otherCtx)()
+			}
+		}
 	}
 }

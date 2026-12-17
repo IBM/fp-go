@@ -682,28 +682,14 @@ func ReadIO[A any](r IO[context.Context]) func(ReaderIO[A]) IO[A] {
 //	)
 func Local[A, R any](f pair.Kleisli[context.CancelFunc, R, context.Context]) RIO.Kleisli[R, ReaderIO[A], A] {
 	return func(rr ReaderIO[A]) RIO.ReaderIO[R, A] {
-		run := runCancel(rr)
+		// direct closure: a runCancel helper adds a closure per call
 		return func(r R) IO[A] {
 			return func() A {
-				return run(f(r))
+				otherCancel, otherCtx := pair.Unpack(f(r))
+				defer otherCancel()
+				return rr(otherCtx)()
 			}
 		}
-	}
-}
-
-// runCancel runs rr with the derived context and calls the cancel function when rr completes (also on panic).
-func runCancel[A any](rr ReaderIO[A]) func(ContextCancel) A {
-	return func(cc ContextCancel) A {
-		cancel, ctx := pair.Unpack(cc)
-		defer cancel()
-		return rr(ctx)()
-	}
-}
-
-// withCancel adapts a context constructor such as [context.WithTimeout] to the transformation expected by [Local].
-func withCancel[T any](f func(context.Context, T) (context.Context, context.CancelFunc), t T) func(context.Context) ContextCancel {
-	return func(ctx context.Context) ContextCancel {
-		return pair.Swap(pair.MakePair(f(ctx, t)))
 	}
 }
 
@@ -760,7 +746,11 @@ func withCancel[T any](f func(context.Context, T) (context.Context, context.Canc
 //	)
 //	data := result(t.Context())()  // Returns Data{Value: "quick"}
 func WithTimeout[A any](timeout time.Duration) Operator[A, A] {
-	return Local[A](withCancel(context.WithTimeout, timeout))
+	// direct closure: a shared withCancel helper captures an extra function value
+	return Local[A](func(ctx context.Context) ContextCancel {
+		newCtx, cancelFct := context.WithTimeout(ctx, timeout)
+		return pair.MakePair(cancelFct, newCtx)
+	})
 }
 
 // WithDeadline adds an absolute deadline to the context for a ReaderIO computation.
@@ -822,7 +812,10 @@ func WithTimeout[A any](timeout time.Duration) Operator[A, A] {
 //	)
 //	data := result(parentCtx)()  // Will use parent's 1-hour deadline
 func WithDeadline[A any](deadline time.Time) Operator[A, A] {
-	return Local[A](withCancel(context.WithDeadline, deadline))
+	return Local[A](func(ctx context.Context) ContextCancel {
+		newCtx, cancelFct := context.WithDeadline(ctx, deadline)
+		return pair.MakePair(cancelFct, newCtx)
+	})
 }
 
 // Delay creates an operation that passes in the value after some delay

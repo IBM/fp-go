@@ -141,7 +141,14 @@ func SequenceRecord[K comparable, A any](ma map[K]ReaderIOResult[A]) ReaderIORes
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func MonadTraverseArraySeq[A, B any](as []A, f Kleisli[A, B]) ReaderIOResult[[]B] {
-	return TraverseArraySeq(f)(as)
+	// baseline body: TraverseArraySeq(f)(fa) builds an extra closure per call
+	return array.MonadTraverse(
+		Of[[]B],
+		Map[[]B, func(B) []B],
+		ApSeq[[]B, B],
+		as,
+		function.Flow2(f, WithContext),
+	)
 }
 
 // TraverseArraySeq transforms an array [[]A] into [[]ReaderIOResult[B]] and then resolves that into a [ReaderIOResult[[]B]].
@@ -179,7 +186,14 @@ func SequenceArraySeq[A any](ma []ReaderIOResult[A]) ReaderIOResult[[]A] {
 
 // MonadTraverseRecordSeq uses transforms a record [map[K]A] into [map[K]ReaderIOResult[B]] and then resolves that into a [ReaderIOResult[map[K]B]]
 func MonadTraverseRecordSeq[K comparable, A, B any](as map[K]A, f Kleisli[A, B]) ReaderIOResult[map[K]B] {
-	return TraverseRecordSeq[K](f)(as)
+	// baseline body: TraverseRecordSeq(f)(fa) builds an extra closure per call
+	return record.MonadTraverse(
+		Of[map[K]B],
+		Map[map[K]B, func(B) map[K]B],
+		ApSeq[map[K]B, B],
+		as,
+		function.Flow2(f, WithContext),
+	)
 }
 
 // TraverseRecordSeq uses transforms a record [map[K]A] into [map[K]ReaderIOResult[B]] and then resolves that into a [ReaderIOResult[map[K]B]]
@@ -208,7 +222,14 @@ func SequenceRecordSeq[K comparable, A any](ma map[K]ReaderIOResult[A]) ReaderIO
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func MonadTraverseArrayPar[A, B any](as []A, f Kleisli[A, B]) ReaderIOResult[[]B] {
-	return TraverseArrayPar(f)(as)
+	// baseline body: TraverseArrayPar(f)(fa) builds an extra closure per call
+	return array.MonadTraverse(
+		Of[[]B],
+		Map[[]B, func(B) []B],
+		ApPar[[]B, B],
+		as,
+		function.Flow2(f, WithContext),
+	)
 }
 
 // TraverseArrayPar transforms an array [[]A] into [[]ReaderIOResult[B]] and then resolves that into a [ReaderIOResult[[]B]].
@@ -256,7 +277,14 @@ func TraverseRecordWithIndexPar[K comparable, A, B any](f func(K, A) ReaderIORes
 
 // MonadTraverseRecordPar uses transforms a record [map[K]A] into [map[K]ReaderIOResult[B]] and then resolves that into a [ReaderIOResult[map[K]B]]
 func MonadTraverseRecordPar[K comparable, A, B any](as map[K]A, f Kleisli[A, B]) ReaderIOResult[map[K]B] {
-	return TraverseRecordPar[K](f)(as)
+	// baseline body: TraverseRecordPar(f)(fa) builds an extra closure per call
+	return record.MonadTraverse(
+		Of[map[K]B],
+		Map[map[K]B, func(B) map[K]B],
+		ApPar[map[K]B, B],
+		as,
+		function.Flow2(f, WithContext),
+	)
 }
 
 // SequenceRecordPar converts a homogeneous map of ReaderIOResult into a ReaderIOResult of map.

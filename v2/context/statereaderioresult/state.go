@@ -22,7 +22,6 @@ import (
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/pair"
-	"github.com/IBM/fp-go/v2/reader"
 	SRIOE "github.com/IBM/fp-go/v2/statereaderioeither"
 )
 
@@ -99,7 +98,12 @@ func Map[S, A, B any](f func(A) B) Operator[S, A, B] {
 //	    },
 //	)
 func MonadChain[S, A, B any](fa StateReaderIOResult[S, A], f Kleisli[S, A, B]) StateReaderIOResult[S, B] {
-	return Chain(f)(fa)
+	// baseline body: Chain(f)(fa) builds an extra closure per call
+	return statet.MonadChain(
+		RIORES.MonadChain[Pair[S, A], Pair[S, B]],
+		fa,
+		f,
+	)
 }
 
 // Chain is the curried version of [MonadChain].
@@ -151,7 +155,13 @@ func Flatten[S, A any](mma StateReaderIOResult[S, StateReaderIOResult[S, A]]) St
 //	fa := statereaderioresult.Of[AppState](21)
 //	result := statereaderioresult.MonadAp(fab, fa) // Result contains 42
 func MonadAp[B, S, A any](fab StateReaderIOResult[S, func(A) B], fa StateReaderIOResult[S, A]) StateReaderIOResult[S, B] {
-	return Ap[B](fa)(fab)
+	// baseline body: Ap(f)(fa) builds an extra closure per call
+	return statet.MonadAp[StateReaderIOResult[S, A], StateReaderIOResult[S, B]](
+		RIORES.MonadMap[Pair[S, A], Pair[S, B]],
+		RIORES.MonadChain[Pair[S, func(A) B], Pair[S, B]],
+		fab,
+		fa,
+	)
 }
 
 // Ap is the curried version of [MonadAp].
@@ -258,7 +268,9 @@ func FromResult[S, A any](ma Result[A]) StateReaderIOResult[S, A] {
 //	)
 //	result := withTimeout(computation)
 func Local[S, A, R any](f pair.Kleisli[context.CancelFunc, R, context.Context]) SRIOE.Kleisli[S, R, error, StateReaderIOResult[S, A], A] {
-	return reader.Map[S](RIORES.Local[Pair[S, A]](f))
+	return func(ma StateReaderIOResult[S, A]) SRIOE.StateReaderIOEither[S, R, error, A] {
+		return function.Flow2(ma, RIORES.Local[Pair[S, A]](f))
+	}
 }
 
 // Asks creates a computation that derives a value from the context.

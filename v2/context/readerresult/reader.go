@@ -20,6 +20,7 @@ import (
 
 	"github.com/IBM/fp-go/v2/function"
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/fromio"
 	"github.com/IBM/fp-go/v2/internal/fromioeither"
 	"github.com/IBM/fp-go/v2/io"
@@ -55,7 +56,10 @@ import (
 //
 //go:inline
 func FromIO[A any](t io.IO[A]) ReaderResult[A] {
-	return FromIOResult(ioresult.FromIO(t))
+	// direct closure: FromIOResult(ioresult.FromIO(t)) builds two closures
+	return func(_ context.Context) Result[A] {
+		return result.Of(t())
+	}
 }
 
 // FromIOResult lifts an IOResult computation into a ReaderResult.
@@ -985,7 +989,13 @@ func ChainTo[A, B any](b ReaderResult[B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainFirst[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult[A] {
-	return ChainFirst(f)(ma)
+	// baseline body: ChainFirst(f)(fa) builds an extra closure per call
+	return chain.MonadChainFirst(
+		MonadChain,
+		MonadMap,
+		ma,
+		F.Flow2(f, WithContext),
+	)
 }
 
 // ChainFirst creates an operator that sequences two ReaderResult computations, executing the second
@@ -1418,7 +1428,11 @@ func TapIOResultK[A, B any](f ioresult.Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func ReadIO[A any](r IO[context.Context]) func(ReaderResult[A]) IOResult[A] {
-	return F.Bind1st(io.MonadMap[context.Context, Result[A]], r)
+	return func(rr ReaderResult[A]) IOResult[A] {
+		return func() Result[A] {
+			return rr(r())
+		}
+	}
 }
 
 // ReadIOEither executes a ReaderResult by providing it with a context obtained from an IOResult computation.
