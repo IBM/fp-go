@@ -16,9 +16,7 @@
 package readerreaderioeither
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/lazy"
-	RIOE "github.com/IBM/fp-go/v2/readerioeither"
+	"github.com/IBM/fp-go/v2/either"
 )
 
 // TailRec implements stack-safe tail recursion for the ReaderReaderIOEither monad.
@@ -51,11 +49,25 @@ import (
 //   - readerioeither.TailRec: Tail recursion with a single environment
 //   - Chain: Sequences computations without loop semantics
 func TailRec[R, C, E, A, B any](f Kleisli[R, C, E, A, Trampoline[A, B]]) Kleisli[R, C, E, A, B] {
-	return F.Flow3(
-		F.Flip(func(r R) RIOE.Kleisli[C, E, A, B] {
-			return RIOE.TailRec(F.Flow2(f, Read[C, E, Trampoline[A, B]](r)))
-		}),
-		lazy.Of[ReaderReaderIOEither[R, C, E, B]],
-		Defer[R, C, E, B],
-	)
+	// direct loop: the point-free form via readerioeither.TailRec allocates per call and step
+	return func(a A) ReaderReaderIOEither[R, C, E, B] {
+		return func(r R) ReaderIOEither[C, E, B] {
+			return func(c C) IOEither[E, B] {
+				return func() Either[E, B] {
+					current := a
+					for {
+						next := f(current)(r)(c)()
+						rec, e := either.Unwrap(next)
+						if either.IsLeft(next) {
+							return either.Left[B](e)
+						}
+						if rec.Landed {
+							return either.Right[E](rec.Land)
+						}
+						current = rec.Bounce
+					}
+				}
+			}
+		}
+	}
 }
