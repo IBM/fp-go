@@ -21,8 +21,7 @@ import (
 	thunk "github.com/IBM/fp-go/v2/context/readerioresult"
 	"github.com/IBM/fp-go/v2/context/readerreaderioresult"
 	"github.com/IBM/fp-go/v2/idiomatic/context/readerresult"
-	"github.com/IBM/fp-go/v2/io"
-	"github.com/IBM/fp-go/v2/reader"
+	"github.com/IBM/fp-go/v2/result"
 )
 
 // Provide supplies the dependencies to an effect, converting it to a Thunk.
@@ -86,5 +85,7 @@ func Provide[A, C any](c C) thunk.Kleisli[Effect[C, A], A] {
 //		effect.Provide[string](myDeps)(myEffect),
 //	)(context.Background())
 func RunSync[A any](fa ReaderIOResult[A]) readerresult.ReaderResult[A] {
-	return readerresult.FromReaderResult(reader.Map[context.Context](io.Run[Result[A]])(fa))
+	return func(ctx context.Context) (A, error) {
+		return result.Unwrap(fa(ctx)())
+	}
 }

@@ -23,16 +23,17 @@ import (
 )
 
 // liftTraverse lifts a traversal of Thunk computations to a traversal of effects that
-// share the same dependencies: the Kleisli arrow is flipped into a Reader of Thunk
-// arrows, the traversal is mapped over that Reader and the result is flipped back.
+// share the same dependencies.
 func liftTraverse[C, A, B any](
 	traverse func(thunk.Kleisli[A, B]) thunk.Kleisli[[]A, []B],
 ) func(Kleisli[C, A, B]) Kleisli[C, []A, []B] {
-	return function.Flow3(
-		function.Flip[A, C, Thunk[B]],
-		reader.Map[C](traverse),
-		function.Flip[C, []A, Thunk[[]B]],
-	)
+	return func(f Kleisli[C, A, B]) Kleisli[C, []A, []B] {
+		return func(as []A) Effect[C, []B] {
+			return func(c C) Thunk[[]B] {
+				return traverse(function.Flow2(f, reader.Read[Thunk[B]](c)))(as)
+			}
+		}
+	}
 }
 
 // TraverseArraySeq applies an effectful function to each element of an array, one after
