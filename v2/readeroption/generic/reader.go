@@ -26,10 +26,12 @@ import (
 	R "github.com/IBM/fp-go/v2/reader/generic"
 )
 
+//go:inline
 func MakeReaderOption[GEA ~func(E) O.Option[A], E, A any](f func(E) O.Option[A]) GEA {
 	return f
 }
 
+//go:inline
 func FromOption[GEA ~func(E) O.Option[A], E, A any](e O.Option[A]) GEA {
 	return R.Of[GEA](e)
 }
@@ -42,12 +44,13 @@ func Some[GEA ~func(E) O.Option[A], E, A any](r A) GEA {
 	return optiont.Of(R.Of[GEA, E, O.Option[A]], r)
 }
 
+//go:inline
 func FromReader[GA ~func(E) A, GEA ~func(E) O.Option[A], E, A any](r GA) GEA {
 	return SomeReader[GA, GEA](r)
 }
 
 func MonadMap[GEA ~func(E) O.Option[A], GEB ~func(E) O.Option[B], E, A, B any](fa GEA, f func(A) B) GEB {
-	return Map[GEA, GEB](f)(fa)
+	return readert.MonadMap[GEA, GEB](O.MonadMap[A, B], fa, f)
 }
 
 func Map[GEA ~func(E) O.Option[A], GEB ~func(E) O.Option[B], E, A, B any](f func(A) B) func(GEA) GEB {
@@ -63,7 +66,7 @@ func Chain[GEA ~func(E) O.Option[A], GEB ~func(E) O.Option[B], E, A, B any](f fu
 }
 
 func Of[GEA ~func(E) O.Option[A], E, A any](a A) GEA {
-	return Some[GEA](a)
+	return readert.MonadOf[GEA](O.Of[A], a)
 }
 
 func MonadAp[GEA ~func(E) O.Option[A], GEB ~func(E) O.Option[B], GEFAB ~func(E) O.Option[func(A) B], E, A, B any](fab GEFAB, fa GEA) GEB {
