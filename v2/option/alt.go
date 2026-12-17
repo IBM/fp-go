@@ -16,8 +16,6 @@
 package option
 
 import (
-	"slices"
-
 	F "github.com/IBM/fp-go/v2/function"
 )
 
@@ -33,7 +31,9 @@ import (
 // Implementation:
 //
 // This function is semantically equivalent to alt.AltAllArray[Option[A]](Alt)(startWith)
-// but scans the array as a sequence via AltAllSeq, which breaks early on the first Some.
+// but provides an optimized implementation with early break for better performance.
+// The direct implementation avoids the overhead of lazy thunk allocations while
+// maintaining identical behavior.
 //
 // Short-Circuit Behavior:
 //
@@ -90,7 +90,22 @@ import (
 //   - AltAllSeq: Similar function for iterator sequences
 //   - AltMonoid: Monoid that uses Alt operation
 func AltAllArray[A any](startWith Option[A]) Kleisli[[]Option[A], A] {
-	return F.Flow2(slices.Values[[]Option[A]], AltAllSeq(startWith))
+	// Direct first-Some scan: option's Alt keeps the current value if it is Some,
+	// otherwise takes the next one. Folding via the generic lazy Alt would wrap
+	// every element in an F.Constant thunk (a closure allocation per element);
+	// this loop is allocation-free while preserving identical semantics
+	// (startWith priority; first Some in the array; else the last value).
+	if IsSome(startWith) {
+		return F.Constant1[[]Option[A]](startWith)
+	}
+	return func(as []Option[A]) Option[A] {
+		for _, o := range as {
+			if IsSome(o) {
+				return o
+			}
+		}
+		return startWith
+	}
 }
 
 // AltAllSeq combines multiple Options from an iterator sequence using the Alt operation.

@@ -84,7 +84,7 @@ func AltMonoid[E, A any](zero Lazy[Either[E, A]]) Monoid[E, A] {
 //
 //go:inline
 func FirstMonoid[E, A any](zero Lazy[Either[E, A]]) M.Monoid[Either[E, A]] {
-	return AltMonoid(zero)
+	return M.MakeMonoid(takeFirst[E, A], zero())
 }
 
 // LastMonoid creates a Monoid for Either[E, A] that returns the last Right value.
@@ -112,5 +112,21 @@ func FirstMonoid[E, A any](zero Lazy[Either[E, A]]) M.Monoid[Either[E, A]] {
 //
 //go:inline
 func LastMonoid[E, A any](zero Lazy[Either[E, A]]) M.Monoid[Either[E, A]] {
-	return M.Reverse(AltMonoid(zero))
+	return M.MakeMonoid(takeLast[E, A], zero())
+}
+
+// takeLast is a helper function that returns the last Right value, or the first if the last is Left.
+func takeLast[E, A any](l, r Either[E, A]) Either[E, A] {
+	if IsRight(r) {
+		return r
+	}
+	return l
+}
+
+// takeFirst is a helper function that returns the first Right value, or the second if the first is Left.
+func takeFirst[E, A any](l, r Either[E, A]) Either[E, A] {
+	if IsRight(l) {
+		return l
+	}
+	return r
 }

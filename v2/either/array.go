@@ -41,7 +41,21 @@ import (
 //
 //go:inline
 func TraverseArrayG[GA ~[]A, GB ~[]B, E, A, B any](f Kleisli[E, A, B]) Kleisli[E, GA, GB] {
-	return TraverseArrayWithIndexG[GA, GB](F.Ignore1of2[int](f))
+	return func(ga GA) Either[E, GB] {
+		if len(ga) == 0 {
+			return Of[E](GB(nil))
+		}
+		bs := make(GB, len(ga))
+		for i, a := range ga {
+			fb := f(a)
+			b, e := Unwrap(fb)
+			if IsLeft(fb) {
+				return Left[GB](e)
+			}
+			bs[i] = b
+		}
+		return Of[E](bs)
+	}
 }
 
 // TraverseArray transforms an array by applying a function that returns an Either to each element.
@@ -166,9 +180,14 @@ func SequenceArray[E, A any](ma []Either[E, A]) Either[E, []A] {
 //
 //go:inline
 func CompactArrayG[A1 ~[]Either[E, A], A2 ~[]A, E, A any](fa A1) A2 {
-	return RA.EmptyToNil(RA.Reduce(fa, func(out A2, value Either[E, A]) A2 {
-		return MonadFold(value, F.Constant1[E](out), F.Bind1st(RA.Append[A2, A], out))
-	}, make(A2, 0, len(fa))))
+	// direct loop: a Reduce with MonadFold allocates two closures per element
+	out := make(A2, 0, len(fa))
+	for _, value := range fa {
+		if a, _ := Unwrap(value); IsRight(value) {
+			out = append(out, a)
+		}
+	}
+	return RA.EmptyToNil(out)
 }
 
 // CompactArray discards all Left values and keeps only the Right values.

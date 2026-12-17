@@ -114,11 +114,19 @@ func AltMonoid[A any]() M.Monoid[Option[A]] {
 	)
 }
 
+// takeFirst is a helper function that returns the first Some value, or the second if the first is None.
+func takeFirst[A any](l, r Option[A]) Option[A] {
+	if IsSome(l) {
+		return l
+	}
+	return r
+}
+
 // FirstMonoid creates a Monoid for Option[A] that returns the first Some value.
 // This monoid prefers the left operand when it is Some, otherwise returns the right operand.
 // The empty value is None.
 //
-// This is equivalent to AltMonoid.
+// This is equivalent to AltMonoid but implemented more directly.
 //
 // Truth table:
 //
@@ -139,12 +147,20 @@ func AltMonoid[A any]() M.Monoid[Option[A]] {
 //
 //go:inline
 func FirstMonoid[A any]() M.Monoid[Option[A]] {
-	return AltMonoid[A]()
+	return M.MakeMonoid(takeFirst[A], None[A]())
+}
+
+// takeLast is a helper function that returns the last Some value, or the first if the last is None.
+func takeLast[A any](l, r Option[A]) Option[A] {
+	if IsSome(r) {
+		return r
+	}
+	return l
 }
 
 // LastMonoid creates a Monoid for Option[A] that returns the last Some value.
 // This monoid prefers the right operand when it is Some, otherwise returns the left operand.
-// It is the reverse of FirstMonoid. The empty value is None.
+// The empty value is None.
 //
 // Truth table:
 //
@@ -165,5 +181,5 @@ func FirstMonoid[A any]() M.Monoid[Option[A]] {
 //
 //go:inline
 func LastMonoid[A any]() M.Monoid[Option[A]] {
-	return M.Reverse(FirstMonoid[A]())
+	return M.MakeMonoid(takeLast[A], None[A]())
 }

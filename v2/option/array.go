@@ -16,8 +16,7 @@
 package option
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
-	RA "github.com/IBM/fp-go/v2/internal/array"
+	"github.com/IBM/fp-go/v2/internal/common"
 )
 
 // TraverseArrayG transforms an array by applying a function that returns an Option to each element.
@@ -38,7 +37,7 @@ import (
 //
 //go:inline
 func TraverseArrayG[GA ~[]A, GB ~[]B, A, B any](f Kleisli[A, B]) Kleisli[GA, GB] {
-	return TraverseArrayWithIndexG[GA, GB](F.Ignore1of2[int](f))
+	return common.OptionTraverseArrayG[GA, GB](f)
 }
 
 // TraverseArray transforms an array by applying a function that returns an Option to each element.
@@ -54,7 +53,7 @@ func TraverseArrayG[GA ~[]A, GB ~[]B, A, B any](f Kleisli[A, B]) Kleisli[GA, GB]
 //
 //go:inline
 func TraverseArray[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
-	return TraverseArrayG[[]A, []B](f)
+	return common.OptionTraverseArray(f)
 }
 
 // TraverseArrayWithIndexG transforms an array by applying an indexed function that returns an Option.
@@ -69,22 +68,10 @@ func TraverseArray[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
 //	result := TraverseArrayWithIndexG[[]string, []string](f)([]string{"a", "b"}) // Some(["0:a", "1:b"])
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
+//
+//go:inline
 func TraverseArrayWithIndexG[GA ~[]A, GB ~[]B, A, B any](f func(int, A) Option[B]) Kleisli[GA, GB] {
-	// primitive base case: stop calling f at the first None
-	return func(as GA) Option[GB] {
-		if len(as) == 0 {
-			return Some(GB(nil))
-		}
-		bs := make(GB, len(as))
-		for i, a := range as {
-			b, ok := Unwrap(f(i, a))
-			if !ok {
-				return None[GB]()
-			}
-			bs[i] = b
-		}
-		return Some(bs)
-	}
+	return common.OptionTraverseArrayWithIndexG[GA, GB](f)
 }
 
 // TraverseArrayWithIndex transforms an array by applying an indexed function that returns an Option.
@@ -102,7 +89,7 @@ func TraverseArrayWithIndexG[GA ~[]A, GB ~[]B, A, B any](f func(int, A) Option[B
 //
 //go:inline
 func TraverseArrayWithIndex[A, B any](f func(int, A) Option[B]) Kleisli[[]A, []B] {
-	return TraverseArrayWithIndexG[[]A, []B](f)
+	return common.OptionTraverseArrayWithIndex(f)
 }
 
 // SequenceArrayG converts an array of Options into an Option of an array.
@@ -119,7 +106,7 @@ func TraverseArrayWithIndex[A, B any](f func(int, A) Option[B]) Kleisli[[]A, []B
 //
 //go:inline
 func SequenceArrayG[GA ~[]A, GOA ~[]Option[A], A any](ma GOA) Option[GA] {
-	return TraverseArrayG[GOA, GA](F.Identity[Option[A]])(ma)
+	return common.OptionSequenceArrayG[GA](ma)
 }
 
 // SequenceArray converts an array of Options into an Option of an array.
@@ -134,7 +121,7 @@ func SequenceArrayG[GA ~[]A, GOA ~[]Option[A], A any](ma GOA) Option[GA] {
 //
 //go:inline
 func SequenceArray[A any](ma []Option[A]) Option[[]A] {
-	return SequenceArrayG[[]A](ma)
+	return common.OptionSequenceArray(ma)
 }
 
 // CompactArrayG filters an array of Options, keeping only the Some values and discarding None values.
@@ -145,10 +132,10 @@ func SequenceArray[A any](ma []Option[A]) Option[[]A] {
 //	type MySlice []int
 //	input := A.From(Some(1), None[int](), Some(3))
 //	result := CompactArrayG[[]Option[int], MySlice](input) // MySlice{1, 3}
+//
+//go:inline
 func CompactArrayG[A1 ~[]Option[A], A2 ~[]A, A any](fa A1) A2 {
-	return RA.EmptyToNil(RA.Reduce(fa, func(as A2, oa Option[A]) A2 {
-		return MonadFold(oa, F.Constant(as), F.Bind1st(RA.Append[A2, A], as))
-	}, make(A2, 0, len(fa))))
+	return common.OptionCompactArrayG[A1, A2](fa)
 }
 
 // CompactArray filters an array of Options, keeping only the Some values and discarding None values.
@@ -160,7 +147,7 @@ func CompactArrayG[A1 ~[]Option[A], A2 ~[]A, A any](fa A1) A2 {
 //
 //go:inline
 func CompactArray[A any](fa []Option[A]) []A {
-	return CompactArrayG[[]Option[A], []A](fa)
+	return common.OptionCompactArray(fa)
 }
 
 // TraversableArray returns a Traversable instance for arrays.
@@ -206,5 +193,5 @@ func CompactArray[A any](fa []Option[A]) []A {
 //
 //go:inline
 func TraversableArray[A, B any]() Traversable[A, B, []A, []B] {
-	return TraverseArray[A, B]
+	return common.OptionTraversableArray[A, B]()
 }

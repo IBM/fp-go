@@ -21,9 +21,6 @@ import (
 	"net/http"
 
 	E "github.com/IBM/fp-go/v2/either"
-	FL "github.com/IBM/fp-go/v2/file"
-	F "github.com/IBM/fp-go/v2/function"
-	R "github.com/IBM/fp-go/v2/reader"
 )
 
 var (
@@ -64,12 +61,15 @@ var (
 )
 
 func bodyRequest(method string) func(string) func([]byte) E.Either[error, *http.Request] {
-	return F.Flow2(
-		F.Curry2(F.Bind1of3(makeRequest)(method)),
-		R.Local[E.Either[error, *http.Request]](F.Flow2(bytes.NewReader, FL.ToReader[*bytes.Reader])),
-	)
+	return func(url string) func([]byte) E.Either[error, *http.Request] {
+		return func(body []byte) E.Either[error, *http.Request] {
+			return E.TryCatchError(http.NewRequest(method, url, bytes.NewReader(body)))
+		}
+	}
 }
 
 func noBodyRequest(method string) func(string) E.Either[error, *http.Request] {
-	return F.Bind13of3(makeRequest)(method, nil)
+	return func(url string) E.Either[error, *http.Request] {
+		return E.TryCatchError(http.NewRequest(method, url, nil))
+	}
 }

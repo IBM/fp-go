@@ -16,8 +16,6 @@
 package either
 
 import (
-	"slices"
-
 	F "github.com/IBM/fp-go/v2/function"
 )
 
@@ -77,7 +75,20 @@ import (
 //   - AltAllSeq: Similar function for iterator sequences
 //   - AltMonoid: Monoid that uses Alt operation
 func AltAllArray[E, A any](startWith Either[E, A]) Kleisli[E, []Either[E, A], A] {
-	return F.Flow2(slices.Values[[]Either[E, A]], AltAllSeq(startWith))
+	// direct loop: going through slices.Values and AltAllSeq allocates per call
+	if IsRight(startWith) {
+		return F.Constant1[[]Either[E, A]](startWith)
+	}
+	return func(as []Either[E, A]) Either[E, A] {
+		last := startWith
+		for _, e := range as {
+			if IsRight(e) {
+				return e
+			}
+			last = e
+		}
+		return last
+	}
 }
 
 // AltAllSeq combines multiple Either values from an iterator sequence using the Alt operation.

@@ -31,7 +31,7 @@ package option
 //	MonadChainI(Some("x"), parse)  // None
 //	MonadChainI(None[string](), parse) // None
 func MonadChainI[A, B any](fa Option[A], f KleisliI[A, B]) Option[B] {
-	return ChainI(f)(fa)
+	return MonadChain(fa, FromValidation(f))
 }
 
 // ChainI returns a function that applies a Go-idiomatic function (returning (B, bool))
@@ -48,7 +48,7 @@ func MonadChainI[A, B any](fa Option[A], f KleisliI[A, B]) Option[B] {
 //	ChainI(parse)(Some("42")) // Some(42)
 //	ChainI(parse)(None[string]()) // None
 func ChainI[A, B any](f KleisliI[A, B]) Operator[A, B] {
-	return Chain(FromValidation(f))
+	return Fold(None[B], FromValidation(f))
 }
 
 // MonadChainFirstI applies a Go-idiomatic function (returning (B, bool)) to the value
@@ -65,7 +65,7 @@ func ChainI[A, B any](f KleisliI[A, B]) Operator[A, B] {
 //	MonadChainFirstI(Some(-1), validate) // None
 //	MonadChainFirstI(None[int](), validate) // None
 func MonadChainFirstI[A, B any](ma Option[A], f KleisliI[A, B]) Option[A] {
-	return ChainFirstI(f)(ma)
+	return MonadChainFirst(ma, FromValidation(f))
 }
 
 // ChainFirstI returns a function that applies a Go-idiomatic function (returning (B, bool))
