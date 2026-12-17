@@ -21,7 +21,7 @@ import (
 	"github.com/IBM/fp-go/v2/internal/fromreader"
 	"github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/optiont"
-	"github.com/IBM/fp-go/v2/internal/readert"
+	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/iooption"
 	"github.com/IBM/fp-go/v2/lazy"
 	O "github.com/IBM/fp-go/v2/option"
@@ -34,7 +34,9 @@ import (
 //
 //go:inline
 func FromOption[R, A any](t Option[A]) ReaderIOOption[R, A] {
-	return reader.Of[R](iooption.FromOption(t))
+	// direct closures: small enough to inline, so Some/None/Of inline as well
+	ioa := func() Option[A] { return t }
+	return func(R) IOOption[A] { return ioa }
 }
 
 // Some wraps a value in a ReaderIOOption, representing a successful computation.
@@ -42,7 +44,7 @@ func FromOption[R, A any](t Option[A]) ReaderIOOption[R, A] {
 //
 //go:inline
 func Some[R, A any](r A) ReaderIOOption[R, A] {
-	return reader.Of[R](iooption.Some(r))
+	return FromOption[R](O.Some(r))
 }
 
 // FromReader lifts a Reader[R, A] into a ReaderIOOption[R, A].
@@ -71,7 +73,13 @@ func SomeReader[R, A any](r Reader[R, A]) ReaderIOOption[R, A] {
 //
 //go:inline
 func MonadMap[R, A, B any](fa ReaderIOOption[R, A], f func(A) B) ReaderIOOption[R, B] {
-	return Map[R](f)(fa)
+	// direct closure: the transformer form (optiont + readerio) allocates more per call
+	return func(r R) IOOption[B] {
+		ioa := fa(r)
+		return func() Option[B] {
+			return O.MonadMap(ioa(), f)
+		}
+	}
 }
 
 // Map returns a function that applies a transformation to the value inside a ReaderIOOption.
@@ -86,7 +94,9 @@ func MonadMap[R, A, B any](fa ReaderIOOption[R, A], f func(A) B) ReaderIOOption[
 //
 //go:inline
 func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
-	return readert.Map[ReaderIOOption[R, A], ReaderIOOption[R, B]](iooption.Map[A, B], f)
+	return func(fa ReaderIOOption[R, A]) ReaderIOOption[R, B] {
+		return MonadMap(fa, f)
+	}
 }
 
 // MonadChain sequences two ReaderIOOption computations, where the second depends on the result of the first.
@@ -100,7 +110,16 @@ func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
 //
 //go:inline
 func MonadChain[R, A, B any](ma ReaderIOOption[R, A], f Kleisli[R, A, B]) ReaderIOOption[R, B] {
-	return Chain(f)(ma)
+	// direct closure: the transformer form (optiont + readerio) allocates more per call
+	return func(r R) IOOption[B] {
+		ioa := ma(r)
+		return func() Option[B] {
+			if a, ok := O.Unwrap(ioa()); ok {
+				return f(a)(r)()
+			}
+			return O.None[B]()
+		}
+	}
 }
 
 // Chain returns a function that sequences ReaderIOOption computations.
@@ -115,7 +134,9 @@ func MonadChain[R, A, B any](ma ReaderIOOption[R, A], f Kleisli[R, A, B]) Reader
 //
 //go:inline
 func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
-	return readert.Chain[ReaderIOOption[R, A]](iooption.Chain[A, B], f)
+	return func(ma ReaderIOOption[R, A]) ReaderIOOption[R, B] {
+		return MonadChain(ma, f)
+	}
 }
 
 // Of wraps a value in a ReaderIOOption, representing a successful computation.
@@ -141,7 +162,7 @@ func Of[R, A any](a A) ReaderIOOption[R, A] {
 //
 //go:inline
 func None[R, A any]() ReaderIOOption[R, A] {
-	return reader.Of[R](iooption.None[A]())
+	return FromOption[R](O.None[A]())
 }
 
 // MonadAp applies a function wrapped in a ReaderIOOption to a value wrapped in a ReaderIOOption.
@@ -150,7 +171,18 @@ func None[R, A any]() ReaderIOOption[R, A] {
 //
 //go:inline
 func MonadAp[R, A, B any](fab ReaderIOOption[R, func(A) B], fa ReaderIOOption[R, A]) ReaderIOOption[R, B] {
-	return readert.MonadAp[ReaderIOOption[R, A], ReaderIOOption[R, B], ReaderIOOption[R, func(A) B], R, A](iooption.MonadAp[B, A], fab, fa)
+	// direct closure: the transformer form (optiont + readerio) allocates more per call;
+	// io.MonadAp keeps the (parallel by default) IO semantics, fab gets the environment first
+	return func(r R) IOOption[B] {
+		iofab := fab(r)
+		ioa := fa(r)
+		return io.MonadAp(func() func(Option[A]) Option[B] {
+			ofab := iofab()
+			return func(oa Option[A]) Option[B] {
+				return O.MonadAp(ofab, oa)
+			}
+		}, ioa)
+	}
 }
 
 // Ap returns a function that applies a function wrapped in a ReaderIOOption to a value.
@@ -158,7 +190,9 @@ func MonadAp[R, A, B any](fab ReaderIOOption[R, func(A) B], fa ReaderIOOption[R,
 //
 //go:inline
 func Ap[B, R, A any](fa ReaderIOOption[R, A]) Operator[R, func(A) B, B] {
-	return function.Bind2nd(MonadAp[R, A, B], fa)
+	return func(fab ReaderIOOption[R, func(A) B]) ReaderIOOption[R, B] {
+		return MonadAp(fab, fa)
+	}
 }
 
 // FromPredicate creates a Kleisli arrow that filters a value based on a predicate.
@@ -263,12 +297,16 @@ func Asks[R, A any](r Reader[R, A]) ReaderIOOption[R, A] {
 //
 //go:inline
 func MonadChainOptionK[R, A, B any](ma ReaderIOOption[R, A], f O.Kleisli[A, B]) ReaderIOOption[R, B] {
-	return fromoption.MonadChainOptionK(
-		MonadChain[R, A, B],
-		FromOption[R, B],
-		ma,
-		f,
-	)
+	// direct closure: the fromoption form lifts every result through FromOption and allocates per call
+	return func(r R) IOOption[B] {
+		ioa := ma(r)
+		return func() Option[B] {
+			if a, ok := O.Unwrap(ioa()); ok {
+				return f(a)
+			}
+			return O.None[B]()
+		}
+	}
 }
 
 // ChainOptionK returns a function that chains a ReaderIOOption with a function returning an Option.
@@ -284,11 +322,9 @@ func MonadChainOptionK[R, A, B any](ma ReaderIOOption[R, A], f O.Kleisli[A, B]) 
 //
 //go:inline
 func ChainOptionK[R, A, B any](f O.Kleisli[A, B]) Operator[R, A, B] {
-	return fromoption.ChainOptionK(
-		Chain[R, A, B],
-		FromOption[R, B],
-		f,
-	)
+	return func(ma ReaderIOOption[R, A]) ReaderIOOption[R, B] {
+		return MonadChainOptionK(ma, f)
+	}
 }
 
 // Flatten removes one level of nesting from a ReaderIOOption.
@@ -368,7 +404,16 @@ func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
 //
 //go:inline
 func MonadAlt[R, A any](first ReaderIOOption[R, A], second Lazy[ReaderIOOption[R, A]]) ReaderIOOption[R, A] {
-	return Alt(second)(first)
+	// direct closure: the transformer form (optiont + readerio) allocates more per call
+	return func(r R) IOOption[A] {
+		iofirst := first(r)
+		return func() Option[A] {
+			if oa := iofirst(); O.IsSome(oa) {
+				return oa
+			}
+			return second()(r)()
+		}
+	}
 }
 
 // Alt returns a function that provides an alternative ReaderIOOption if the first one returns None.
@@ -383,9 +428,7 @@ func MonadAlt[R, A any](first ReaderIOOption[R, A], second Lazy[ReaderIOOption[R
 //
 //go:inline
 func Alt[R, A any](second Lazy[ReaderIOOption[R, A]]) Operator[R, A, A] {
-	return optiont.Alt(
-		readerio.Of[R, Option[A]],
-		readerio.Chain[R, Option[A], Option[A]],
-		second,
-	)
+	return func(first ReaderIOOption[R, A]) ReaderIOOption[R, A] {
+		return MonadAlt(first, second)
+	}
 }
