@@ -1,10 +1,5 @@
 package readerio
 
-import (
-	"github.com/IBM/fp-go/v2/function"
-	G "github.com/IBM/fp-go/v2/internal/bracket"
-)
-
 func Bracket[
 	R, A, B, ANY any](
 
@@ -12,27 +7,31 @@ func Bracket[
 	use Kleisli[R, A, B],
 	release func(A, B) ReaderIO[R, ANY],
 ) ReaderIO[R, B] {
-	return G.MonadBracket[
-		ReaderIO[R, A],
-		ReaderIO[R, B],
-		ReaderIO[R, ANY],
-		B,
-		A,
-		B,
-	](
-		Of[R, B],
-		MonadChain[R, A, B],
-		MonadChain[R, B, B],
-		MonadChain[R, ANY, B],
-
-		acquire,
-		use,
-		release,
-	)
+	// fused: bracket.MonadBracket nests three MonadChain closures and a constant closure per run;
+	// acquire is applied to the environment eagerly, use and release inside the IO
+	return func(r R) IO[B] {
+		acq := acquire(r)
+		return func() B {
+			a := acq()
+			b := use(a)(r)()
+			release(a, b)(r)()
+			return b
+		}
+	}
 }
 
 func WithResource[R, A, B, ANY any](
 	onCreate ReaderIO[R, A], onRelease Kleisli[R, A, ANY]) Kleisli[R, Kleisli[R, A, B], B] {
-
-	return function.Bind13of3(Bracket[R, A, B, ANY])(onCreate, function.Ignore2of2[B](onRelease))
+	// fused: Bind13of3(Bracket) with Ignore2of2 builds two closures and calls release through them
+	return func(use Kleisli[R, A, B]) ReaderIO[R, B] {
+		return func(r R) IO[B] {
+			acq := onCreate(r)
+			return func() B {
+				a := acq()
+				b := use(a)(r)()
+				onRelease(a)(r)()
+				return b
+			}
+		}
+	}
 }

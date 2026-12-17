@@ -16,7 +16,7 @@
 package readerio
 
 import (
-	G "github.com/IBM/fp-go/v2/readerio/generic"
+	"github.com/IBM/fp-go/v2/internal/parallel"
 )
 
 // TraverseArray transforms each element of an array using a function that returns a ReaderIO,
@@ -46,7 +46,9 @@ import (
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArray[R, A, B any](f func(A) ReaderIO[R, B]) func([]A) ReaderIO[R, []B] {
-	return G.TraverseArray[ReaderIO[R, B], ReaderIO[R, []B], IO[B], IO[[]B], []A](f)
+	return func(as []A) ReaderIO[R, []B] {
+		return sequenceArray(traverseBuild(as, f))
+	}
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the transformation function also receives the index.
@@ -73,7 +75,9 @@ func TraverseArray[R, A, B any](f func(A) ReaderIO[R, B]) func([]A) ReaderIO[R, 
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderIO[R, B]) func([]A) ReaderIO[R, []B] {
-	return G.TraverseArrayWithIndex[ReaderIO[R, B], ReaderIO[R, []B], IO[B], IO[[]B], []A](f)
+	return func(as []A) ReaderIO[R, []B] {
+		return sequenceArray(traverseBuildWithIndex(as, f))
+	}
 }
 
 // SequenceArray converts an array of ReaderIO into a ReaderIO of an array.
@@ -104,5 +108,57 @@ func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderIO[R, B]) func([]A
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArray[R, A any](ma []ReaderIO[R, A]) ReaderIO[R, []A] {
-	return G.SequenceArray[ReaderIO[R, A], ReaderIO[R, []A]](ma)
+	// the Ap fold this replaces did not retain the input slice either
+	return sequenceArray(traverseBuild(ma, identityReaderIO[R, A]))
+}
+
+func identityReaderIO[R, A any](ma ReaderIO[R, A]) ReaderIO[R, A] {
+	return ma
+}
+
+// traverseBuild applies f to every element when the traversal is built, like
+// the Ap fold it replaces; nil for an empty input.
+func traverseBuild[R, A, B any](as []A, f func(A) ReaderIO[R, B]) []ReaderIO[R, B] {
+	if len(as) == 0 {
+		return nil
+	}
+	fs := make([]ReaderIO[R, B], len(as))
+	for i, a := range as {
+		fs[i] = f(a)
+	}
+	return fs
+}
+
+func traverseBuildWithIndex[R, A, B any](as []A, f func(int, A) ReaderIO[R, B]) []ReaderIO[R, B] {
+	if len(as) == 0 {
+		return nil
+	}
+	fs := make([]ReaderIO[R, B], len(as))
+	for i, a := range as {
+		fs[i] = f(i, a)
+	}
+	return fs
+}
+
+// sequenceArray applies every element reader to the environment when the
+// environment is supplied (in input order, like the Ap fold) and runs the
+// resulting IOs on their own goroutines when the IO runs.
+// fused: the Ap fold costs a Map and an Ap closure, a goroutine slot and append growth per element
+func sequenceArray[R, B any](fs []ReaderIO[R, B]) ReaderIO[R, []B] {
+	return func(r R) IO[[]B] {
+		if len(fs) == 0 {
+			return emptyArray[B]
+		}
+		ios := make([]IO[B], len(fs))
+		for i, f := range fs {
+			ios[i] = f(r)
+		}
+		return func() []B {
+			return parallel.Sequence(ios)
+		}
+	}
+}
+
+func emptyArray[B any]() []B {
+	return nil
 }
