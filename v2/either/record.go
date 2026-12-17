@@ -17,6 +17,7 @@ package either
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/common"
 )
 
 // TraverseRecordG transforms a map by applying a function that returns an Either to each value.
@@ -35,18 +36,7 @@ import (
 //
 //go:inline
 func TraverseRecordG[GA ~map[K]A, GB ~map[K]B, K comparable, E, A, B any](f Kleisli[E, A, B]) Kleisli[E, GA, GB] {
-	return func(ga GA) Either[E, GB] {
-		bs := make(GB, len(ga))
-		for k, a := range ga {
-			fb := f(a)
-			b, e := Unwrap(fb)
-			if IsLeft(fb) {
-				return Left[GB](e)
-			}
-			bs[k] = b
-		}
-		return Of[E](bs)
-	}
+	return common.EitherTraverseRecordG[GA, GB](f)
 }
 
 // TraverseRecord transforms a map by applying a function that returns an Either to each value.
@@ -85,18 +75,7 @@ func TraverseRecord[K comparable, E, A, B any](f Kleisli[E, A, B]) Kleisli[E, ma
 //
 //go:inline
 func TraverseRecordWithIndexG[GA ~map[K]A, GB ~map[K]B, K comparable, E, A, B any](f func(K, A) Either[E, B]) Kleisli[E, GA, GB] {
-	return func(ga GA) Either[E, GB] {
-		bs := make(GB, len(ga))
-		for k, a := range ga {
-			fb := f(k, a)
-			b, e := Unwrap(fb)
-			if IsLeft(fb) {
-				return Left[GB](e)
-			}
-			bs[k] = b
-		}
-		return Of[E](bs)
-	}
+	return common.EitherTraverseRecordWithIndexG[GA, GB](f)
 }
 
 // TraverseRecordWithIndex transforms a map by applying an indexed function that returns an Either.
@@ -155,13 +134,7 @@ func SequenceRecord[K comparable, E, A any](ma map[K]Either[E, A]) Either[E, map
 //	result := either.CompactRecordG[map[string]either.Either[error, int], map[string]int](eithers)
 //	// result is map[string]int{"a": 1, "c": 3}
 func CompactRecordG[M1 ~map[K]Either[E, A], M2 ~map[K]A, K comparable, E, A any](m M1) M2 {
-	out := make(M2)
-	for key, value := range m {
-		if v, _ := Unwrap(value); IsRight(value) {
-			out[key] = v
-		}
-	}
-	return out
+	return common.EitherCompactRecordG[M1, M2](m)
 }
 
 // CompactRecord discards all Left values and keeps only the Right values.
