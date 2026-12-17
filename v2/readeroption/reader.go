@@ -19,9 +19,6 @@ import (
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/fromoption"
 	"github.com/IBM/fp-go/v2/internal/fromreader"
-	"github.com/IBM/fp-go/v2/internal/functor"
-	"github.com/IBM/fp-go/v2/internal/optiont"
-	"github.com/IBM/fp-go/v2/internal/readert"
 	O "github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/reader"
 )
@@ -39,7 +36,8 @@ func FromOption[E, A any](e Option[A]) ReaderOption[E, A] {
 //
 //go:inline
 func Some[E, A any](r A) ReaderOption[E, A] {
-	return optiont.Of(reader.Of[E, Option[A]], r)
+	o := O.Some(r)
+	return func(E) Option[A] { return o }
 }
 
 // FromReader lifts a Reader[E, A] into a ReaderOption[E, A].
@@ -55,7 +53,9 @@ func FromReader[E, A any](r Reader[E, A]) ReaderOption[E, A] {
 //
 //go:inline
 func SomeReader[E, A any](r Reader[E, A]) ReaderOption[E, A] {
-	return optiont.SomeF(reader.MonadMap[E, A, Option[A]], r)
+	return func(e E) Option[A] {
+		return O.Some(r(e))
+	}
 }
 
 // MonadMap applies a function to the value inside a ReaderOption.
@@ -68,7 +68,9 @@ func SomeReader[E, A any](r Reader[E, A]) ReaderOption[E, A] {
 //
 //go:inline
 func MonadMap[E, A, B any](fa ReaderOption[E, A], f func(A) B) ReaderOption[E, B] {
-	return readert.MonadMap[ReaderOption[E, A], ReaderOption[E, B]](O.MonadMap[A, B], fa, f)
+	return func(e E) Option[B] {
+		return O.MonadMap(fa(e), f)
+	}
 }
 
 // Map returns a function that applies a transformation to the value inside a ReaderOption.
@@ -83,7 +85,9 @@ func MonadMap[E, A, B any](fa ReaderOption[E, A], f func(A) B) ReaderOption[E, B
 //
 //go:inline
 func Map[E, A, B any](f func(A) B) Operator[E, A, B] {
-	return readert.Map[ReaderOption[E, A], ReaderOption[E, B]](O.Map[A, B], f)
+	return func(fa ReaderOption[E, A]) ReaderOption[E, B] {
+		return MonadMap(fa, f)
+	}
 }
 
 // MonadChain sequences two ReaderOption computations, where the second depends on the result of the first.
@@ -97,7 +101,14 @@ func Map[E, A, B any](f func(A) B) Operator[E, A, B] {
 //
 //go:inline
 func MonadChain[E, A, B any](ma ReaderOption[E, A], f Kleisli[E, A, B]) ReaderOption[E, B] {
-	return readert.MonadChain(O.MonadChain[A, B], ma, f)
+	// fused: option.MonadChain would need a closure over the environment per run
+	return func(e E) Option[B] {
+		a, ok := O.Unwrap(ma(e))
+		if !ok {
+			return O.None[B]()
+		}
+		return f(a)(e)
+	}
 }
 
 // Chain returns a function that sequences ReaderOption computations.
@@ -112,7 +123,9 @@ func MonadChain[E, A, B any](ma ReaderOption[E, A], f Kleisli[E, A, B]) ReaderOp
 //
 //go:inline
 func Chain[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, B] {
-	return readert.Chain[ReaderOption[E, A]](O.Chain[A, B], f)
+	return func(ma ReaderOption[E, A]) ReaderOption[E, B] {
+		return MonadChain(ma, f)
+	}
 }
 
 // Of wraps a value in a ReaderOption, representing a successful computation.
@@ -125,7 +138,8 @@ func Chain[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, B] {
 //
 //go:inline
 func Of[E, A any](a A) ReaderOption[E, A] {
-	return readert.MonadOf[ReaderOption[E, A]](O.Of[A], a)
+	o := O.Of(a)
+	return func(E) Option[A] { return o }
 }
 
 // None creates a ReaderOption representing a failed computation.
@@ -147,7 +161,9 @@ func None[E, A any]() ReaderOption[E, A] {
 //
 //go:inline
 func MonadAp[E, A, B any](fab ReaderOption[E, func(A) B], fa ReaderOption[E, A]) ReaderOption[E, B] {
-	return readert.MonadAp[ReaderOption[E, A], ReaderOption[E, B], ReaderOption[E, func(A) B], E, A](O.MonadAp[B, A], fab, fa)
+	return func(e E) Option[B] {
+		return O.MonadAp(fab(e), fa(e))
+	}
 }
 
 // Ap returns a function that applies a function wrapped in a ReaderOption to a value.
@@ -155,7 +171,13 @@ func MonadAp[E, A, B any](fab ReaderOption[E, func(A) B], fa ReaderOption[E, A])
 //
 //go:inline
 func Ap[B, E, A any](fa ReaderOption[E, A]) Operator[E, func(A) B, B] {
-	return readert.Ap[ReaderOption[E, A], ReaderOption[E, B], ReaderOption[E, func(A) B], E, A](O.Ap[B, A], fa)
+	// fused: readert.Ap applies fa to the environment before fab, kept here
+	return func(fab ReaderOption[E, func(A) B]) ReaderOption[E, B] {
+		return func(e E) Option[B] {
+			a := fa(e)
+			return O.MonadAp(fab(e), a)
+		}
+	}
 }
 
 // FromPredicate creates a Kleisli arrow that filters a value based on a predicate.
@@ -187,7 +209,9 @@ func FromPredicate[E, A any](pred Predicate[A]) Kleisli[E, A, A] {
 //
 //go:inline
 func Fold[E, A, B any](onNone Reader[E, B], onRight reader.Kleisli[E, A, B]) reader.Operator[E, Option[A], B] {
-	return optiont.MatchE(reader.Chain[E, Option[A], B], function.Constant(onNone), onRight)
+	return func(fa ReaderOption[E, A]) Reader[E, B] {
+		return MonadFold(fa, onNone, onRight)
+	}
 }
 
 // MonadFold extracts the value from a ReaderOption by providing handlers for both cases.
@@ -205,7 +229,14 @@ func Fold[E, A, B any](onNone Reader[E, B], onRight reader.Kleisli[E, A, B]) rea
 //
 //go:inline
 func MonadFold[E, A, B any](fa ReaderOption[E, A], onNone Reader[E, B], onRight reader.Kleisli[E, A, B]) Reader[E, B] {
-	return optiont.MonadMatchE(fa, reader.MonadChain[E, Option[A], B], function.Constant(onNone), onRight)
+	// fused: optiont.MonadMatchE builds an option.Fold closure and a reader.Chain
+	return func(e E) B {
+		a, ok := O.Unwrap(fa(e))
+		if !ok {
+			return onNone(e)
+		}
+		return onRight(a)(e)
+	}
 }
 
 // GetOrElse returns the value from a ReaderOption, or a default value if it's None.
@@ -218,7 +249,16 @@ func MonadFold[E, A, B any](fa ReaderOption[E, A], onNone Reader[E, B], onRight 
 //
 //go:inline
 func GetOrElse[E, A any](onNone Reader[E, A]) reader.Operator[E, Option[A], A] {
-	return optiont.GetOrElse(reader.Chain[E, Option[A], A], function.Constant(onNone), reader.Of[E, A])
+	// fused: optiont.GetOrElse builds an option.Fold closure and a reader.Of per value
+	return func(fa ReaderOption[E, A]) Reader[E, A] {
+		return func(e E) A {
+			a, ok := O.Unwrap(fa(e))
+			if !ok {
+				return onNone(e)
+			}
+			return a
+		}
+	}
 }
 
 // Ask retrieves the current environment as a ReaderOption.
@@ -406,7 +446,14 @@ func ReadOption[A, E any](e Option[E]) func(ReaderOption[E, A]) Option[A] {
 //
 //go:inline
 func MonadFlap[E, A, B any](fab ReaderOption[E, func(A) B], a A) ReaderOption[E, B] {
-	return functor.MonadFlap(MonadMap[E, func(A) B, B], fab, a)
+	// fused: functor.MonadFlap builds a second closure
+	return func(e E) Option[B] {
+		f, ok := O.Unwrap(fab(e))
+		if !ok {
+			return O.None[B]()
+		}
+		return O.Some(f(a))
+	}
 }
 
 // Flap returns a function that applies a value to a function wrapped in a ReaderOption.
@@ -414,7 +461,9 @@ func MonadFlap[E, A, B any](fab ReaderOption[E, func(A) B], a A) ReaderOption[E,
 //
 //go:inline
 func Flap[E, B, A any](a A) Operator[E, func(A) B, B] {
-	return functor.Flap(Map[E, func(A) B, B], a)
+	return func(fab ReaderOption[E, func(A) B]) ReaderOption[E, B] {
+		return MonadFlap(fab, a)
+	}
 }
 
 // MonadAlt provides an alternative ReaderOption if the first one returns None.
@@ -429,12 +478,13 @@ func Flap[E, B, A any](a A) Operator[E, func(A) B, B] {
 //
 //go:inline
 func MonadAlt[E, A any](first ReaderOption[E, A], second Lazy[ReaderOption[E, A]]) ReaderOption[E, A] {
-	return optiont.MonadAlt(
-		reader.Of[E, Option[A]],
-		reader.MonadChain[E, Option[A], Option[A]],
-		first,
-		second,
-	)
+	// fused: optiont.MonadAlt builds an option.Fold closure and a reader.Of per value
+	return func(e E) Option[A] {
+		if o := first(e); O.IsSome(o) {
+			return o
+		}
+		return second()(e)
+	}
 }
 
 // Alt returns a function that provides an alternative ReaderOption if the first one returns None.
@@ -449,9 +499,7 @@ func MonadAlt[E, A any](first ReaderOption[E, A], second Lazy[ReaderOption[E, A]
 //
 //go:inline
 func Alt[E, A any](second Lazy[ReaderOption[E, A]]) Operator[E, A, A] {
-	return optiont.Alt(
-		reader.Of[E, Option[A]],
-		reader.Chain[E, Option[A], Option[A]],
-		second,
-	)
+	return func(first ReaderOption[E, A]) ReaderOption[E, A] {
+		return MonadAlt(first, second)
+	}
 }
