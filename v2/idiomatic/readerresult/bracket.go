@@ -15,10 +15,7 @@
 
 package readerresult
 
-import (
-	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/idiomatic/result"
-)
+import "github.com/IBM/fp-go/v2/idiomatic/result"
 
 // Bracket makes sure that a resource is cleaned up in the event of an error. The release action is called regardless of
 // whether the body action returns and error or not.
@@ -29,12 +26,23 @@ func Bracket[
 	use Kleisli[R, A, B],
 	release func(A, B, error) ReaderResult[R, ANY],
 ) ReaderResult[R, B] {
+	// direct closure: the result.Chain/ChainTo form allocates per call
 	return func(r R) (B, error) {
-		return result.Chain(func(a A) (B, error) {
-			b, berr := use(a)(r)
-			// the error of use takes precedence over the error of release
-			return result.ChainTo[ANY](b, berr)(release(a, b, berr)(r))
-		})(acquire()(r))
+		// acquire the resource
+		a, aerr := acquire()(r)
+		if aerr != nil {
+			return result.Left[B](aerr)
+		}
+		b, berr := use(a)(r)
+		_, xerr := release(a, b, berr)(r)
+		// the error of use takes precedence over the error of release
+		if berr != nil {
+			return result.Left[B](berr)
+		}
+		if xerr != nil {
+			return result.Left[B](xerr)
+		}
+		return result.Of(b)
 	}
 }
 
@@ -44,5 +52,22 @@ func WithResource[B, R, A, ANY any](
 	onCreate Lazy[ReaderResult[R, A]],
 	onRelease Kleisli[R, A, ANY],
 ) Kleisli[R, Kleisli[R, A, B], B] {
-	return F.Bind13of3(Bracket[R, A, B, ANY])(onCreate, F.Ignore23of3[B, error](onRelease))
+	// direct closure: the F.Bind13of3(Bracket) form allocates per call
+	return func(k Kleisli[R, A, B]) ReaderResult[R, B] {
+		return func(r R) (B, error) {
+			a, aerr := onCreate()(r)
+			if aerr != nil {
+				return result.Left[B](aerr)
+			}
+			b, berr := k(a)(r)
+			_, xerr := onRelease(a)(r)
+			if berr != nil {
+				return result.Left[B](berr)
+			}
+			if xerr != nil {
+				return result.Left[B](xerr)
+			}
+			return result.Of(b)
+		}
+	}
 }

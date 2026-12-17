@@ -17,7 +17,6 @@ package option
 
 import (
 	EQ "github.com/IBM/fp-go/v2/eq"
-	F "github.com/IBM/fp-go/v2/function"
 )
 
 // Eq constructs an equality predicate for Option[A] given an equality predicate for A.
@@ -48,9 +47,17 @@ import (
 //
 //	optEq(opt1)(none1) // false
 func Eq[A any](eq EQ.Eq[A]) func(A, bool) func(A, bool) bool {
-	return Fold(F.Constant(IsNone[A]), func(a1 A) func(A, bool) bool {
-		return Fold(F.ConstFalse, F.Bind1st(eq.Equals, a1))
-	})
+	return func(a1 A, a1ok bool) func(A, bool) bool {
+		return func(a2 A, a2ok bool) bool {
+			if a1ok {
+				if a2ok {
+					return eq.Equals(a1, a2)
+				}
+				return false
+			}
+			return !a2ok
+		}
+	}
 }
 
 // FromStrictEquals constructs an Eq for Option[A] using Go's built-in equality (==) for type A.

@@ -17,7 +17,6 @@ package option
 
 import (
 	C "github.com/IBM/fp-go/v2/constraints"
-	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/ord"
 )
 
@@ -36,9 +35,22 @@ import (
 //	optOrd.Compare(Some(5), Some(3)) // 1 (5 > 3)
 //	optOrd.Compare(None[int](), None[int]()) // 0 (equal)
 func Ord[A any](o ord.Ord[A]) func(A, bool) func(A, bool) int {
-	return Fold(F.Constant(Fold(F.Constant(0), F.Constant1[A](-1))), func(l A) func(A, bool) int {
-		return Fold(F.Constant(+1), F.Bind1st(o.Compare, l))
-	})
+	return func(l A, lok bool) func(A, bool) int {
+		if lok {
+			return func(r A, rok bool) int {
+				if rok {
+					return o.Compare(l, r)
+				}
+				return +1
+			}
+		}
+		return func(_ A, rok bool) int {
+			if rok {
+				return -1
+			}
+			return 0
+		}
+	}
 }
 
 // FromStrictCompare constructs an Ord for Option[A] using Go's built-in comparison operators for type A.

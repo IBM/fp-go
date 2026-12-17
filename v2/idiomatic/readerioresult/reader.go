@@ -19,11 +19,11 @@ import (
 	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
+	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/fromeither"
 	"github.com/IBM/fp-go/v2/internal/fromio"
 	"github.com/IBM/fp-go/v2/internal/fromreader"
 	"github.com/IBM/fp-go/v2/internal/functor"
-	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readerio"
@@ -193,7 +193,10 @@ func RightReaderIO[R, A any](ma ReaderIO[R, A]) ReaderIOResult[R, A] {
 //	doubled := MonadMap(getValue, N.Mul(2))
 //	result, err := doubled(cfg)() // Returns 20, nil
 func MonadMap[R, A, B any](fa ReaderIOResult[R, A], f func(A) B) ReaderIOResult[R, B] {
-	return Map[R](f)(fa)
+	return function.Flow2(
+		fa,
+		ioresult.Map(f),
+	)
 }
 
 // Map transforms the success value of a ReaderIOResult using the provided function.
@@ -217,13 +220,19 @@ func MonadMap[R, A, B any](fa ReaderIOResult[R, A], f func(A) B) ReaderIOResult[
 //	result := F.Pipe1(getValue, double)
 //	value, err := result(cfg)() // Returns 20, nil
 func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
-	return readert.Map[ReaderIOResult[R, A], ReaderIOResult[R, B]](ioresult.Map[A, B], f)
+	mp := ioresult.Map(f)
+	return func(ri ReaderIOResult[R, A]) ReaderIOResult[R, B] {
+		return function.Flow2(
+			ri,
+			mp,
+		)
+	}
 }
 
 // MonadMapTo replaces the success value with a constant value.
 // Useful when you want to discard the result but keep the effect.
 func MonadMapTo[R, A, B any](fa ReaderIOResult[R, A], b B) ReaderIOResult[R, B] {
-	return MapTo[R, A](b)(fa)
+	return MonadMap(fa, function.Constant1[A](b))
 }
 
 // MapTo returns a function that replaces the success value with a constant.
@@ -234,12 +243,23 @@ func MapTo[R, A, B any](b B) Operator[R, A, B] {
 
 //go:inline
 func MonadChain[R, A, B any](fa ReaderIOResult[R, A], f Kleisli[R, A, B]) ReaderIOResult[R, B] {
-	return Chain(f)(fa)
+	return func(r R) IOResult[B] {
+		return function.Pipe1(
+			fa(r),
+			ioresult.Chain(func(a A) IOResult[B] {
+				return f(a)(r)
+			}),
+		)
+	}
 }
 
 //go:inline
 func MonadChainFirst[R, A, B any](fa ReaderIOResult[R, A], f Kleisli[R, A, B]) ReaderIOResult[R, A] {
-	return ChainFirst(f)(fa)
+	return chain.MonadChainFirst(
+		MonadChain[R, A, A],
+		MonadMap[R, B, A],
+		fa,
+		f)
 }
 
 //go:inline
@@ -252,7 +272,12 @@ func MonadTap[R, A, B any](fa ReaderIOResult[R, A], f Kleisli[R, A, B]) ReaderIO
 //
 //go:inline
 func MonadChainEitherK[R, A, B any](ma ReaderIOResult[R, A], f either.Kleisli[error, A, B]) ReaderIOResult[R, B] {
-	return ChainEitherK[R](f)(ma)
+	return fromeither.MonadChainEitherK(
+		MonadChain[R, A, B],
+		FromEither[R, B],
+		ma,
+		f,
+	)
 }
 
 // ChainEitherK returns a function that chains an Either-returning function into ReaderIOResult.
@@ -272,7 +297,13 @@ func ChainEitherK[R, A, B any](f either.Kleisli[error, A, B]) Operator[R, A, B] 
 //
 //go:inline
 func MonadChainFirstEitherK[R, A, B any](ma ReaderIOResult[R, A], f either.Kleisli[error, A, B]) ReaderIOResult[R, A] {
-	return ChainFirstEitherK[R](f)(ma)
+	return fromeither.MonadChainFirstEitherK(
+		MonadChain[R, A, A],
+		MonadMap[R, B, A],
+		FromEither[R, B],
+		ma,
+		f,
+	)
 }
 
 //go:inline
@@ -303,7 +334,12 @@ func TapEitherK[R, A, B any](f either.Kleisli[error, A, B]) Operator[R, A, A] {
 //
 //go:inline
 func MonadChainReaderK[R, A, B any](ma ReaderIOResult[R, A], f reader.Kleisli[R, A, B]) ReaderIOResult[R, B] {
-	return ChainReaderK(f)(ma)
+	return fromreader.MonadChainReaderK(
+		MonadChain[R, A, B],
+		FromReader[R, B],
+		ma,
+		f,
+	)
 }
 
 // ChainReaderK returns a function that chains a Reader-returning function into ReaderIOResult.
@@ -320,7 +356,12 @@ func ChainReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, B] {
 
 //go:inline
 func MonadChainFirstReaderK[R, A, B any](ma ReaderIOResult[R, A], f reader.Kleisli[R, A, B]) ReaderIOResult[R, A] {
-	return ChainFirstReaderK(f)(ma)
+	return fromreader.MonadChainFirstReaderK(
+		MonadChainFirst[R, A, B],
+		FromReader[R, B],
+		ma,
+		f,
+	)
 }
 
 //go:inline
@@ -347,7 +388,12 @@ func TapReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, A] {
 
 //go:inline
 func MonadChainReaderIOK[R, A, B any](ma ReaderIOResult[R, A], f readerio.Kleisli[R, A, B]) ReaderIOResult[R, B] {
-	return ChainReaderIOK(f)(ma)
+	return fromreader.MonadChainReaderK(
+		MonadChain[R, A, B],
+		FromReaderIO[R, B],
+		ma,
+		f,
+	)
 }
 
 //go:inline
@@ -361,7 +407,12 @@ func ChainReaderIOK[R, A, B any](f readerio.Kleisli[R, A, B]) Operator[R, A, B] 
 
 //go:inline
 func MonadChainFirstReaderIOK[R, A, B any](ma ReaderIOResult[R, A], f readerio.Kleisli[R, A, B]) ReaderIOResult[R, A] {
-	return ChainFirstReaderIOK(f)(ma)
+	return fromreader.MonadChainFirstReaderK(
+		MonadChainFirst[R, A, B],
+		FromReaderIO[R, B],
+		ma,
+		f,
+	)
 }
 
 //go:inline
@@ -388,7 +439,12 @@ func TapReaderIOK[R, A, B any](f readerio.Kleisli[R, A, B]) Operator[R, A, A] {
 //
 //go:inline
 func MonadChainIOK[R, A, B any](ma ReaderIOResult[R, A], f io.Kleisli[A, B]) ReaderIOResult[R, B] {
-	return ChainIOK[R](f)(ma)
+	return fromio.MonadChainIOK(
+		MonadChain[R, A, B],
+		FromIO[R, B],
+		ma,
+		f,
+	)
 }
 
 // ChainIOK returns a function that chains an IO-returning function into ReaderIOResult.
@@ -408,7 +464,13 @@ func ChainIOK[R, A, B any](f io.Kleisli[A, B]) Operator[R, A, B] {
 //
 //go:inline
 func MonadChainFirstIOK[R, A, B any](ma ReaderIOResult[R, A], f io.Kleisli[A, B]) ReaderIOResult[R, A] {
-	return ChainFirstIOK[R](f)(ma)
+	return fromio.MonadChainFirstIOK(
+		MonadChain[R, A, A],
+		MonadMap[R, B, A],
+		FromIO[R, B],
+		ma,
+		f,
+	)
 }
 
 //go:inline
@@ -439,21 +501,27 @@ func TapIOK[R, A, B any](f io.Kleisli[A, B]) Operator[R, A, A] {
 //
 //go:inline
 func MonadAp[R, A, B any](fab ReaderIOResult[R, func(A) B], fa ReaderIOResult[R, A]) ReaderIOResult[R, B] {
-	return readert.MonadAp[ReaderIOResult[R, A], ReaderIOResult[R, B], ReaderIOResult[R, func(A) B], R, A](ioresult.MonadAp[B, A], fab, fa)
+	return func(r R) IOResult[B] {
+		return ioresult.MonadAp(fab(r), fa(r))
+	}
 }
 
 // MonadApSeq applies a function in a context to a value in a context, executing them sequentially.
 //
 //go:inline
 func MonadApSeq[R, A, B any](fab ReaderIOResult[R, func(A) B], fa ReaderIOResult[R, A]) ReaderIOResult[R, B] {
-	return readert.MonadAp[ReaderIOResult[R, A], ReaderIOResult[R, B], ReaderIOResult[R, func(A) B], R, A](ioresult.MonadApSeq[B, A], fab, fa)
+	return func(r R) IOResult[B] {
+		return ioresult.MonadApSeq(fab(r), fa(r))
+	}
 }
 
 // MonadApPar applies a function in a context to a value in a context, executing them in parallel.
 //
 //go:inline
 func MonadApPar[R, A, B any](fab ReaderIOResult[R, func(A) B], fa ReaderIOResult[R, A]) ReaderIOResult[R, B] {
-	return readert.MonadAp[ReaderIOResult[R, A], ReaderIOResult[R, B], ReaderIOResult[R, func(A) B], R, A](ioresult.MonadApPar[B, A], fab, fa)
+	return func(r R) IOResult[B] {
+		return ioresult.MonadApPar(fab(r), fa(r))
+	}
 }
 
 // Ap returns a function that applies a function in a context to a value in a context.
@@ -467,7 +535,7 @@ func Ap[B, R, A any](fa ReaderIOResult[R, A]) func(fab ReaderIOResult[R, func(A)
 //
 //go:inline
 func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
-	return readert.Chain[ReaderIOResult[R, A]](ioresult.Chain[A, B], f)
+	return function.Bind2nd(MonadChain, f)
 }
 
 // ChainFirst returns a function that sequences computations but keeps the first result.
@@ -475,7 +543,10 @@ func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
 //
 //go:inline
 func ChainFirst[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, A] {
-	return readert.ChainFirst[ReaderIOResult[R, A]](ioresult.ChainFirst[A, B], f)
+	return chain.ChainFirst(
+		Chain[R, A, A],
+		Map[R, B, A],
+		f)
 }
 
 //go:inline
@@ -512,7 +583,11 @@ func Flatten[R, A any](mma ReaderIOResult[R, ReaderIOResult[R, A]]) ReaderIOResu
 // FromEither lifts an Either into a ReaderIOResult context.
 // The Either value is independent of any context or IO effects.
 func FromEither[R, A any](t either.Either[error, A]) ReaderIOResult[R, A] {
-	return FromIOResult[R](ioresult.FromEither(t))
+	return func(r R) IOResult[A] {
+		return func() (A, error) {
+			return either.Unwrap(t)
+		}
+	}
 }
 
 // RightReader lifts a Reader into a ReaderIOResult, placing the result in the Right side.
@@ -552,7 +627,7 @@ func Asks[R, A any](r Reader[R, A]) ReaderIOResult[R, A] {
 //
 //go:inline
 func MonadFlap[R, B, A any](fab ReaderIOResult[R, func(A) B], a A) ReaderIOResult[R, B] {
-	return Flap[R, B](a)(fab)
+	return functor.MonadFlap(MonadMap[R, func(A) B, B], fab, a)
 }
 
 // Flap returns a function that applies a fixed value to a function in a context.
@@ -645,7 +720,11 @@ func Read[A, R any](r R) func(ReaderIOResult[R, A]) IOResult[A] {
 //	result := ReadIO[string](loadConfig)(computation)
 //	value, err := result() // Loads config, then returns "Loaded: 42", nil
 func ReadIO[A, R any](r IO[R]) func(ReaderIOResult[R, A]) IOResult[A] {
-	return ReadIOResult[A](ioresult.FromIO(r))
+	return func(ri ReaderIOResult[R, A]) IOResult[A] {
+		return func() (A, error) {
+			return ri(r())()
+		}
+	}
 }
 
 // ReadIOResult executes a ReaderIOResult by providing it with an environment value wrapped in IOResult.

@@ -132,7 +132,17 @@ func FromNillable[A any](a *A) (*A, bool) {
 //	fab := Some(N.Mul(2))
 //	result := applyTo5(fab) // Some(10)
 func Ap[B, A any](fa A, faok bool) Operator[func(A) B, B] {
-	return Fold(F.Constant(ChainTo[func(A) B](None[B]())), Flap[B, A])(fa, faok)
+	if faok {
+		return func(fab func(A) B, fabok bool) (b B, bok bool) {
+			if fabok {
+				return fab(fa), true
+			}
+			return
+		}
+	}
+	return func(_ func(A) B, _ bool) (b B, bok bool) {
+		return
+	}
 }
 
 // Map returns a function that applies a transformation to the value inside an Option.
@@ -147,9 +157,12 @@ func Ap[B, A any](fa A, faok bool) Operator[func(A) B, B] {
 //	result := double(Some(5)) // Some(10)
 //	result := double(None[int]()) // None
 func Map[A, B any](f func(a A) B) Operator[A, B] {
-	return Chain(func(a A) (B, bool) {
-		return Of(f(a))
-	})
+	return func(fa A, faok bool) (b B, bok bool) {
+		if faok {
+			return f(fa), true
+		}
+		return
+	}
 }
 
 // MapTo returns a function that replaces the value inside an Option with a constant.
@@ -202,7 +215,12 @@ func Fold[A, B any](onNone func() B, onSome func(A) B) func(A, bool) B {
 //	result := getOrZero(Some(42)) // 42
 //	result := getOrZero(None[int]()) // 0
 func GetOrElse[A any](onNone func() A) func(A, bool) A {
-	return Fold(onNone, F.Identity[A])
+	return func(a A, aok bool) A {
+		if aok {
+			return a
+		}
+		return onNone()
+	}
 }
 
 // Chain returns a function that applies an Option-returning function to an Option value.
@@ -219,7 +237,12 @@ func GetOrElse[A any](onNone func() A) func(A, bool) A {
 //	})
 //	result := validate(Some(5)) // Some(10)
 func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
-	return match(None[B], f)
+	return func(a A, aok bool) (b B, bok bool) {
+		if aok {
+			return f(a)
+		}
+		return
+	}
 }
 
 // ChainTo returns a function that ignores its input Option and returns a fixed Option.
@@ -251,9 +274,13 @@ func ChainTo[A, B any](b B, bok bool) Operator[A, B] {
 //	})
 //	result := logAndKeep(Some(5)) // Some(5)
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return Filter(func(a A) bool {
-		return IsSome(f(a))
-	})
+	return func(a A, aok bool) (A, bool) {
+		if aok {
+			_, bok := f(a)
+			return a, bok
+		}
+		return a, false
+	}
 }
 
 // Alt returns a function that provides an alternative Option if the input is None.
@@ -267,7 +294,12 @@ func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
 //	result := withDefault(Some(5)) // Some(5)
 //	result := withDefault(None[int]()) // Some(0)
 func Alt[A any](that func() (A, bool)) Operator[A, A] {
-	return match(that, Of[A])
+	return func(a A, aok bool) (A, bool) {
+		if aok {
+			return a, aok
+		}
+		return that()
+	}
 }
 
 // Reduce folds an Option into a single value using a reducer function.
@@ -283,7 +315,12 @@ func Alt[A any](that func() (A, bool)) Operator[A, A] {
 //	result := sum(Some(5)) // 5
 //	result := sum(None[int]()) // 0
 func Reduce[A, B any](f func(B, A) B, initial B) func(A, bool) B {
-	return Fold(F.Constant(initial), F.Bind1st(f, initial))
+	return func(a A, aok bool) B {
+		if aok {
+			return f(initial, a)
+		}
+		return initial
+	}
 }
 
 // Filter keeps the Option if it's Some and the predicate is satisfied, otherwise returns None.
@@ -314,7 +351,10 @@ func Filter[A any](pred func(A) bool) Operator[A, A] {
 //	fab := Some(N.Mul(2))
 //	result := applyFive(fab) // Some(10)
 func Flap[B, A any](a A) Operator[func(A) B, B] {
-	return Map(func(f func(A) B) B {
-		return f(a)
-	})
+	return func(f func(A) B, fabok bool) (b B, bok bool) {
+		if fabok {
+			return f(a), true
+		}
+		return
+	}
 }

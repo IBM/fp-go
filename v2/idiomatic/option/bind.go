@@ -59,9 +59,15 @@ func Bind[S1, S2, A any](
 	setter func(A) func(S1) S2,
 	f Kleisli[S1, A],
 ) Operator[S1, S2] {
-	return Chain(func(s1 S1) (S2, bool) {
-		return Map(function.Flip(setter)(s1))(f(s1))
-	})
+	return func(s1 S1, s1ok bool) (s2 S2, s2ok bool) {
+		if s1ok {
+			a, aok := f(s1)
+			if aok {
+				return Of(setter(a)(s1))
+			}
+		}
+		return
+	}
 }
 
 // Let attaches the result of a pure computation to a context S1 to produce a context S2.
@@ -84,9 +90,12 @@ func Let[S1, S2, B any](
 	key func(B) func(S1) S2,
 	f func(S1) B,
 ) Operator[S1, S2] {
-	return Map(func(s1 S1) S2 {
-		return key(f(s1))(s1)
-	})
+	return func(s1 S1, s1ok bool) (s2 S2, s2ok bool) {
+		if s1ok {
+			return Of(key(f(s1))(s1))
+		}
+		return
+	}
 }
 
 // LetTo attaches a constant value to a context S1 to produce a context S2.
@@ -108,7 +117,13 @@ func LetTo[S1, S2, B any](
 	key func(B) func(S1) S2,
 	b B,
 ) Operator[S1, S2] {
-	return Map(key(b))
+	kb := key(b)
+	return func(s1 S1, s1ok bool) (s2 S2, s2ok bool) {
+		if s1ok {
+			return Of(kb(s1))
+		}
+		return
+	}
 }
 
 // BindTo initializes a new state S1 from a value T.
@@ -127,7 +142,12 @@ func LetTo[S1, S2, B any](
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) Operator[T, S1] {
-	return Map(setter)
+	return func(t T, tok bool) (s1 S1, s1ok bool) {
+		if tok {
+			return Of(setter(t))
+		}
+		return
+	}
 }
 
 // ApS attaches a value to a context S1 to produce a context S2 by considering the context and the value concurrently.
@@ -150,7 +170,20 @@ func BindTo[S1, T any](
 func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 ) func(T, bool) Operator[S1, S2] {
-	return Fold(function.Constant(ChainTo[S1](None[S2]())), function.Flow2(setter, Map[S1, S2]))
+	return func(t T, tok bool) Operator[S1, S2] {
+		if tok {
+			st := setter(t)
+			return func(s1 S1, s1ok bool) (s2 S2, s2ok bool) {
+				if s1ok {
+					return Of(st(s1))
+				}
+				return
+			}
+		}
+		return func(_ S1, _ bool) (s2 S2, s2ok bool) {
+			return
+		}
+	}
 }
 
 // ApSL attaches a value to a context using a lens-based setter.

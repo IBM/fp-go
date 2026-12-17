@@ -40,8 +40,21 @@ package result
 //	    return either.Right[error]("data")
 //	})
 func WithResource[R, A, ANY any](onCreate func() (R, error), onRelease Kleisli[R, ANY]) Kleisli[Kleisli[R, A], A] {
+
 	return func(f func(R) (A, error)) (A, error) {
-		// f runs before onRelease, the error of f takes precedence over the error of onRelease
-		return Chain(func(r R) (A, error) { return ChainTo[ANY](f(r))(onRelease(r)) })(onCreate())
+		r, rerr := onCreate()
+		if rerr != nil {
+			return Left[A](rerr)
+		}
+		a, aerr := f(r)
+		_, nerr := onRelease(r)
+		if aerr != nil {
+			return Left[A](aerr)
+		}
+		if nerr != nil {
+			return Left[A](nerr)
+
+		}
+		return Of(a)
 	}
 }

@@ -36,13 +36,26 @@ func Of[A any](a A) (A, error) {
 // Ap is the curried version of [MonadAp].
 // Returns a function that applies a wrapped function to the given wrapped value.
 func Ap[B, A any](fa A, faerr error) Operator[func(A) B, B] {
-	return Fold(F.Flow2(leftK[func(A) B, B], Chain[func(A) B, B]), Flap[B, A])(fa, faerr)
+	return func(fab func(A) B, faberr error) (B, error) {
+		if faberr != nil {
+			return Left[B](faberr)
+		}
+		if faerr != nil {
+			return Left[B](faerr)
+		}
+		return Of(fab(fa))
+	}
 }
 
 // BiMap is the curried version of [MonadBiMap].
 // Maps a pair of functions over the two type arguments of the bifunctor.
 func BiMap[A, B any](f Endomorphism[error], g func(a A) B) Operator[A, B] {
-	return Flow2(MapLeft[A](f), Map(g))
+	return func(a A, err error) (B, error) {
+		if err != nil {
+			return Left[B](f(err))
+		}
+		return Of(g(a))
+	}
 }
 
 // MapTo is the curried version of [MonadMapTo].
@@ -55,25 +68,53 @@ func MapTo[A, B any](b B) Operator[A, B] {
 // Map is the curried version of [MonadMap].
 // Transforms the Right value using the provided function.
 func Map[A, B any](f func(A) B) Operator[A, B] {
-	return Chain(func(a A) (B, error) { return Of(f(a)) })
+	return func(a A, err error) (B, error) {
+		if err != nil {
+			return Left[B](err)
+		}
+		return Of(f(a))
+	}
 }
 
 // MapLeft is the curried version of [MonadMapLeft].
 // Applies a mapping function to the Left (error) channel.
 func MapLeft[A any](f Endomorphism[error]) Operator[A, A] {
-	return OrElse(func(err error) (A, error) { return Left[A](f(err)) })
+	return func(a A, err error) (A, error) {
+		if err != nil {
+			return Left[A](f(err))
+		}
+		return Of(a)
+	}
 }
 
 // ChainOptionK is the curried version of [MonadChainOptionK].
 func ChainOptionK[A, B any](onNone func() error) func(option.Kleisli[A, B]) Operator[A, B] {
 	return func(f func(A) (B, bool)) Operator[A, B] {
-		return Chain(func(a A) (B, error) { return FromOption[B](onNone)(f(a)) })
+		return func(a A, err error) (B, error) {
+			if err != nil {
+				return Left[B](err)
+			}
+			if b, ok := f(a); ok {
+				return Of(b)
+			}
+			return Left[B](onNone())
+		}
 	}
 }
 
 // ChainTo is the curried version of [MonadChainTo].
 func ChainTo[A, B any](b B, berr error) Operator[A, B] {
-	return Fold(leftOp[A, B], F.Flow2(F.Constant1[A, B], Map[A, B]))(b, berr)
+	if berr != nil {
+		return func(_ A, _ error) (B, error) {
+			return Left[B](berr)
+		}
+	}
+	return func(a A, aerr error) (B, error) {
+		if aerr != nil {
+			return Left[B](aerr)
+		}
+		return Of(b)
+	}
 }
 
 // Chain is the curried version of [MonadChain].
@@ -89,7 +130,13 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 
 // ChainFirst is the curried version of [MonadChainFirst].
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return Chain(func(a A) (A, error) { return MapTo[B](a)(f(a)) })
+	return func(a A, aerr error) (A, error) {
+		if aerr != nil {
+			return Left[A](aerr)
+		}
+		_, berr := f(a)
+		return a, berr
+	}
 }
 
 // FromOption converts an Option to an Either, using the provided function to generate a Left value for None.
@@ -192,7 +239,12 @@ func FromPredicate[A any](pred func(A) bool, onFalse func(A) error) Kleisli[A, A
 //	val := 42
 //	result := either.FromNillable[int](errors.New("nil"))(&val) // Right(&42)
 func FromNillable[A any](e error) Kleisli[*A, *A] {
-	return FromPredicate(F.IsNonNil[A], F.Constant1[*A](e))
+	return func(a *A) (*A, error) {
+		if F.IsNil(a) {
+			return Left[*A](e)
+		}
+		return Of(a)
+	}
 }
 
 // GetOrElse extracts the Right value or computes a default from the Left value.
@@ -202,13 +254,23 @@ func FromNillable[A any](e error) Kleisli[*A, *A] {
 //	result := either.GetOrElse(func(err error) int { return 0 })(either.Right[error](42)) // 42
 //	result := either.GetOrElse(func(err error) int { return 0 })(either.Left[int](err)) // 0
 func GetOrElse[A any](onLeft func(error) A) func(A, error) A {
-	return Fold(onLeft, F.Identity[A])
+	return func(a A, err error) A {
+		if err != nil {
+			return onLeft(err)
+		}
+		return a
+	}
 }
 
 // Reduce folds an Either into a single value using a reducer function.
 // Returns the initial value for Left, or applies the reducer to the Right value.
 func Reduce[A, B any](f func(B, A) B, initial B) func(A, error) B {
-	return Fold(F.Constant1[error](initial), F.Bind1st(f, initial))
+	return func(a A, err error) B {
+		if err != nil {
+			return initial
+		}
+		return f(initial, a)
+	}
 }
 
 // Alt provides an alternative Either if the first is Left.
@@ -220,7 +282,12 @@ func Reduce[A, B any](f func(B, A) B, initial B) func(A, error) B {
 //	})
 //	result := alternative(either.Left[int](errors.New("fail"))) // Right(99)
 func Alt[A any](that func() (A, error)) Operator[A, A] {
-	return OrElse(func(error) (A, error) { return that() })
+	return func(a A, err error) (A, error) {
+		if err != nil {
+			return that()
+		}
+		return Of(a)
+	}
 }
 
 // OrElse recovers from a Left by providing an alternative computation.
@@ -251,7 +318,10 @@ func OrElse[A any](onLeft Kleisli[error, A]) Operator[A, A] {
 //	result := convert("string") // Left(error)
 func ToType[A any](onError func(any) error) Kleisli[any, A] {
 	return func(x any) (A, error) {
-		return FromOption[A](func() error { return onError(x) })(option.ToType[A](x))
+		if a, ok := x.(A); ok {
+			return Of(a)
+		}
+		return Left[A](onError(x))
 	}
 }
 
@@ -262,5 +332,10 @@ func Memoize[A any](a A, err error) (A, error) {
 
 // Flap is the curried version of [MonadFlap].
 func Flap[B, A any](a A) Operator[func(A) B, B] {
-	return Map(func(fab func(A) B) B { return fab(a) })
+	return func(fab func(A) B, faberr error) (B, error) {
+		if faberr != nil {
+			return Left[B](faberr)
+		}
+		return Of(fab(a))
+	}
 }

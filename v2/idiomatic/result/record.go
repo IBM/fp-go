@@ -31,7 +31,17 @@ package result
 //
 //go:inline
 func TraverseRecordG[GA ~map[K]A, GB ~map[K]B, K comparable, A, B any](f Kleisli[A, B]) Kleisli[GA, GB] {
-	return TraverseRecordWithIndexG[GA, GB](func(_ K, a A) (B, error) { return f(a) })
+	return func(ga GA) (GB, error) {
+		bs := make(GB)
+		for k, a := range ga {
+			b, err := f(a)
+			if err != nil {
+				return Left[GB](err)
+			}
+			bs[k] = b
+		}
+		return Of(bs)
+	}
 }
 
 // TraverseRecord transforms a map by applying a function that returns an Either to each value.

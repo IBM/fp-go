@@ -16,32 +16,10 @@
 package ioresult
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/internal/record"
 )
-
-// traverseArrayWithIndex traverses an array using the given Ap variant to combine the effects.
-func traverseArrayWithIndex[A, B any](ap func(IOResult[B]) Operator[func(B) []B, []B], f func(int, A) IOResult[B]) Kleisli[[]A, []B] {
-	return array.TraverseWithIndex[[]A](
-		Of[[]B],
-		Map[[]B, func(B) []B],
-		ap,
-
-		f,
-	)
-}
-
-// traverseRecordWithIndex traverses a map using the given Ap variant to combine the effects.
-func traverseRecordWithIndex[K comparable, A, B any](ap func(IOResult[B]) Operator[func(B) map[K]B, map[K]B], f func(K, A) IOResult[B]) Kleisli[map[K]A, map[K]B] {
-	return record.TraverseWithIndex[map[K]A](
-		Of[map[K]B],
-		Map[map[K]B, func(B) map[K]B],
-		ap,
-
-		f,
-	)
-}
 
 // TraverseArray transforms an array
 // TraverseArray transforms an array by applying an IOResult-producing function to each element.
@@ -51,7 +29,13 @@ func traverseRecordWithIndex[K comparable, A, B any](ap func(IOResult[B]) Operat
 //
 //go:inline
 func TraverseArray[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
-	return TraverseArrayWithIndex(F.Ignore1of2[int](f))
+	return array.Traverse[[]A](
+		Of[[]B],
+		Map[[]B, func(B) []B],
+		Ap[[]B, B],
+
+		f,
+	)
 }
 
 // TraverseArrayWithIndex transforms an array
@@ -62,7 +46,13 @@ func TraverseArray[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
 //
 //go:inline
 func TraverseArrayWithIndex[A, B any](f func(int, A) IOResult[B]) Kleisli[[]A, []B] {
-	return traverseArrayWithIndex(Ap[[]B, B], f)
+	return array.TraverseWithIndex[[]A](
+		Of[[]B],
+		Map[[]B, func(B) []B],
+		Ap[[]B, B],
+
+		f,
+	)
 }
 
 // SequenceArray converts a homogeneous sequence of either into an either of sequence
@@ -71,7 +61,7 @@ func TraverseArrayWithIndex[A, B any](f func(int, A) IOResult[B]) Kleisli[[]A, [
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArray[A any](ma []IOResult[A]) IOResult[[]A] {
-	return TraverseArray(F.Identity[IOResult[A]])(ma)
+	return TraverseArray(function.Identity[IOResult[A]])(ma)
 }
 
 // TraverseRecord transforms a record
@@ -80,7 +70,13 @@ func SequenceArray[A any](ma []IOResult[A]) IOResult[[]A] {
 //
 //go:inline
 func TraverseRecord[K comparable, A, B any](f Kleisli[A, B]) Kleisli[map[K]A, map[K]B] {
-	return TraverseRecordWithIndex(F.Ignore1of2[K](f))
+	return record.Traverse[map[K]A](
+		Of[map[K]B],
+		Map[map[K]B, func(B) map[K]B],
+		Ap[map[K]B, B],
+
+		f,
+	)
 }
 
 // TraverseRecordWithIndex transforms a record
@@ -89,14 +85,20 @@ func TraverseRecord[K comparable, A, B any](f Kleisli[A, B]) Kleisli[map[K]A, ma
 //
 //go:inline
 func TraverseRecordWithIndex[K comparable, A, B any](f func(K, A) IOResult[B]) Kleisli[map[K]A, map[K]B] {
-	return traverseRecordWithIndex(Ap[map[K]B, B], f)
+	return record.TraverseWithIndex[map[K]A](
+		Of[map[K]B],
+		Map[map[K]B, func(B) map[K]B],
+		Ap[map[K]B, B],
+
+		f,
+	)
 }
 
 // SequenceRecord converts a homogeneous sequence of either into an either of sequence
 // SequenceRecord converts a map of IOResults into an IOResult of a map.
 // Uses parallel execution by default.
 func SequenceRecord[K comparable, A any](ma map[K]IOResult[A]) IOResult[map[K]A] {
-	return TraverseRecord[K](F.Identity[IOResult[A]])(ma)
+	return TraverseRecord[K](function.Identity[IOResult[A]])(ma)
 }
 
 // TraverseArraySeq transforms an array
@@ -107,7 +109,13 @@ func SequenceRecord[K comparable, A any](ma map[K]IOResult[A]) IOResult[map[K]A]
 //
 //go:inline
 func TraverseArraySeq[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
-	return TraverseArrayWithIndexSeq(F.Ignore1of2[int](f))
+	return array.Traverse[[]A](
+		Of[[]B],
+		Map[[]B, func(B) []B],
+		ApSeq[[]B, B],
+
+		f,
+	)
 }
 
 // TraverseArrayWithIndexSeq transforms an array
@@ -117,7 +125,13 @@ func TraverseArraySeq[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
 //
 //go:inline
 func TraverseArrayWithIndexSeq[A, B any](f func(int, A) IOResult[B]) Kleisli[[]A, []B] {
-	return traverseArrayWithIndex(ApSeq[[]B, B], f)
+	return array.TraverseWithIndex[[]A](
+		Of[[]B],
+		Map[[]B, func(B) []B],
+		ApSeq[[]B, B],
+
+		f,
+	)
 }
 
 // SequenceArraySeq converts a homogeneous sequence of either into an either of sequence
@@ -125,7 +139,7 @@ func TraverseArrayWithIndexSeq[A, B any](f func(int, A) IOResult[B]) Kleisli[[]A
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArraySeq[A any](ma []IOResult[A]) IOResult[[]A] {
-	return TraverseArraySeq(F.Identity[IOResult[A]])(ma)
+	return TraverseArraySeq(function.Identity[IOResult[A]])(ma)
 }
 
 // TraverseRecordSeq transforms a record
@@ -133,7 +147,13 @@ func SequenceArraySeq[A any](ma []IOResult[A]) IOResult[[]A] {
 //
 //go:inline
 func TraverseRecordSeq[K comparable, A, B any](f Kleisli[A, B]) Kleisli[map[K]A, map[K]B] {
-	return TraverseRecordWithIndexSeq(F.Ignore1of2[K](f))
+	return record.Traverse[map[K]A](
+		Of[map[K]B],
+		Map[map[K]B, func(B) map[K]B],
+		ApSeq[map[K]B, B],
+
+		f,
+	)
 }
 
 // TraverseRecordWithIndexSeq transforms a record
@@ -141,13 +161,19 @@ func TraverseRecordSeq[K comparable, A, B any](f Kleisli[A, B]) Kleisli[map[K]A,
 //
 //go:inline
 func TraverseRecordWithIndexSeq[K comparable, A, B any](f func(K, A) IOResult[B]) Kleisli[map[K]A, map[K]B] {
-	return traverseRecordWithIndex(ApSeq[map[K]B, B], f)
+	return record.TraverseWithIndex[map[K]A](
+		Of[map[K]B],
+		Map[map[K]B, func(B) map[K]B],
+		ApSeq[map[K]B, B],
+
+		f,
+	)
 }
 
 // SequenceRecordSeq converts a homogeneous sequence of either into an either of sequence
 // SequenceRecordSeq converts a map of IOResults sequentially.
 func SequenceRecordSeq[K comparable, A any](ma map[K]IOResult[A]) IOResult[map[K]A] {
-	return TraverseRecordSeq[K](F.Identity[IOResult[A]])(ma)
+	return TraverseRecordSeq[K](function.Identity[IOResult[A]])(ma)
 }
 
 // TraverseArrayPar transforms an array
@@ -158,7 +184,13 @@ func SequenceRecordSeq[K comparable, A any](ma map[K]IOResult[A]) IOResult[map[K
 //
 //go:inline
 func TraverseArrayPar[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
-	return TraverseArrayWithIndexPar(F.Ignore1of2[int](f))
+	return array.Traverse[[]A](
+		Of[[]B],
+		Map[[]B, func(B) []B],
+		ApPar[[]B, B],
+
+		f,
+	)
 }
 
 // TraverseArrayWithIndexPar transforms an array
@@ -168,7 +200,13 @@ func TraverseArrayPar[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
 //
 //go:inline
 func TraverseArrayWithIndexPar[A, B any](f func(int, A) IOResult[B]) Kleisli[[]A, []B] {
-	return traverseArrayWithIndex(ApPar[[]B, B], f)
+	return array.TraverseWithIndex[[]A](
+		Of[[]B],
+		Map[[]B, func(B) []B],
+		ApPar[[]B, B],
+
+		f,
+	)
 }
 
 // SequenceArrayPar converts a homogeneous Paruence of either into an either of Paruence
@@ -176,7 +214,7 @@ func TraverseArrayWithIndexPar[A, B any](f func(int, A) IOResult[B]) Kleisli[[]A
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArrayPar[A any](ma []IOResult[A]) IOResult[[]A] {
-	return TraverseArrayPar(F.Identity[IOResult[A]])(ma)
+	return TraverseArrayPar(function.Identity[IOResult[A]])(ma)
 }
 
 // TraverseRecordPar transforms a record
@@ -184,7 +222,13 @@ func SequenceArrayPar[A any](ma []IOResult[A]) IOResult[[]A] {
 //
 //go:inline
 func TraverseRecordPar[K comparable, A, B any](f Kleisli[A, B]) Kleisli[map[K]A, map[K]B] {
-	return traverseRecordWithIndex(ApPar[map[K]B, B], F.Ignore1of2[K](f))
+	return record.Traverse[map[K]A](
+		Of[map[K]B],
+		Map[map[K]B, func(B) map[K]B],
+		ApPar[map[K]B, B],
+
+		f,
+	)
 }
 
 // TraverseRecordWithIndexPar transforms a record
@@ -192,12 +236,17 @@ func TraverseRecordPar[K comparable, A, B any](f Kleisli[A, B]) Kleisli[map[K]A,
 //
 //go:inline
 func TraverseRecordWithIndexPar[K comparable, A, B any](f func(K, A) IOResult[B]) Kleisli[map[K]A, map[K]B] {
-	// note: the combination of the effects is sequential, matching the original implementation
-	return TraverseRecordWithIndexSeq(f)
+	return record.TraverseWithIndex[map[K]A](
+		Of[map[K]B],
+		Map[map[K]B, func(B) map[K]B],
+		ApSeq[map[K]B, B],
+
+		f,
+	)
 }
 
 // SequenceRecordPar converts a homogeneous Paruence of either into an either of Paruence
 // SequenceRecordPar converts a map of IOResults in parallel (explicit).
 func SequenceRecordPar[K comparable, A any](ma map[K]IOResult[A]) IOResult[map[K]A] {
-	return TraverseRecordPar[K](F.Identity[IOResult[A]])(ma)
+	return TraverseRecordPar[K](function.Identity[IOResult[A]])(ma)
 }

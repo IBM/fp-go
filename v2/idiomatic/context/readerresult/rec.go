@@ -17,8 +17,9 @@
 package readerresult
 
 import (
-	RS "github.com/IBM/fp-go/v2/context/readerresult"
-	F "github.com/IBM/fp-go/v2/function"
+	"context"
+
+	"github.com/IBM/fp-go/v2/idiomatic/result"
 )
 
 // TailRec implements tail-recursive computation for ReaderResult with context cancellation support.
@@ -96,8 +97,25 @@ import (
 //
 //go:inline
 func TailRec[A, B any](f Kleisli[A, Trampoline[A, B]]) Kleisli[A, B] {
-	return F.Flow2(
-		RS.TailRec(F.Flow2(f, ToReaderResult[Trampoline[A, B]])),
-		FromReaderResult[B],
-	)
+	// direct loop: delegating to context/readerresult.TailRec converts every step and allocates per step
+	return func(a A) ReaderResult[B] {
+		initialReader := f(a)
+		return func(ctx context.Context) (B, error) {
+			rdr := initialReader
+			for {
+				// short circuit
+				if ctx.Err() != nil {
+					return result.Left[B](context.Cause(ctx))
+				}
+				rec, e := rdr(ctx)
+				if e != nil {
+					return result.Left[B](e)
+				}
+				if rec.Landed {
+					return result.Of(rec.Land)
+				}
+				rdr = f(rec.Bounce)
+			}
+		}
+	}
 }

@@ -16,7 +16,6 @@
 package result
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	L "github.com/IBM/fp-go/v2/internal/common"
 )
 
@@ -56,7 +55,16 @@ func Bind[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[S1, T],
 ) Operator[S1, S2] {
-	return Chain(func(s S1) (S2, error) { return Map(F.Flip(setter)(s))(f(s)) })
+	return func(s S1, err error) (S2, error) {
+		if err != nil {
+			return Left[S2](err)
+		}
+		t, err := f(s)
+		if err != nil {
+			return Left[S2](err)
+		}
+		return Of(setter(t)(s))
+	}
 }
 
 // Let attaches the result of a pure computation to a context S1 to produce a context S2.
@@ -78,7 +86,12 @@ func Let[S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[S1, S2] {
-	return Map(func(s S1) S2 { return key(f(s))(s) })
+	return func(s S1, err error) (S2, error) {
+		if err != nil {
+			return Left[S2](err)
+		}
+		return Of(key(f(s))(s))
+	}
 }
 
 // LetTo attaches a constant value to a context S1 to produce a context S2.
@@ -99,7 +112,12 @@ func LetTo[S1, S2, T any](
 	key func(T) func(S1) S2,
 	t T,
 ) Operator[S1, S2] {
-	return Map(key(t))
+	return func(s S1, err error) (S2, error) {
+		if err != nil {
+			return Left[S2](err)
+		}
+		return Of(key(t)(s))
+	}
 }
 
 // BindTo initializes a new state S1 from a value T.
@@ -115,7 +133,12 @@ func LetTo[S1, S2, T any](
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) Operator[T, S1] {
-	return Map(setter)
+	return func(t T, err error) (S1, error) {
+		if err != nil {
+			return Left[S1](err)
+		}
+		return Of(setter(t))
+	}
 }
 
 // ApS attaches a value to a context S1 to produce a context S2 by considering the context and the value concurrently.
@@ -136,7 +159,17 @@ func BindTo[S1, T any](
 func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 ) func(T, error) Operator[S1, S2] {
-	return Fold(leftOp[S1, S2], F.Flow2(setter, Map[S1, S2]))
+	return func(t T, terr error) Operator[S1, S2] {
+		return func(s S1, serr error) (S2, error) {
+			if terr != nil {
+				return Left[S2](terr)
+			}
+			if serr != nil {
+				return Left[S2](serr)
+			}
+			return Of(setter(t)(s))
+		}
+	}
 }
 
 // ApSL attaches a value to a context using a lens-based setter.
@@ -237,7 +270,14 @@ func BindL[S, T any](
 	f Kleisli[T, T],
 ) Operator[S, S] {
 	return func(s S, serr error) (S, error) {
-		return ApSL(lens)(f(lens.Get(s)))(s, serr)
+		t, terr := f(lens.Get(s))
+		if terr != nil {
+			return Left[S](terr)
+		}
+		if serr != nil {
+			return Left[S](serr)
+		}
+		return Of(lens.Set(t)(s))
 	}
 }
 
@@ -286,7 +326,13 @@ func LetL[S, T any](
 	lens Lens[S, T],
 	f Endomorphism[T],
 ) Operator[S, S] {
-	return Map(L.LensModify[S](f)(lens))
+	mod := L.LensModify[S](f)(lens)
+	return func(s S, err error) (S, error) {
+		if err != nil {
+			return Left[S](err)
+		}
+		return Of(mod(s))
+	}
 }
 
 // LetToL attaches a constant value to a context using a lens-based setter.

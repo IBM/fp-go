@@ -15,9 +15,7 @@
 
 package result
 
-import (
-	F "github.com/IBM/fp-go/v2/function"
-)
+import ()
 
 // Traverse converts an Either of some higher kinded type into the higher kinded type of an Either.
 // This is a generic traversal operation that works with any applicative functor.
@@ -38,7 +36,13 @@ func Traverse[A, B, HKTB, HKTRB any](
 	mmap func(Kleisli[B, B]) func(HKTB) HKTRB,
 ) func(func(A) HKTB) func(A, error) HKTRB {
 	return func(f func(A) HKTB) func(A, error) HKTRB {
-		return Fold(func(err error) HKTRB { return mof(Left[B](err)) }, F.Flow2(f, mmap(Right[B])))
+		right := mmap(Right[B])
+		return func(a A, err error) HKTRB {
+			if err != nil {
+				return mof(Left[B](err))
+			}
+			return right(f(a))
+		}
 	}
 }
 
@@ -60,5 +64,11 @@ func Sequence[A, HKTA, HKTRA any](
 	mof func(A, error) HKTRA,
 	mmap func(Kleisli[A, A]) func(HKTA) HKTRA,
 ) func(hkta HKTA, err error) HKTRA {
-	return Traverse[HKTA](mof, mmap)(F.Identity[HKTA])
+	right := mmap(Right[A])
+	return func(hkta HKTA, err error) HKTRA {
+		if err != nil {
+			return mof(Left[A](err))
+		}
+		return right(hkta)
+	}
 }

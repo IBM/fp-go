@@ -15,7 +15,7 @@
 
 package readerresult
 
-import F "github.com/IBM/fp-go/v2/function"
+import "github.com/IBM/fp-go/v2/idiomatic/result"
 
 // ProMap is the profunctor map operation that transforms both the input and output of a ReaderResult.
 // It applies f to the input environment (contravariantly) and g to the output value (covariantly).
@@ -43,7 +43,16 @@ import F "github.com/IBM/fp-go/v2/function"
 //
 //go:inline
 func ProMap[E, A, D, B any](f func(D) E, g func(A) B) Kleisli[D, ReaderResult[E, A], B] {
-	return F.Flow2(Local[A](f), Map[D](g))
+	// direct closure: delegating to result.Map allocates per call
+	return func(rr ReaderResult[E, A]) ReaderResult[D, B] {
+		return func(d D) (B, error) {
+			a, err := rr(f(d))
+			if err != nil {
+				return result.Left[B](err)
+			}
+			return result.Of(g(a))
+		}
+	}
 }
 
 // deprecated: Use [ProMap] instead. This function is kept for backward compatibility

@@ -453,7 +453,9 @@ func BindResultK[R, S1, S2, T any](
 		Chain[R, S1, S2],
 		Map[R, T, S2],
 		setter,
-		fromResultK[R](f),
+		func(s1 S1) ReaderResult[R, T] {
+			return FromResult[R](f(s1))
+		},
 	)
 }
 

@@ -52,7 +52,20 @@ package result
 //	result := result.TraverseArrayG[[]string, []int](parse)([]string{"1", "bad", "3"})
 //	// result is ([]int(nil), error) - stops at "bad"
 func TraverseArrayG[GA ~[]A, GB ~[]B, A, B any](f Kleisli[A, B]) Kleisli[GA, GB] {
-	return TraverseArrayWithIndexG[GA, GB](func(_ int, a A) (B, error) { return f(a) })
+	return func(ga GA) (GB, error) {
+		if len(ga) == 0 {
+			return nil, nil
+		}
+		bs := make(GB, len(ga))
+		for i, a := range ga {
+			b, err := f(a)
+			if err != nil {
+				return Left[GB](err)
+			}
+			bs[i] = b
+		}
+		return Of(bs)
+	}
 }
 
 // TraverseArray transforms an array by applying a function that returns a Result (value, error) to each element.

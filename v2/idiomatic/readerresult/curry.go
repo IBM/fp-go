@@ -15,8 +15,6 @@
 
 package readerresult
 
-import F "github.com/IBM/fp-go/v2/function"
-
 // These functions curry/uncurry Go functions with context as the first parameter into/from ReaderResult form.
 // This follows the Go convention of putting context as the first parameter as advised in https://pkg.go.dev/context.
 //
@@ -42,7 +40,11 @@ func Curry0[R, A any](f func(R) (A, error)) ReaderResult[R, A] {
 //	curried := readerresult.Curry1(getUser)
 //	// curried(42) returns ReaderResult[context.Context, User]
 func Curry1[R, T1, A any](f func(R, T1) (A, error)) func(T1) ReaderResult[R, A] {
-	return From1(f)
+	return func(t T1) ReaderResult[R, A] {
+		return func(r R) (A, error) {
+			return f(r, t)
+		}
+	}
 }
 
 // Curry2 converts a function with two parameters into a fully curried function.
@@ -54,7 +56,13 @@ func Curry1[R, T1, A any](f func(R, T1) (A, error)) func(T1) ReaderResult[R, A] 
 //	curried := readerresult.Curry2(queryDB)
 //	// curried("users")(42) returns ReaderResult[context.Context, Record]
 func Curry2[R, T1, T2, A any](f func(R, T1, T2) (A, error)) func(T1) func(T2) ReaderResult[R, A] {
-	return F.Curry2(From2(f))
+	return func(t1 T1) func(T2) ReaderResult[R, A] {
+		return func(t2 T2) ReaderResult[R, A] {
+			return func(r R) (A, error) {
+				return f(r, t1, t2)
+			}
+		}
+	}
 }
 
 // Curry3 converts a function with three parameters into a fully curried function.
@@ -65,7 +73,15 @@ func Curry2[R, T1, T2, A any](f func(R, T1, T2) (A, error)) func(T1) func(T2) Re
 //	curried := readerresult.Curry3(updateRecord)
 //	// curried("users")(42)("data") returns ReaderResult[context.Context, Result]
 func Curry3[R, T1, T2, T3, A any](f func(R, T1, T2, T3) (A, error)) func(T1) func(T2) func(T3) ReaderResult[R, A] {
-	return F.Curry3(From3(f))
+	return func(t1 T1) func(T2) func(T3) ReaderResult[R, A] {
+		return func(t2 T2) func(T3) ReaderResult[R, A] {
+			return func(t3 T3) ReaderResult[R, A] {
+				return func(r R) (A, error) {
+					return f(r, t1, t2, t3)
+				}
+			}
+		}
+	}
 }
 
 // Uncurry1 converts a ReaderResult-returning function back into an idiomatic Go function.
