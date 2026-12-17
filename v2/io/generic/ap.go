@@ -16,9 +16,10 @@
 package generic
 
 import (
+	"sync"
+
 	F "github.com/IBM/fp-go/v2/function"
 	G "github.com/IBM/fp-go/v2/internal/apply"
-	"sync"
 )
 
 const (
@@ -32,7 +33,7 @@ func MonadApSeq[GA ~func() A, GB ~func() B, GAB ~func() func(A) B, A, B any](mab
 }
 
 // MonadApPar implements the applicative on two threads, the main thread executes mab and the actuall
-// apply operation and the second thread computes ma. Communication between the threads happens via a channel
+// apply operation and the second thread computes ma. The result of ma is handed over through a field guarded by a sync.WaitGroup
 //
 // Deprecated:
 func MonadApPar[GA ~func() A, GB ~func() B, GAB ~func() func(A) B, A, B any](mab GAB, ma GA) GB {

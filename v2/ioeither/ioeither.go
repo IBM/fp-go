@@ -454,12 +454,15 @@ func MonadFold[E, A, B any](ma IOEither[E, A], onLeft func(E) IO[B], onRight io.
 // It creates a resource, operates on it, and ensures the resource is released even if an error occurs.
 // If both the operation and the release fail, the error of the operation is reported.
 func WithResource[A, E, R, ANY any](onCreate IOEither[E, R], onRelease Kleisli[E, R, ANY]) Kleisli[E, Kleisli[E, R, A], A] {
-	// after a failed operation a release error is replaced by the error of the operation
+	// after a failed operation a release error is replaced by the error of the operation;
+	// written directly, a Fold over Constant1/MapLeft allocates per run
 	release := func(r R, res Either[E, A]) IOEither[E, ANY] {
-		return function.Pipe1(onRelease(r), either.MonadFold(res,
-			function.Flow2(function.Constant1[E, E], MapLeft[ANY, E, E]),
-			function.Constant1[A](function.Identity[IOEither[E, ANY]]),
-		))
+		rel := onRelease(r)
+		if either.IsRight(res) {
+			return rel
+		}
+		_, e := either.Unwrap(res)
+		return MonadMapLeft(rel, func(E) E { return e })
 	}
 	return function.Bind13of3(Bracket[E, R, A, ANY])(onCreate, release)
 }

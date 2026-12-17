@@ -15,11 +15,6 @@
 
 package result
 
-import (
-	"github.com/IBM/fp-go/v2/identity"
-	"github.com/IBM/fp-go/v2/internal/eithert"
-)
-
 // MonadChainFirstLeft runs f on the error of a failed Result for its side effect and keeps
 // the original error.
 //
@@ -43,7 +38,12 @@ import (
 //
 //go:inline
 func MonadChainFirstLeft[A, B any](ma Result[A], f Kleisli[error, B]) Result[A] {
-	return ChainFirstLeft[A](f)(ma)
+	// direct: the eithert/identity composition allocates per call
+	if IsLeft(ma) {
+		_, e := Unwrap(ma)
+		f(e)
+	}
+	return ma
 }
 
 // ChainFirstLeft runs f on the error of a failed Result for its side effect and keeps the
@@ -69,12 +69,9 @@ func MonadChainFirstLeft[A, B any](ma Result[A], f Kleisli[error, B]) Result[A] 
 //
 //go:inline
 func ChainFirstLeft[A, B any](f Kleisli[error, B]) Operator[A, A] {
-	return eithert.ChainFirstLeft(
-		identity.Chain[Result[A], Result[A]],
-		identity.Map[Result[B], Result[A]],
-		identity.Of[Result[A]],
-		f,
-	)
+	return func(ma Result[A]) Result[A] {
+		return MonadChainFirstLeft(ma, f)
+	}
 }
 
 // MonadTapLeft is an alias for MonadChainFirstLeft.

@@ -145,7 +145,7 @@ func MonadApSeq[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
 }
 
 // MonadApPar implements the applicative on two threads, the main thread executes mab and the actuall
-// apply operation and the second thread computes ma. Communication between the threads happens via a channel
+// apply operation and the second thread computes ma. The result of ma is handed over through a field guarded by a sync.WaitGroup
 func MonadApPar[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
 	return func() B {
 		// one heap object instead of a channel: a buffered channel costs an extra

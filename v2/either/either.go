@@ -618,12 +618,12 @@ func OrElse[E1, E2, A any](onLeft Kleisli[E2, E1, A]) Kleisli[E2, Either[E1, A],
 //	result := convert(42) // Right(42)
 //	result := convert("string") // Left(error)
 func ToType[A, E any](onError func(any) E) func(any) Either[E, A] {
+	// direct type assertion: the InstanceOf/Fold pipeline allocates closures per call
 	return func(value any) Either[E, A] {
-		return F.Pipe2(
-			value,
-			O.InstanceOf[A],
-			O.Fold(F.Nullary3(F.Constant(value), onError, Left[A, E]), Right[E, A]),
-		)
+		if a, ok := value.(A); ok {
+			return Right[E](a)
+		}
+		return Left[A](onError(value))
 	}
 }
 

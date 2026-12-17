@@ -27,5 +27,8 @@ func Int() IO[int] {
 // IntN returns an IO that produces a non-negative pseudo-random int in the half-open interval [0,n)
 // each time it is executed. Executing the IO panics if n <= 0.
 func IntN(n int) IO[int] {
-	return MonadMap(Of(n), rand.IntN)
+	// direct closure: MonadMap(Of(n), rand.IntN) allocates two closures
+	return func() int {
+		return rand.IntN(n)
+	}
 }
