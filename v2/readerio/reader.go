@@ -98,6 +98,7 @@ import (
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/fromreader"
+	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/reader"
 	G "github.com/IBM/fp-go/v2/readerio/generic"
@@ -186,7 +187,7 @@ func FromReader[R, A any](r Reader[R, A]) ReaderIO[R, A] {
 //	doubled := readerio.MonadMap(rio, N.Mul(2))
 //	result := doubled(config)() // Returns 10
 func MonadMap[R, A, B any](fa ReaderIO[R, A], f func(A) B) ReaderIO[R, B] {
-	return G.MonadMap[ReaderIO[R, A], ReaderIO[R, B]](fa, f)
+	return readert.MonadMap[ReaderIO[R, A], ReaderIO[R, B]](io.MonadMap[A, B], fa, f)
 }
 
 // MonadMapTo executes a ReaderIO computation, discards its result, and returns a constant value.
@@ -331,7 +332,12 @@ func MonadChain[R, A, B any](ma ReaderIO[R, A], f Kleisli[R, A, B]) ReaderIO[R, 
 //	})
 //	value := result(config)() // Returns 42, but logging happened
 func MonadChainFirst[R, A, B any](ma ReaderIO[R, A], f Kleisli[R, A, B]) ReaderIO[R, A] {
-	return ChainFirst(f)(ma)
+	return chain.MonadChainFirst(
+		MonadChain,
+		MonadMap,
+		ma,
+		f,
+	)
 }
 
 // MonadTap executes a side-effect computation but returns the original value.
@@ -525,7 +531,7 @@ func MonadAp[B, R, A any](fab ReaderIO[R, func(A) B], fa ReaderIO[R, A]) ReaderI
 // Returns:
 //   - A ReaderIO containing the result, with sequential execution guaranteed
 func MonadApSeq[B, R, A any](fab ReaderIO[R, func(A) B], fa ReaderIO[R, A]) ReaderIO[R, B] {
-	return G.MonadApSeq[ReaderIO[R, A], ReaderIO[R, B]](fab, fa)
+	return readert.MonadAp[ReaderIO[R, A], ReaderIO[R, B], ReaderIO[R, func(A) B], R, A](io.MonadApSeq[A, B], fab, fa)
 }
 
 // MonadApPar is like MonadAp but allows parallel execution of effects where possible.
