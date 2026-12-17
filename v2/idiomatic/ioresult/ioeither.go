@@ -29,25 +29,6 @@ import (
 	RES "github.com/IBM/fp-go/v2/result"
 )
 
-// fromOperator lifts an operator of the idiomatic result package into an Operator.
-// The lifted operator is applied to the outcome of the IOResult when it is executed.
-func fromOperator[A, B any](op result.Operator[A, B]) Operator[A, B] {
-	return func(fa IOResult[A]) IOResult[B] {
-		return func() (B, error) {
-			return op(fa())
-		}
-	}
-}
-
-// foldK executes the IOResult and continues with the IOResult that k selects for its outcome.
-func foldK[A, B any](k func(A, error) IOResult[B]) Operator[A, B] {
-	return func(fa IOResult[A]) IOResult[B] {
-		return func() (B, error) {
-			return k(fa())()
-		}
-	}
-}
-
 // Left creates an IOResult that represents a failed computation with the given error.
 // When executed, it returns the zero value for type A and the provided error.
 func Left[A any](l error) IOResult[A] {
@@ -378,7 +359,20 @@ func Flatten[A any](mma IOResult[IOResult[A]]) IOResult[A] {
 // Memoize caches the result of an IOResult so it only executes once.
 // Subsequent calls return the cached result without re-executing the computation.
 func Memoize[A any](ma IOResult[A]) IOResult[A] {
-	return sync.OnceValues(ma)
+	// sync.Once instead of sync.OnceValues: OnceValues re-panics on every later call if ma panics
+	// synchronization primitives
+	var once sync.Once
+	var fa A
+	var faerr error
+	// callback
+	gen := func() {
+		fa, faerr = ma()
+	}
+	// returns our memoized wrapper
+	return func() (A, error) {
+		once.Do(gen)
+		return fa, faerr
+	}
 }
 
 // MonadMapLeft transforms the error value using the given function.
@@ -638,7 +632,24 @@ func WithResource[A, R, ANY any](
 	onCreate IOResult[R],
 	onRelease Kleisli[R, ANY],
 ) Kleisli[Kleisli[R, A], A] {
-	return function.Bind13of3(Bracket[R, A, ANY])(onCreate, function.Constant2[A, error](onRelease))
+	// direct closure: Bind13of3(Bracket) allocates per run
+	return func(k Kleisli[R, A]) IOResult[A] {
+		return func() (A, error) {
+			r, rerr := onCreate()
+			if rerr != nil {
+				return result.Left[A](rerr)
+			}
+			a, aerr := k(r)()
+			_, nerr := onRelease(r)()
+			if aerr != nil {
+				return result.Left[A](aerr)
+			}
+			if nerr != nil {
+				return result.Left[A](nerr)
+			}
+			return result.Of(a)
+		}
+	}
 }
 
 // FromImpure converts an impure side-effecting function into an IOResult.
