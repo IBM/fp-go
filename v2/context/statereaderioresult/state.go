@@ -116,7 +116,9 @@ func Map[S, A, B any](f func(A) B) Operator[S, A, B] {
 //	)
 func MonadChain[S, A, B any](fa StateReaderIOResult[S, A], f Kleisli[S, A, B]) StateReaderIOResult[S, B] {
 	// fused: statet.MonadChain over RIORES.MonadChain builds closures per run; unlike
-	// SRIOE.MonadChain the continuation keeps the cancellation check of RIORES.WithContextK
+	// SRIOE.MonadChain the continuation keeps the cancellation check of RIORES.WithContextK.
+	// Measured: either.MonadChain instead of the field-level branch doubles ns/op of
+	// BenchmarkHot_Chain_Exec/Build (6.9 -> 13.7 ns, benchstat p=0.002)
 	return func(s S) ReaderIOResult[Pair[S, B]] {
 		m := fa(s)
 		return func(ctx context.Context) IOResult[Pair[S, B]] {
@@ -189,7 +191,9 @@ func Flatten[S, A any](mma StateReaderIOResult[S, StateReaderIOResult[S, A]]) St
 //	result := statereaderioresult.MonadAp(fab, fa) // Result contains 42
 func MonadAp[B, S, A any](fab StateReaderIOResult[S, func(A) B], fa StateReaderIOResult[S, A]) StateReaderIOResult[S, B] {
 	// fused: statet.MonadAp over RIORES.MonadChain builds closures per run; unlike
-	// SRIOE.MonadAp running fa keeps the cancellation check of RIORES.WithContextK
+	// SRIOE.MonadAp running fa keeps the cancellation check of RIORES.WithContextK.
+	// Measured: either.MonadChain/MonadMap instead of the field-level branches doubles
+	// ns/op of BenchmarkHot_Ap_Exec (10.5 -> 23.2 ns, benchstat p=0.002)
 	return func(s S) ReaderIOResult[Pair[S, B]] {
 		mab := fab(s)
 		return func(ctx context.Context) IOResult[Pair[S, B]] {

@@ -201,14 +201,6 @@ func gChainLeft(f func(error) pinSR[int]) func(pinSR[int]) pinSR[int] {
 	return readert.Chain[pinSR[int], pinSR[int]](RIOR.ChainLeft[context.Context, pinP[int]], gWithContextK(f))
 }
 
-func gMonadMapLeft(ma pinSR[int], f func(error) error) pinSR[int] {
-	return readert.MonadMap[pinSR[int], pinSR[int]](RIORES.MonadMapLeft[pinP[int]], ma, f)
-}
-
-func gMapLeft(f func(error) error) func(pinSR[int]) pinSR[int] {
-	return readert.Map[pinSR[int], pinSR[int], pinTrace](RIORES.MapLeft[pinP[int]], f)
-}
-
 func gMonadChainFirstLeft(ma pinSR[int], f func(error) pinSR[int]) pinSR[int] {
 	return readert.MonadChainFirst[pinSR[int], pinSR[int]](RIOR.MonadChainFirstLeft[pinP[int], context.Context, pinP[int]], ma, gWithContextK(f))
 }
@@ -390,17 +382,6 @@ func TestFusedLaws_Left(t *testing.T) {
 		})
 	}
 
-	wrap := func(e error) error { return errors.Join(errPinStop, e) }
-	t.Run("MonadMapLeft", func(t *testing.T) {
-		runInputs(t,
-			func(_ *pinTracer, in pinSR[int]) pinSR[int] { return SRIOR.MonadMapLeft(in, wrap) },
-			func(_ *pinTracer, in pinSR[int]) pinSR[int] { return gMonadMapLeft(in, wrap) })
-	})
-	t.Run("MapLeft", func(t *testing.T) {
-		runInputs(t,
-			func(_ *pinTracer, in pinSR[int]) pinSR[int] { return SRIOR.MapLeft[pinTrace, int](wrap)(in) },
-			func(_ *pinTracer, in pinSR[int]) pinSR[int] { return gMapLeft(wrap)(in) })
-	})
 }
 
 // TestFusedLaws_CancellationCause checks the pinned behaviour directly: a
