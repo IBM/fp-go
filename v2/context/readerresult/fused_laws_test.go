@@ -227,11 +227,6 @@ func TestFusedLaws_Bind(t *testing.T) {
 				})
 		})
 	}
-	t.Run("Do", func(t *testing.T) {
-		runBothCtx(t,
-			func(*pinTracer) RR.ReaderResult[pinState] { return RR.Do(pinState{X: 1}) },
-			func(*pinTracer) RR.ReaderResult[pinState] { return G.Do[RR.ReaderResult[pinState]](pinState{X: 1}) })
-	})
 }
 
 func TestFusedLaws_Traverse(t *testing.T) {

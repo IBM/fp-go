@@ -21,6 +21,7 @@ import (
 	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/fromio"
 	"github.com/IBM/fp-go/v2/internal/fromioeither"
 	"github.com/IBM/fp-go/v2/io"
@@ -56,7 +57,6 @@ import (
 //
 //go:inline
 func FromIO[A any](t io.IO[A]) ReaderResult[A] {
-	// direct closure: FromIOResult(ioresult.FromIO(t)) builds two closures
 	return func(_ context.Context) Result[A] {
 		return result.Of(t())
 	}
@@ -480,21 +480,7 @@ func MapLeft[A any](f Endomorphism[error]) Operator[A, A] {
 //
 //go:inline
 func OrElse[A any](onLeft Kleisli[error, A]) Kleisli[ReaderResult[A], A] {
-	return func(fa ReaderResult[A]) ReaderResult[A] {
-		// fused: readereither.OrElse(WithContextK(onLeft)) without the WithContext wrapper closure per step
-		return func(ctx context.Context) Result[A] {
-			ea := fa(ctx)
-			_, e := result.Unwrap(ea)
-			if result.IsLeft(ea) {
-				fb := onLeft(e)
-				if ctx.Err() != nil {
-					return result.Left[A](context.Cause(ctx))
-				}
-				return fb(ctx)
-			}
-			return ea
-		}
-	}
+	return readereither.OrElse(WithContextK(onLeft))
 }
 
 // Ask returns a ReaderResult that provides access to the context.Context.
@@ -1020,24 +1006,8 @@ func ChainTo[A, B any](b ReaderResult[B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainFirst[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult[A] {
-	// fused: readereither.MonadChainFirst(ma, WithContextK(f)) without the WithContext wrapper closure per step
-	return func(ctx context.Context) Result[A] {
-		ea := ma(ctx)
-		a, _ := result.Unwrap(ea)
-		if result.IsLeft(ea) {
-			return ea
-		}
-		fb := f(a)
-		if ctx.Err() != nil {
-			return result.Left[A](context.Cause(ctx))
-		}
-		eb := fb(ctx)
-		_, e := result.Unwrap(eb)
-		if result.IsLeft(eb) {
-			return result.Left[A](e)
-		}
-		return ea
-	}
+	// baseline body: ChainFirst(f)(fa) builds an extra closure per call
+	return chain.MonadChainFirst(MonadChain, MonadMap, ma, F.Flow2(f, WithContext))
 }
 
 // ChainFirst creates an operator that sequences two ReaderResult computations, executing the second
@@ -1070,9 +1040,7 @@ func MonadChainFirst[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult
 //
 //go:inline
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return func(ma ReaderResult[A]) ReaderResult[A] {
-		return MonadChainFirst(ma, f)
-	}
+	return readereither.ChainFirst(WithContextK(f))
 }
 
 // MonadChainIOK sequences a ReaderResult with an IO computation, lifting the IO into ReaderResult.
@@ -1106,12 +1074,7 @@ func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func MonadChainIOK[A, B any](ma ReaderResult[A], f io.Kleisli[A, B]) ReaderResult[B] {
-	return fromio.MonadChainIOK(
-		MonadChain[A, B],
-		FromIO[B],
-		ma,
-		f,
-	)
+	return fromio.MonadChainIOK(MonadChain[A, B], FromIO[B], ma, f)
 }
 
 // ChainIOK creates an operator that sequences a ReaderResult with an IO computation.
@@ -1143,11 +1106,7 @@ func MonadChainIOK[A, B any](ma ReaderResult[A], f io.Kleisli[A, B]) ReaderResul
 //
 //go:inline
 func ChainIOK[A, B any](f io.Kleisli[A, B]) Operator[A, B] {
-	return fromio.ChainIOK(
-		Chain[A, B],
-		FromIO[B],
-		f,
-	)
+	return fromio.ChainIOK(Chain[A, B], FromIO[B], f)
 }
 
 // MonadChainFirstIOK sequences a ReaderResult with an IO computation for its side effects,
@@ -1181,13 +1140,7 @@ func ChainIOK[A, B any](f io.Kleisli[A, B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainFirstIOK[A, B any](ma ReaderResult[A], f io.Kleisli[A, B]) ReaderResult[A] {
-	return fromio.MonadChainFirstIOK(
-		MonadChain[A, A],
-		MonadMap[B, A],
-		FromIO[B],
-		ma,
-		f,
-	)
+	return fromio.MonadChainFirstIOK(MonadChain[A, A], MonadMap[B, A], FromIO[B], ma, f)
 }
 
 // MonadTapIOK is an alias for MonadChainFirstIOK. It sequences a ReaderResult with an IO computation
@@ -1251,12 +1204,7 @@ func MonadTapIOK[A, B any](ma ReaderResult[A], f io.Kleisli[A, B]) ReaderResult[
 //
 //go:inline
 func ChainFirstIOK[A, B any](f io.Kleisli[A, B]) Operator[A, A] {
-	return fromio.ChainFirstIOK(
-		Chain[A, A],
-		Map[B, A],
-		FromIO[B],
-		f,
-	)
+	return fromio.ChainFirstIOK(Chain[A, A], Map[B, A], FromIO[B], f)
 }
 
 // TapIOK is an alias for ChainFirstIOK. It creates an operator that sequences a ReaderResult with
@@ -1321,11 +1269,7 @@ func TapIOK[A, B any](f io.Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func ChainIOEitherK[A, B any](f ioresult.Kleisli[A, B]) Operator[A, B] {
-	return fromioeither.ChainIOEitherK(
-		Chain[A, B],
-		FromIOResult[B],
-		f,
-	)
+	return fromioeither.ChainIOEitherK(Chain[A, B], FromIOResult[B], f)
 }
 
 // ChainIOResultK is an alias for ChainIOEitherK. It creates an operator that sequences a ReaderResult
@@ -1363,12 +1307,7 @@ func ChainIOResultK[A, B any](f ioresult.Kleisli[A, B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainIOEitherK[A, B any](ma ReaderResult[A], f ioresult.Kleisli[A, B]) ReaderResult[B] {
-	return fromioeither.MonadChainIOEitherK(
-		MonadChain[A, B],
-		FromIOResult[B],
-		ma,
-		f,
-	)
+	return fromioeither.MonadChainIOEitherK(MonadChain[A, B], FromIOResult[B], ma, f)
 }
 
 // MonadChainIOResultK is an alias for MonadChainIOEitherK with more explicit naming.
@@ -1383,13 +1322,7 @@ func MonadChainIOResultK[A, B any](ma ReaderResult[A], f ioresult.Kleisli[A, B])
 //
 //go:inline
 func MonadChainFirstIOEitherK[A, B any](ma ReaderResult[A], f ioresult.Kleisli[A, B]) ReaderResult[A] {
-	return fromioeither.MonadChainFirstIOEitherK(
-		MonadChain[A, A],
-		MonadMap[B, A],
-		FromIOResult[B],
-		ma,
-		f,
-	)
+	return fromioeither.MonadChainFirstIOEitherK(MonadChain[A, A], MonadMap[B, A], FromIOResult[B], ma, f)
 }
 
 // MonadTapIOEitherK is an alias for MonadChainFirstIOEitherK.
@@ -1405,12 +1338,7 @@ func MonadTapIOEitherK[A, B any](ma ReaderResult[A], f ioresult.Kleisli[A, B]) R
 //
 //go:inline
 func ChainFirstIOEitherK[A, B any](f ioresult.Kleisli[A, B]) Operator[A, A] {
-	return fromioeither.ChainFirstIOEitherK(
-		Chain[A, A],
-		Map[B, A],
-		FromIOResult[B],
-		f,
-	)
+	return fromioeither.ChainFirstIOEitherK(Chain[A, A], Map[B, A], FromIOResult[B], f)
 }
 
 // TapIOEitherK is an alias for ChainFirstIOEitherK.
@@ -1598,10 +1526,7 @@ func ChainFirstLeft[A, B any](f Kleisli[error, B]) Operator[A, A] {
 //
 //go:inline
 func ChainFirstLeftIOK[A, B any](f io.Kleisli[error, B]) Operator[A, A] {
-	return ChainFirstLeft[A](function.Flow2(
-		f,
-		FromIO,
-	))
+	return ChainFirstLeft[A](function.Flow2(f, FromIO))
 }
 
 // TapLeftIOK is an alias for ChainFirstLeftIOK. It executes an IO computation on the Left (error)

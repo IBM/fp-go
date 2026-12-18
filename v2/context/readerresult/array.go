@@ -18,6 +18,7 @@ package readerresult
 import (
 	"context"
 
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/readereither"
 	"github.com/IBM/fp-go/v2/result"
 )
@@ -34,14 +35,7 @@ func TraverseArray[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
 // traverseBuild applies f to every element when the traversal is built.
 // It returns nil for an empty input.
 func traverseBuild[A, B any](as []A, f Kleisli[A, B]) []ReaderResult[B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderResult[B], len(as))
-	for i, a := range as {
-		fs[i] = f(a)
-	}
-	return fs
+	return INTA.MonadMap[[]A, []ReaderResult[B]](as, f)
 }
 
 // sequenceArrayWithContext runs every element reader in order, each preceded by
