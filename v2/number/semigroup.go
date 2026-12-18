@@ -46,7 +46,8 @@ import (
 //   - MonoidSum: Addition semigroup with identity element (0)
 //   - SemigroupProduct: Multiplication semigroup
 func SemigroupSum[A Number | ~string]() S.Semigroup[A] {
-	return S.MakeSemigroup(Sum[A])
+	// direct: one method call per Concat instead of a Concat closure over Sum
+	return sumSemigroup[A]{}
 }
 
 // SemigroupProduct creates a Semigroup for multiplication operations.
@@ -78,5 +79,18 @@ func SemigroupSum[A Number | ~string]() S.Semigroup[A] {
 //   - MonoidProduct: Multiplication semigroup with identity element (1)
 //   - SemigroupSum: Addition semigroup
 func SemigroupProduct[A Number]() S.Semigroup[A] {
-	return S.MakeSemigroup(Prod[A])
+	// direct: one method call per Concat instead of a Concat closure over Prod
+	return prodSemigroup[A]{}
 }
+
+// sumSemigroup is the stateless addition semigroup behind SemigroupSum.
+type sumSemigroup[A Number | ~string] struct{}
+
+// Concat adds x and y, as Sum.
+func (sumSemigroup[A]) Concat(x, y A) A { return x + y }
+
+// prodSemigroup is the stateless multiplication semigroup behind SemigroupProduct.
+type prodSemigroup[A Number] struct{}
+
+// Concat multiplies x and y, as Prod.
+func (prodSemigroup[A]) Concat(x, y A) A { return x * y }
