@@ -66,13 +66,13 @@ func LeftReader[A, E, L any](l Reader[E, L]) ReaderEither[E, L, A] {
 }
 
 func Left[E, A, L any](l L) ReaderEither[E, L, A] {
-	ea := ET.Left[A](l)
-	return func(E) Either[L, A] { return ea }
+	// fused: capture only l, not the wider Either, so an escaping closure stays small
+	return func(E) Either[L, A] { return ET.Left[A](l) }
 }
 
 func Right[E, L, A any](r A) ReaderEither[E, L, A] {
-	ea := ET.Right[L](r)
-	return func(E) Either[L, A] { return ea }
+	// fused: capture only r, not the wider Either, so an escaping closure stays small
+	return func(E) Either[L, A] { return ET.Right[L](r) }
 }
 
 func OfLazy[E, L, A any](r Lazy[A]) ReaderEither[E, L, A] {
@@ -161,8 +161,8 @@ func ChainReaderK[L, E, A, B any](f reader.Kleisli[E, A, B]) func(ReaderEither[E
 }
 
 func Of[E, L, A any](a A) ReaderEither[E, L, A] {
-	ea := ET.Of[L](a)
-	return func(E) Either[L, A] { return ea }
+	// fused: capture only a, not the wider Either, so an escaping closure stays small
+	return func(E) Either[L, A] { return ET.Of[L](a) }
 }
 
 func MonadAp[B, E, L, A any](fab ReaderEither[E, L, func(A) B], fa ReaderEither[E, L, A]) ReaderEither[E, L, B] {
