@@ -16,6 +16,7 @@
 package ioresult
 
 import (
+	"github.com/IBM/fp-go/v2/idiomatic/result"
 	"github.com/IBM/fp-go/v2/monoid"
 )
 
@@ -29,12 +30,7 @@ type (
 func ApplicativeMonoid[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {
-	return monoid.ApplicativeMonoid(
-		MonadOf[A],
-		Map[A, func(A) A],
-		Ap[A, A],
-		m,
-	)
+	return ApplicativeMonoidPar(m)
 }
 
 // ApplicativeMonoid returns a [Monoid] that concatenates [IOEither] instances via their applicative
@@ -43,12 +39,22 @@ func ApplicativeMonoid[A any](
 func ApplicativeMonoidSeq[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {
-	return monoid.ApplicativeMonoid(
-		MonadOf[A],
-		Map[A, func(A) A],
-		ApSeq[A, A],
-		m,
-	)
+	concat := m.Concat
+	// fused: monoid.ApplicativeMonoid builds Map, Ap and curried Concat closures per concat;
+	// like ApSeq, first runs before second and an error of first skips second
+	return monoid.MakeMonoid(func(first, second IOResult[A]) IOResult[A] {
+		return func() (A, error) {
+			a, err := first()
+			if err != nil {
+				return result.Left[A](err)
+			}
+			b, err := second()
+			if err != nil {
+				return result.Left[A](err)
+			}
+			return result.Of(concat(a, b))
+		}
+	}, Of(m.Empty()))
 }
 
 // ApplicativeMonoid returns a [Monoid] that concatenates [IOEither] instances via their applicative
@@ -57,10 +63,19 @@ func ApplicativeMonoidSeq[A any](
 func ApplicativeMonoidPar[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {
-	return monoid.ApplicativeMonoid(
-		MonadOf[A],
-		Map[A, func(A) A],
-		ApPar[A, A],
-		m,
-	)
+	concat := m.Concat
+	// fused: monoid.ApplicativeMonoid builds Map, Ap and curried Concat closures per concat;
+	// like ApPar, first runs on a new goroutine, second on the calling one, the error of first wins
+	return monoid.MakeMonoid(func(first, second IOResult[A]) IOResult[A] {
+		return func() (A, error) {
+			a, aerr, b, berr := runPar(first, second)
+			if aerr != nil {
+				return result.Left[A](aerr)
+			}
+			if berr != nil {
+				return result.Left[A](berr)
+			}
+			return result.Of(concat(a, b))
+		}
+	}, Of(m.Empty()))
 }

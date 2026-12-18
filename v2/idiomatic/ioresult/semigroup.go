@@ -16,6 +16,7 @@
 package ioresult
 
 import (
+	"github.com/IBM/fp-go/v2/idiomatic/result"
 	"github.com/IBM/fp-go/v2/semigroup"
 )
 
@@ -27,7 +28,14 @@ type (
 // AltSemigroup creates a Semigroup that tries the first IOResult, then the second on failure.
 // This implements the alternative operation for combining IOResults.
 func AltSemigroup[A any]() Semigroup[A] {
-	return semigroup.AltSemigroup(
-		Alt[A],
-	)
+	// fused: semigroup.AltSemigroup builds a lazy closure and an Alt operator per concat
+	return semigroup.MakeSemigroup(func(first, second IOResult[A]) IOResult[A] {
+		return func() (A, error) {
+			a, err := first()
+			if err != nil {
+				return second()
+			}
+			return result.Of(a)
+		}
+	})
 }
