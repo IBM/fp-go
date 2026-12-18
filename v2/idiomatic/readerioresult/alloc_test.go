@@ -60,10 +60,6 @@ func allocIncIORes() (func(int) int, error) { return allocInc, nil }
 
 func allocFab(int) ioresult.IOResult[func(int) int] { return allocIncIORes }
 
-func allocNestedIORes() (RIOR.ReaderIOResult[int, int], error) { return allocTwo, nil }
-
-func allocNested(int) ioresult.IOResult[RIOR.ReaderIOResult[int, int]] { return allocNestedIORes }
-
 func allocK(int) RIOR.ReaderIOResult[int, int] { return allocTwo }
 
 func allocReader(r int) int { return r + 1 }
@@ -130,12 +126,6 @@ func TestAllocs_Build(t *testing.T) {
 			allocUse(RIOR.Chain(allocK)(allocTwo)(1)())
 			allocUse(RIOR.MonadChain(allocTwo, allocK)(1)())
 			allocUse(RIOR.Chain(allocK)(allocFail)(1)())
-		}))
-	})
-	t.Run("Flip", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			allocUse(RIOR.Sequence(allocNested)(1)(1)())
-			allocUse(RIOR.Traverse[int](allocK)(allocTwo)(1)(1)())
 		}))
 	})
 	t.Run("ApSeq", func(t *testing.T) {

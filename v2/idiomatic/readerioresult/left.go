@@ -15,6 +15,11 @@
 
 package readerioresult
 
+import (
+	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
+	"github.com/IBM/fp-go/v2/internal/readert"
+)
+
 // MonadChainLeft recovers from the error of a failed computation.
 //
 // If ma fails, f is called with the error and its computation runs with the same
@@ -38,18 +43,7 @@ package readerioresult
 //
 //go:inline
 func MonadChainLeft[R, A any](ma ReaderIOResult[R, A], f Kleisli[R, error, A]) ReaderIOResult[R, A] {
-	// fused: readert.MonadChain builds a closure capturing r per reader application;
-	// ma is applied to the environment eagerly, f(err) when the IO runs
-	return func(r R) IOResult[A] {
-		io := ma(r)
-		return func() (A, error) {
-			a, err := io()
-			if err != nil {
-				return f(err)(r)()
-			}
-			return a, nil
-		}
-	}
+	return readert.MonadChain[ReaderIOResult[R, A], ReaderIOResult[R, A]](ioresult.MonadChainLeft[A], ma, f)
 }
 
 // ChainLeft recovers from the error of a failed computation.
@@ -75,9 +69,7 @@ func MonadChainLeft[R, A any](ma ReaderIOResult[R, A], f Kleisli[R, error, A]) R
 //
 //go:inline
 func ChainLeft[R, A any](f Kleisli[R, error, A]) Operator[R, A, A] {
-	return func(ma ReaderIOResult[R, A]) ReaderIOResult[R, A] {
-		return MonadChainLeft(ma, f)
-	}
+	return readert.Chain[ReaderIOResult[R, A], ReaderIOResult[R, A]](ioresult.ChainLeft[A], f)
 }
 
 // OrElse is an alias for ChainLeft.
@@ -120,18 +112,7 @@ func OrElse[R, A any](onLeft Kleisli[R, error, A]) Operator[R, A, A] {
 //
 //go:inline
 func MonadMapLeft[R, A any](ma ReaderIOResult[R, A], f Endomorphism[error]) ReaderIOResult[R, A] {
-	// fused: readert.MonadMap goes through reader.MonadMap and a Bind2nd closure
-	return func(r R) IOResult[A] {
-		io := ma(r)
-		return func() (A, error) {
-			a, err := io()
-			if err != nil {
-				var zero A
-				return zero, f(err)
-			}
-			return a, nil
-		}
-	}
+	return readert.MonadMap[ReaderIOResult[R, A], ReaderIOResult[R, A]](ioresult.MonadMapLeft[A], ma, f)
 }
 
 // MapLeft transforms the error of a failed computation.
@@ -154,9 +135,7 @@ func MonadMapLeft[R, A any](ma ReaderIOResult[R, A], f Endomorphism[error]) Read
 //
 //go:inline
 func MapLeft[R, A any](f Endomorphism[error]) Operator[R, A, A] {
-	return func(ma ReaderIOResult[R, A]) ReaderIOResult[R, A] {
-		return MonadMapLeft(ma, f)
-	}
+	return readert.Map[ReaderIOResult[R, A], ReaderIOResult[R, A], R](ioresult.MapLeft[A], f)
 }
 
 // MonadChainFirstLeft runs f on the error of a failed computation for its side effect and
@@ -183,19 +162,7 @@ func MapLeft[R, A any](f Endomorphism[error]) Operator[R, A, A] {
 //
 //go:inline
 func MonadChainFirstLeft[R, A, B any](ma ReaderIOResult[R, A], f Kleisli[R, error, B]) ReaderIOResult[R, A] {
-	// fused: readert.MonadChainFirst builds a closure capturing r per reader application
-	return func(r R) IOResult[A] {
-		io := ma(r)
-		return func() (A, error) {
-			a, err := io()
-			if err != nil {
-				_, _ = f(err)(r)()
-				var zero A
-				return zero, err
-			}
-			return a, nil
-		}
-	}
+	return readert.MonadChainFirst[ReaderIOResult[R, A], ReaderIOResult[R, B]](ioresult.MonadChainFirstLeft[A, B], ma, f)
 }
 
 // ChainFirstLeft runs f on the error of a failed computation for its side effect and keeps
@@ -222,9 +189,7 @@ func MonadChainFirstLeft[R, A, B any](ma ReaderIOResult[R, A], f Kleisli[R, erro
 //
 //go:inline
 func ChainFirstLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
-	return func(ma ReaderIOResult[R, A]) ReaderIOResult[R, A] {
-		return MonadChainFirstLeft(ma, f)
-	}
+	return readert.ChainFirst[ReaderIOResult[R, A], ReaderIOResult[R, B]](ioresult.ChainFirstLeft[A, B], f)
 }
 
 // MonadTapLeft is an alias for MonadChainFirstLeft.

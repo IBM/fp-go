@@ -15,6 +15,11 @@
 
 package readerioresult
 
+import (
+	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
+	"github.com/IBM/fp-go/v2/reader"
+)
+
 // ProMap is the profunctor map operation that transforms both the input and output of a ReaderIOResult.
 // It applies f to the input environment (contravariantly) and g to the output value (covariantly).
 //
@@ -41,21 +46,7 @@ package readerioresult
 //
 //go:inline
 func ProMap[E, A, D, B any](f func(D) E, g func(A) B) Kleisli[D, ReaderIOResult[E, A], B] {
-	// fused: reader.ProMap with ioresult.Map costs Bind13of3, Flow3 and Bind2nd closures;
-	// f and fa are applied to the environment eagerly, g when the IO runs
-	return func(fa ReaderIOResult[E, A]) ReaderIOResult[D, B] {
-		return func(d D) IOResult[B] {
-			io := fa(f(d))
-			return func() (B, error) {
-				a, err := io()
-				if err != nil {
-					var b B
-					return b, err
-				}
-				return g(a), nil
-			}
-		}
-	}
+	return reader.ProMap(f, ioresult.Map(g))
 }
 
 // deprecated: Use [ProMap] instead. This function is kept for backward compatibility
