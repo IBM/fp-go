@@ -41,7 +41,6 @@ import (
 func Do[R, S any](
 	empty S,
 ) ReaderResult[R, S] {
-	// direct call into generic: going through readereither.Do exceeds the inline budget and allocates
 	return RE.Do[R, error](empty)
 }
 

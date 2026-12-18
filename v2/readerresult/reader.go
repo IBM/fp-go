@@ -72,7 +72,6 @@ func FromResult[R, A any](e Result[A]) ReaderResult[R, A] {
 //   - FromReaderResultI: equivalent conversion for the RRI.ReaderResult type alias
 //   - FromResultI: lifts an already-evaluated (A, error) pair, ignoring the environment
 func FromIdiomatic[R, A any](f func(R) (A, error)) ReaderResult[R, A] {
-	// direct closure: delegating to readereither.Curry0 adds a layer per call
 	return func(r R) Result[A] {
 		return result.TryCatchError(f(r))
 	}
