@@ -157,8 +157,9 @@ func TestAllocs_Build(t *testing.T) {
 		})
 	})
 	t.Run("DoBindLet", func(t *testing.T) {
-		// class 2: hotSetX and hotSetY each return a closure capturing their argument
-		assertAllocs(t, 2, func() {
+		// class 2: hotSetX and hotSetY each return a closure capturing their argument;
+		// Let is statereaderioeither.Let, derived through functor.Let (one closure)
+		assertAllocs(t, 3, func() {
 			hotUse(F.Pipe2(
 				SRIOR.Do[int](hotState{}),
 				SRIOR.Bind(hotSetX, kStaticAcc),

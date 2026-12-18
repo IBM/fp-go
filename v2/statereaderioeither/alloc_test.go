@@ -23,10 +23,7 @@ package statereaderioeither_test
 import (
 	"testing"
 
-	"github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/ioeither"
-	"github.com/IBM/fp-go/v2/readerioeither"
 	SRIOE "github.com/IBM/fp-go/v2/statereaderioeither"
 )
 
@@ -41,25 +38,11 @@ import (
 // below only count what the library allocates.
 var (
 	allocTwo = SRIOE.Of[int, int, error](2)
-	// a static reader: readerioeither.Of builds its IO per application
-	allocRIOE   = readerioeither.FromIOEither[int](allocIOE)
-	allocIOE    = ioeither.Of[error](2)
-	allocEither = either.Right[error](2)
 )
 
 func kStatic(int) SRIOE.StateReaderIOEither[int, int, error, int] { return allocTwo }
 
 func kStaticAcc(hotState) SRIOE.StateReaderIOEither[int, int, error, int] { return allocTwo }
-
-func kEither(int) either.Either[error, int] { return allocEither }
-
-func kIOE(int) ioeither.IOEither[error, int] { return allocIOE }
-
-func kRIOE(int) readerioeither.ReaderIOEither[int, error, int] { return allocRIOE }
-
-func kIO(int) func() int { return allocIO }
-
-func allocIO() int { return 1 }
 
 func assertAllocs(t *testing.T, want float64, f func()) {
 	t.Helper()
@@ -111,8 +94,9 @@ func TestAllocs_Exec(t *testing.T) {
 			SRIOE.Let[int, int, error](hotSetY, func(s hotState) int { return s.X * 2 }),
 		)
 		// class 2: hotSetX and hotSetY each return a closure capturing their argument;
-		// class 3: the readers and IOs of Let, Bind, Do and of the value returned by kStaticAcc
-		assertAllocs(t, 10, func() { hotUse(m(0)(1)()) })
+		// class 3: the readers and IOs of Let, Bind, Do and of the value returned by kStaticAcc;
+		// Tier 2: Bind and Let are derived through internal/chain and internal/functor (main: 32)
+		assertAllocs(t, 15, func() { hotUse(m(0)(1)()) })
 	})
 }
 
@@ -133,41 +117,10 @@ func TestAllocs_Build(t *testing.T) {
 			hotUse(SRIOE.Ap[int](SRIOE.Of[int, int, error](1))(SRIOE.Of[int, int, error](hotInc))(0)(1)())
 		})
 	})
-	t.Run("ChainEitherK", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(SRIOE.ChainEitherK[int, int](kEither)(SRIOE.Of[int, int, error](1))(0)(1)())
-		})
-	})
-	t.Run("ChainIOK", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(SRIOE.ChainIOK[int, int, error](kIO)(SRIOE.Of[int, int, error](1))(0)(1)())
-		})
-	})
-	t.Run("ChainIOEitherK", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(SRIOE.ChainIOEitherK[int, int](kIOE)(SRIOE.Of[int, int, error](1))(0)(1)())
-		})
-	})
-	t.Run("ChainReaderIOEitherK", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(SRIOE.ChainReaderIOEitherK[int](kRIOE)(SRIOE.Of[int, int, error](1))(0)(1)())
-		})
-	})
-	t.Run("FromIO", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(SRIOE.FromIO[int, int, error](allocIO)(0)(1)()) })
-	})
-	t.Run("FromIOEither", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(SRIOE.FromIOEither[int, int](allocIOE)(0)(1)()) })
-	})
-	t.Run("FromReaderIOEither", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(SRIOE.FromReaderIOEither[int](allocRIOE)(0)(1)()) })
-	})
-	t.Run("FromEither", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(SRIOE.FromEither[int, int](allocEither)(0)(1)()) })
-	})
 	t.Run("DoBindLet", func(t *testing.T) {
-		// class 2: hotSetX and hotSetY each return a closure capturing their argument
-		assertAllocs(t, 2, func() {
+		// class 2: hotSetX and hotSetY each return a closure capturing their argument;
+		// Tier 2: Bind and Let are derived through internal/chain and internal/functor
+		assertAllocs(t, 20, func() {
 			hotUse(F.Pipe2(
 				SRIOE.Do[int, int, error](hotState{}),
 				SRIOE.Bind(hotSetX, kStaticAcc),

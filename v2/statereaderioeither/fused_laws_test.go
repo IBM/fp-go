@@ -29,16 +29,9 @@ import (
 
 	"github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
-	INTA "github.com/IBM/fp-go/v2/internal/apply"
-	INTC "github.com/IBM/fp-go/v2/internal/chain"
-	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/statet"
-	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/ioeither"
 	"github.com/IBM/fp-go/v2/pair"
-	"github.com/IBM/fp-go/v2/reader"
-	"github.com/IBM/fp-go/v2/readereither"
-	"github.com/IBM/fp-go/v2/readerio"
 	RIOE "github.com/IBM/fp-go/v2/readerioeither"
 	SRIOE "github.com/IBM/fp-go/v2/statereaderioeither"
 	"github.com/stretchr/testify/assert"
@@ -101,27 +94,6 @@ func (tr *pinTracer) inputs() map[string]pinSR[int] {
 	return map[string]pinSR[int]{"right": tr.step("a", 3), "left": tr.fail("a")}
 }
 
-func (tr *pinTracer) io(marker string, a int) io.IO[int] {
-	return func() int {
-		tr.add("io:" + marker)
-		return a
-	}
-}
-
-func (tr *pinTracer) ioe(marker string, ea either.Either[pinErr, int]) ioeither.IOEither[pinErr, int] {
-	return func() either.Either[pinErr, int] {
-		tr.add("io:" + marker)
-		return ea
-	}
-}
-
-func (tr *pinTracer) rioe(marker string, ea either.Either[pinErr, int]) pinRIO[int] {
-	return func(r pinEnv) ioeither.IOEither[pinErr, int] {
-		tr.add("r:" + marker + "@" + r)
-		return tr.ioe(marker, either.Map[pinErr](func(a int) int { return a + len(r) })(ea))
-	}
-}
-
 // generic StateT operations instantiated with readerioeither
 
 func gOf[A any](a A) pinSR[A] {
@@ -162,10 +134,6 @@ func gFromF[A any](fa pinRIO[A]) pinSR[A] {
 	return statet.FromF[pinSR[A]](RIOE.MonadMap[pinEnv, pinErr, A, pinP[A]], fa)
 }
 
-func gFromState[A any](sa func(pinTrace) pinP[A]) pinSR[A] {
-	return statet.FromState[pinSR[A]](RIOE.Of[pinEnv, pinErr, pinP[A]], sa)
-}
-
 // runBoth builds the fused and the generic version against fresh tracers and
 // compares the effects in every phase and the final result.
 func runBoth[A any](t *testing.T, fused, generic func(tr *pinTracer) pinSR[A]) {
@@ -198,21 +166,6 @@ func runInputs[A any](t *testing.T, fused, generic func(tr *pinTracer, in pinSR[
 	}
 }
 
-type pinAcc struct {
-	X int
-	Y string
-}
-
-func pinSetX(x int) func(pinAcc) pinAcc {
-	return func(s pinAcc) pinAcc { s.X = x; return s }
-}
-
-func pinSetY(y string) func(pinAcc) pinAcc {
-	return func(s pinAcc) pinAcc { s.Y = y; return s }
-}
-
-func toAcc(x int) pinAcc { return pinAcc{X: x} }
-
 func TestFusedLaws_Constructors(t *testing.T) {
 	t.Run("Of", func(t *testing.T) {
 		runBoth(t,
@@ -229,72 +182,6 @@ func TestFusedLaws_Constructors(t *testing.T) {
 			func(*pinTracer) pinSR[int] { return SRIOE.Left[pinTrace, pinEnv, int](pinErr("e")) },
 			func(*pinTracer) pinSR[int] { return gFromF(RIOE.Left[pinEnv, int](pinErr("e"))) })
 	})
-	for name, ea := range map[string]either.Either[pinErr, int]{"right": either.Right[pinErr](3), "left": either.Left[int]("e")} {
-		t.Run("FromEither/"+name, func(t *testing.T) {
-			runBoth(t,
-				func(*pinTracer) pinSR[int] { return SRIOE.FromEither[pinTrace, pinEnv](ea) },
-				func(*pinTracer) pinSR[int] { return gFromF(RIOE.FromEither[pinEnv](ea)) })
-		})
-		t.Run("FromIOEither/"+name, func(t *testing.T) {
-			runBoth(t,
-				func(tr *pinTracer) pinSR[int] { return SRIOE.FromIOEither[pinTrace, pinEnv](tr.ioe("x", ea)) },
-				func(tr *pinTracer) pinSR[int] { return gFromF(RIOE.FromIOEither[pinEnv](tr.ioe("x", ea))) })
-		})
-		t.Run("FromReaderIOEither/"+name, func(t *testing.T) {
-			runBoth(t,
-				func(tr *pinTracer) pinSR[int] { return SRIOE.FromReaderIOEither[pinTrace](tr.rioe("x", ea)) },
-				func(tr *pinTracer) pinSR[int] { return gFromF(tr.rioe("x", ea)) })
-		})
-		t.Run("FromReaderEither/"+name, func(t *testing.T) {
-			re := func(tr *pinTracer) readereither.ReaderEither[pinEnv, pinErr, int] {
-				return func(r pinEnv) either.Either[pinErr, int] {
-					tr.add("r:x@" + r)
-					return ea
-				}
-			}
-			runBoth(t,
-				func(tr *pinTracer) pinSR[int] { return SRIOE.FromReaderEither[pinTrace](re(tr)) },
-				func(tr *pinTracer) pinSR[int] { return gFromF(RIOE.FromReaderEither(re(tr))) })
-		})
-	}
-	t.Run("FromIO", func(t *testing.T) {
-		runBoth(t,
-			func(tr *pinTracer) pinSR[int] { return SRIOE.FromIO[pinTrace, pinEnv, pinErr](tr.io("x", 3)) },
-			func(tr *pinTracer) pinSR[int] { return gFromF(RIOE.FromIO[pinEnv, pinErr](tr.io("x", 3))) })
-	})
-	rd := func(tr *pinTracer) reader.Reader[pinEnv, int] {
-		return func(r pinEnv) int {
-			tr.add("r:x@" + r)
-			return len(r)
-		}
-	}
-	t.Run("FromReader", func(t *testing.T) {
-		runBoth(t,
-			func(tr *pinTracer) pinSR[int] { return SRIOE.FromReader[pinTrace, pinErr](rd(tr)) },
-			func(tr *pinTracer) pinSR[int] { return gFromF(RIOE.FromReader[pinErr](rd(tr))) })
-	})
-	t.Run("FromReaderIO", func(t *testing.T) {
-		rio := func(tr *pinTracer) readerio.ReaderIO[pinEnv, int] {
-			return func(r pinEnv) io.IO[int] {
-				tr.add("r:x@" + r)
-				return tr.io("x", len(r))
-			}
-		}
-		runBoth(t,
-			func(tr *pinTracer) pinSR[int] { return SRIOE.FromReaderIO[pinTrace, pinErr](rio(tr)) },
-			func(tr *pinTracer) pinSR[int] { return gFromF(RIOE.FromReaderIO[pinErr](rio(tr))) })
-	})
-	t.Run("FromState", func(t *testing.T) {
-		sa := func(tr *pinTracer) func(pinTrace) pinP[int] {
-			return func(s pinTrace) pinP[int] {
-				tr.add("s:x")
-				return pair.MakePair(s+"x", len(s))
-			}
-		}
-		runBoth(t,
-			func(tr *pinTracer) pinSR[int] { return SRIOE.FromState[pinEnv, pinErr](sa(tr)) },
-			func(tr *pinTracer) pinSR[int] { return gFromState(sa(tr)) })
-	})
 }
 
 func TestFusedLaws_Functor(t *testing.T) {
@@ -309,21 +196,6 @@ func TestFusedLaws_Functor(t *testing.T) {
 				return SRIOE.Map[pinTrace, pinEnv, pinErr](strconv.Itoa)(in)
 			},
 			func(_ *pinTracer, in pinSR[int]) pinSR[string] { return gMap(strconv.Itoa)(in) })
-	})
-	t.Run("Local", func(t *testing.T) {
-		f := func(tr *pinTracer) func(pinEnv) pinEnv {
-			return func(r pinEnv) pinEnv {
-				tr.add("local@" + r)
-				return r + "!"
-			}
-		}
-		runInputs(t,
-			func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-				return SRIOE.Local[pinTrace, pinErr, int, int](f(tr))(in)
-			},
-			func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-				return reader.Map[pinTrace](RIOE.Local[pinErr, pinP[int]](f(tr)))(in)
-			})
 	})
 }
 
@@ -356,28 +228,6 @@ func TestFusedLaws_Chain(t *testing.T) {
 		})
 	}
 
-	eks := map[string]func(int) either.Either[pinErr, string]{
-		"right": func(a int) either.Either[pinErr, string] { return either.Right[pinErr](strconv.Itoa(a)) },
-		"left":  func(a int) either.Either[pinErr, string] { return either.Left[string]("ek" + strconv.Itoa(a)) },
-	}
-	for kn, ek := range eks {
-		gen := func(_ *pinTracer, in pinSR[int]) pinSR[string] {
-			return gMonadChain(in, func(a int) pinSR[string] { return gFromF(RIOE.FromEither[pinEnv](ek(a))) })
-		}
-		t.Run("MonadChainEitherK/k="+kn, func(t *testing.T) {
-			runInputs(t,
-				func(_ *pinTracer, in pinSR[int]) pinSR[string] { return SRIOE.MonadChainEitherK(in, ek) },
-				gen)
-		})
-		t.Run("ChainEitherK/k="+kn, func(t *testing.T) {
-			runInputs(t,
-				func(_ *pinTracer, in pinSR[int]) pinSR[string] {
-					return SRIOE.ChainEitherK[pinTrace, pinEnv](ek)(in)
-				},
-				gen)
-		})
-	}
-
 	t.Run("FilterOrElse", func(t *testing.T) {
 		pred := func(a int) bool { return a > 2 }
 		onFalse := func(a int) pinErr { return "small" + strconv.Itoa(a) }
@@ -394,50 +244,6 @@ func TestFusedLaws_Chain(t *testing.T) {
 		}
 	})
 
-	t.Run("ChainIOK", func(t *testing.T) {
-		f := func(tr *pinTracer) func(int) io.IO[int] {
-			return func(a int) io.IO[int] { return tr.io("k"+strconv.Itoa(a), a*2) }
-		}
-		gen := func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-			return gMonadChain(in, func(a int) pinSR[int] { return gFromF(RIOE.FromIO[pinEnv, pinErr](f(tr)(a))) })
-		}
-		runInputs(t, func(tr *pinTracer, in pinSR[int]) pinSR[int] { return SRIOE.MonadChainIOK(in, f(tr)) }, gen)
-		runInputs(t, func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-			return SRIOE.ChainIOK[pinTrace, pinEnv, pinErr](f(tr))(in)
-		}, gen)
-	})
-
-	for kn, ea := range map[string]func(int) either.Either[pinErr, int]{
-		"right": either.Right[pinErr, int],
-		"left":  func(a int) either.Either[pinErr, int] { return either.Left[int]("k" + strconv.Itoa(a)) },
-	} {
-		t.Run("ChainIOEitherK/k="+kn, func(t *testing.T) {
-			f := func(tr *pinTracer) func(int) ioeither.IOEither[pinErr, int] {
-				return func(a int) ioeither.IOEither[pinErr, int] { return tr.ioe("k"+strconv.Itoa(a), ea(a)) }
-			}
-			gen := func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-				return gMonadChain(in, func(a int) pinSR[int] { return gFromF(RIOE.FromIOEither[pinEnv](f(tr)(a))) })
-			}
-			runInputs(t, func(tr *pinTracer, in pinSR[int]) pinSR[int] { return SRIOE.MonadChainIOEitherK(in, f(tr)) }, gen)
-			runInputs(t, func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-				return SRIOE.ChainIOEitherK[pinTrace, pinEnv](f(tr))(in)
-			}, gen)
-		})
-		t.Run("ChainReaderIOEitherK/k="+kn, func(t *testing.T) {
-			f := func(tr *pinTracer) func(int) pinRIO[int] {
-				return func(a int) pinRIO[int] { return tr.rioe("k"+strconv.Itoa(a), ea(a)) }
-			}
-			gen := func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-				return gMonadChain(in, func(a int) pinSR[int] { return gFromF(f(tr)(a)) })
-			}
-			runInputs(t, func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-				return SRIOE.MonadChainReaderIOEitherK(in, f(tr))
-			}, gen)
-			runInputs(t, func(tr *pinTracer, in pinSR[int]) pinSR[int] {
-				return SRIOE.ChainReaderIOEitherK[pinTrace](f(tr))(in)
-			}, gen)
-		})
-	}
 }
 
 func TestFusedLaws_Apply(t *testing.T) {
@@ -457,62 +263,4 @@ func TestFusedLaws_Apply(t *testing.T) {
 				func(tr *pinTracer, in pinSR[int]) pinSR[string] { return gAp[int, string](in)(fab(tr)) })
 		})
 	}
-}
-
-func TestFusedLaws_Bind(t *testing.T) {
-	starts := map[string]func(tr *pinTracer) pinSR[pinAcc]{
-		"right": func(tr *pinTracer) pinSR[pinAcc] { return SRIOE.MonadMap(tr.step("0", 1), toAcc) },
-		"left":  func(tr *pinTracer) pinSR[pinAcc] { return SRIOE.MonadMap(tr.fail("0"), toAcc) },
-	}
-	ks := map[string]func(tr *pinTracer) func(pinAcc) pinSR[int]{
-		"right": func(tr *pinTracer) func(pinAcc) pinSR[int] {
-			return func(s pinAcc) pinSR[int] { return tr.step("k", s.X+10) }
-		},
-		"left": func(tr *pinTracer) func(pinAcc) pinSR[int] {
-			return func(pinAcc) pinSR[int] { return tr.fail("k") }
-		},
-	}
-	t.Run("Do", func(t *testing.T) {
-		runBoth(t,
-			func(*pinTracer) pinSR[pinAcc] { return SRIOE.Do[pinTrace, pinEnv, pinErr](pinAcc{X: 4}) },
-			func(*pinTracer) pinSR[pinAcc] { return gOf(pinAcc{X: 4}) })
-	})
-	for sn, start := range starts {
-		for kn, k := range ks {
-			t.Run("Bind/"+sn+"/k="+kn, func(t *testing.T) {
-				runBoth(t,
-					func(tr *pinTracer) pinSR[pinAcc] { return SRIOE.Bind(pinSetX, k(tr))(start(tr)) },
-					func(tr *pinTracer) pinSR[pinAcc] {
-						return INTC.Bind(gChain[pinAcc, pinAcc], gMap[int, pinAcc], pinSetX, k(tr))(start(tr))
-					})
-			})
-			t.Run("ApS/"+sn+"/fa="+kn, func(t *testing.T) {
-				runBoth(t,
-					func(tr *pinTracer) pinSR[pinAcc] { return SRIOE.ApS(pinSetX, k(tr)(pinAcc{X: 6}))(start(tr)) },
-					func(tr *pinTracer) pinSR[pinAcc] {
-						return INTA.ApS(gAp[int, pinAcc], gMap[pinAcc, func(int) pinAcc], pinSetX, k(tr)(pinAcc{X: 6}))(start(tr))
-					})
-			})
-		}
-		t.Run("Let/"+sn, func(t *testing.T) {
-			f := func(s pinAcc) string { return strconv.Itoa(s.X * 3) }
-			runBoth(t,
-				func(tr *pinTracer) pinSR[pinAcc] { return SRIOE.Let[pinTrace, pinEnv, pinErr](pinSetY, f)(start(tr)) },
-				func(tr *pinTracer) pinSR[pinAcc] { return INTF.Let(gMap[pinAcc, pinAcc], pinSetY, f)(start(tr)) })
-		})
-		t.Run("LetTo/"+sn, func(t *testing.T) {
-			runBoth(t,
-				func(tr *pinTracer) pinSR[pinAcc] {
-					return SRIOE.LetTo[pinTrace, pinEnv, pinErr](pinSetY, "y")(start(tr))
-				},
-				func(tr *pinTracer) pinSR[pinAcc] { return INTF.LetTo(gMap[pinAcc, pinAcc], pinSetY, "y")(start(tr)) })
-		})
-	}
-	t.Run("BindTo", func(t *testing.T) {
-		runInputs(t,
-			func(_ *pinTracer, in pinSR[int]) pinSR[pinAcc] {
-				return SRIOE.BindTo[pinTrace, pinEnv, pinErr](toAcc)(in)
-			},
-			func(_ *pinTracer, in pinSR[int]) pinSR[pinAcc] { return INTC.BindTo(gMap[int, pinAcc], toAcc)(in) })
-	})
 }
