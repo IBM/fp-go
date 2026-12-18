@@ -57,7 +57,6 @@ func OnNone(msg string, args ...any) func() error {
 //	makeError2 := OnSome[string]("failed to process %s in file %s", "data.txt")
 //	err2 := makeError2("record123") // returns error: "failed to process record123 in file data.txt"
 func OnSome[T any](msg string, args ...any) func(T) error {
-	// direct closures: slices.Concat allocates an extra slice per call
 	l := len(args)
 	if l == 0 {
 		return func(value T) error {

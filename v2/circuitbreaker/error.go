@@ -182,7 +182,7 @@ var AnyError = option.FromPredicate(E.IsNonNil)
 //	    // Open circuit breaker
 //	}
 func shouldOpenCircuit(err error) bool {
-	// direct asType chain: a point-free classifier list allocates dozens of closures per error
+	// asType instead of errors.As: the target of errors.As escapes, one allocation per checked type
 	if err == nil {
 		return false
 	}

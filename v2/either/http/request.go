@@ -55,9 +55,6 @@ var (
 	// HeadRequest creates a HEAD HTTP request without a body.
 	// Usage: HeadRequest(url) returns Either[error, *http.Request]
 	HeadRequest = noBodyRequest(http.MethodHead)
-
-	// makeRequest is the eitherized [http.NewRequest]
-	makeRequest = E.Eitherize3(http.NewRequest)
 )
 
 func bodyRequest(method string) func(string) func([]byte) E.Either[error, *http.Request] {

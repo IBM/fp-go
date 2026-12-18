@@ -61,7 +61,6 @@ import (
 //	infoLog, errLog := LoggingCallbacks(infoLogger, errorLogger)
 func LoggingCallbacks(loggers ...*log.Logger) (func(string, ...any), func(string, ...any)) {
 	switch len(loggers) {
-	// direct cases: delegating to LoggingCallbacks(...) again allocates the variadic slice
 	case 0:
 		def := log.Default()
 		return def.Printf, def.Printf

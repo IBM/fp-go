@@ -215,7 +215,6 @@ func InstanceOf[T any]() Prism[any, T] {
 //   - Safely handling user-provided date inputs
 func ParseDate(layout string) Prism[string, time.Time] {
 	return MakePrismWithName(
-		// direct closure over getFromEither: currying time.Parse adds a layer per call
 		getFromEither(func(s string) (time.Time, error) { return time.Parse(layout, s) }),
 		F.Bind2nd(time.Time.Format, layout),
 		"PrismParseDate",
