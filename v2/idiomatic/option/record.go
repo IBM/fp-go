@@ -26,7 +26,7 @@ package option
 //	result := TraverseRecordG[map[string]int, map[string]int](validate)(input) // Some(map[a:2 b:4])
 func TraverseRecordG[GA ~map[K]A, GB ~map[K]B, K comparable, A, B any](f Kleisli[A, B]) Kleisli[GA, GB] {
 	return func(ga GA) (GB, bool) {
-		gb := make(GB)
+		gb := make(GB, len(ga))
 		for k, a := range ga {
 			if b, ok := f(a); ok {
 				gb[k] = b
@@ -67,7 +67,7 @@ func TraverseRecord[K comparable, A, B any](f Kleisli[A, B]) Kleisli[map[K]A, ma
 //	result := TraverseRecordWithIndexG[map[string]int, map[string]string](f)(input) // Some(map[a:"a:1" b:"b:2"])
 func TraverseRecordWithIndexG[GA ~map[K]A, GB ~map[K]B, K comparable, A, B any](f func(K, A) (B, bool)) Kleisli[GA, GB] {
 	return func(ga GA) (GB, bool) {
-		gb := make(GB)
+		gb := make(GB, len(ga))
 		for k, a := range ga {
 			b, ok := f(k, a)
 			if !ok {
