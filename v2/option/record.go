@@ -20,6 +20,25 @@ import (
 	RR "github.com/IBM/fp-go/v2/internal/record"
 )
 
+// traverseRecordWithIndex is the fused body of the record traversals.
+// fused: internal/record.TraverseWithIndex folds Of, Map and Ap, a curried
+// insert and a map per key; this is one pass into one pre-sized map. Like the
+// generic fold it applies f to every entry, also after a None.
+func traverseRecordWithIndex[GA ~map[K]A, GB ~map[K]B, K comparable, A, B any](ga GA, f func(K, A) Option[B]) Option[GB] {
+	bs := make(GB, len(ga))
+	ok := true
+	for k, a := range ga {
+		b, some := Unwrap(f(k, a))
+		if ok = ok && some; ok {
+			bs[k] = b
+		}
+	}
+	if !ok {
+		return None[GB]()
+	}
+	return Some(bs)
+}
+
 // TraverseRecordG transforms a record (map) by applying a function that returns an Option to each value.
 // Returns Some containing the map of results if all operations succeed, None if any fails.
 // This is the generic version that works with custom map types.
@@ -30,13 +49,9 @@ import (
 //	input := map[string]int{"a": 1, "b": 2}
 //	result := TraverseRecordG[map[string]int, map[string]int](validate)(input) // Some(map[a:2 b:4])
 func TraverseRecordG[GA ~map[K]A, GB ~map[K]B, K comparable, A, B any](f Kleisli[A, B]) Kleisli[GA, GB] {
-	return RR.Traverse[GA](
-		Of[GB],
-		Map[GB, func(B) GB],
-		Ap[GB, B],
-
-		f,
-	)
+	return func(ga GA) Option[GB] {
+		return traverseRecordWithIndex[GA, GB](ga, func(_ K, a A) Option[B] { return f(a) })
+	}
 }
 
 // TraverseRecord transforms a record (map) by applying a function that returns an Option to each value.
@@ -66,13 +81,9 @@ func TraverseRecord[K comparable, A, B any](f Kleisli[A, B]) Kleisli[map[K]A, ma
 //	input := map[string]int{"a": 1, "b": 2}
 //	result := TraverseRecordWithIndexG[map[string]int, map[string]string](f)(input) // Some(map[a:"a:1" b:"b:2"])
 func TraverseRecordWithIndexG[GA ~map[K]A, GB ~map[K]B, K comparable, A, B any](f func(K, A) Option[B]) Kleisli[GA, GB] {
-	return RR.TraverseWithIndex[GA](
-		Of[GB],
-		Map[GB, func(B) GB],
-		Ap[GB, B],
-
-		f,
-	)
+	return func(ga GA) Option[GB] {
+		return traverseRecordWithIndex[GA, GB](ga, f)
+	}
 }
 
 // TraverseRecordWithIndex transforms a record by applying a function that receives both key and value.

@@ -28,6 +28,7 @@ import (
 	INTAR "github.com/IBM/fp-go/v2/internal/array"
 	INTC "github.com/IBM/fp-go/v2/internal/chain"
 	INTF "github.com/IBM/fp-go/v2/internal/functor"
+	INTR "github.com/IBM/fp-go/v2/internal/record"
 	O "github.com/IBM/fp-go/v2/option"
 	"github.com/stretchr/testify/assert"
 )
@@ -154,4 +155,32 @@ func TestFusedLaws_Traverse(t *testing.T) {
 		assert.Equal(t, generic, O.SequenceArray(opts))
 		assert.Equal(t, O.TraverseArray(F.Identity[O.Option[string]])(opts), O.SequenceArray(opts))
 	}
+}
+
+func TestFusedLaws_TraverseRecord(t *testing.T) {
+	f := func(k string, a int) O.Option[string] {
+		if a < 0 {
+			return O.None[string]()
+		}
+		return O.Some(k + strconv.Itoa(a*2))
+	}
+	inputs := []map[string]int{nil, {}, {"a": 1}, {"a": 1, "b": 2, "c": 3}, {"a": 1, "b": -2, "c": 3, "d": -4}}
+	for _, in := range inputs {
+		// the generic traversal applies f to every entry, also after a None
+		var genericCalls, fusedCalls int
+		counted := func(calls *int) func(string, int) O.Option[string] {
+			return func(k string, a int) O.Option[string] { *calls++; return f(k, a) }
+		}
+		generic := INTR.TraverseWithIndex[map[string]int](O.Of[map[string]string], O.Map[map[string]string, func(string) map[string]string], O.Ap[map[string]string, string], counted(&genericCalls))(in)
+		assert.Equal(t, generic, O.TraverseRecordWithIndex(counted(&fusedCalls))(in))
+		assert.Equal(t, genericCalls, fusedCalls)
+
+		noKey := func(a int) O.Option[string] { return f("", a) }
+		assert.Equal(t,
+			INTR.Traverse[map[string]int](O.Of[map[string]string], O.Map[map[string]string, func(string) map[string]string], O.Ap[map[string]string, string], noKey)(in),
+			O.TraverseRecord[string](noKey)(in))
+	}
+	t.Run("empty input gives a non-nil empty map", func(t *testing.T) {
+		assert.Equal(t, O.Some(map[string]int{}), O.TraverseRecord[string](O.Some[int])(nil))
+	})
 }

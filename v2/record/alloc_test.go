@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	N "github.com/IBM/fp-go/v2/number"
+	O "github.com/IBM/fp-go/v2/option"
 	R "github.com/IBM/fp-go/v2/record"
 )
 
@@ -45,6 +46,12 @@ func TestAllocs_Exec(t *testing.T) {
 		// (header, directory and tables), the same as a native
 		// make(map[string]int, 500)
 		assertAllocs(t, 4, func() { hotUse(m(hotLarge)) })
+	})
+	t.Run("TraverseOption", func(t *testing.T) {
+		m := O.TraverseRecord[string](O.Some[int])
+		// class 1: the result map pre-sized for the 10 input entries, the same
+		// as a native make(map[string]int, 10)
+		assertAllocs(t, 4, func() { hotUse(m(hotSmall)) })
 	})
 	t.Run("Reduce", func(t *testing.T) {
 		m := R.Reduce[string](hotSum, 0)
