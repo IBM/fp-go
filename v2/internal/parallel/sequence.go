@@ -17,6 +17,7 @@ package parallel
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/option"
@@ -28,15 +29,22 @@ import (
 // its semantics: every element runs on its own goroutine, all of them run even
 // if one fails, the results keep the input order, the leftmost failure wins
 // and an empty input yields a nil slice.
+//
+// All goroutines of a run start from one shared method value and claim the
+// index of their element from an atomic counter, so a run costs one state
+// object, one method value and the result slice, not one closure per element.
 
 type seqState[B any] struct {
-	wg  sync.WaitGroup
-	out []B
+	wg   sync.WaitGroup
+	next atomic.Int64
+	fs   []func() B
+	out  []B
 }
 
-func (st *seqState[B]) run(i int, f func() B) {
+func (st *seqState[B]) run() {
 	defer st.wg.Done()
-	st.out[i] = f()
+	i := st.next.Add(1) - 1
+	st.out[i] = st.fs[i]()
 }
 
 // Sequence runs every computation on its own goroutine and collects the
@@ -54,10 +62,11 @@ func Sequence[B any](fs []func() B) []B {
 	if len(fs) == 0 {
 		return nil
 	}
-	st := &seqState[B]{out: make([]B, len(fs))}
+	st := &seqState[B]{fs: fs, out: make([]B, len(fs))}
 	st.wg.Add(len(fs))
-	for i, f := range fs {
-		go st.run(i, f)
+	run := st.run
+	for range fs {
+		go run()
 	}
 	st.wg.Wait()
 	return st.out
@@ -69,12 +78,15 @@ type seqEitherState[E, B any] struct {
 	// left is the index of the leftmost Left seen so far, len(out) if none
 	left int
 	e    E
+	next atomic.Int64
+	fs   []func() either.Either[E, B]
 	out  []B
 }
 
-func (st *seqEitherState[E, B]) run(i int, f func() either.Either[E, B]) {
+func (st *seqEitherState[E, B]) run() {
 	defer st.wg.Done()
-	eb := f()
+	i := int(st.next.Add(1) - 1)
+	eb := st.fs[i]()
 	b, e := either.Unwrap(eb)
 	if either.IsLeft(eb) {
 		st.mu.Lock()
@@ -104,10 +116,11 @@ func SequenceEither[E, B any](fs []func() either.Either[E, B]) either.Either[E, 
 	if len(fs) == 0 {
 		return either.Right[E, []B](nil)
 	}
-	st := &seqEitherState[E, B]{out: make([]B, len(fs)), left: len(fs)}
+	st := &seqEitherState[E, B]{fs: fs, out: make([]B, len(fs)), left: len(fs)}
 	st.wg.Add(len(fs))
-	for i, f := range fs {
-		go st.run(i, f)
+	run := st.run
+	for range fs {
+		go run()
 	}
 	st.wg.Wait()
 	if st.left < len(fs) {
@@ -120,12 +133,15 @@ type seqOptionState[B any] struct {
 	wg   sync.WaitGroup
 	mu   sync.Mutex
 	none bool
+	next atomic.Int64
+	fs   []func() option.Option[B]
 	out  []B
 }
 
-func (st *seqOptionState[B]) run(i int, f func() option.Option[B]) {
+func (st *seqOptionState[B]) run() {
 	defer st.wg.Done()
-	b, ok := option.Unwrap(f())
+	i := st.next.Add(1) - 1
+	b, ok := option.Unwrap(st.fs[i]())
 	if !ok {
 		st.mu.Lock()
 		st.none = true
@@ -151,10 +167,11 @@ func SequenceOption[B any](fs []func() option.Option[B]) option.Option[[]B] {
 	if len(fs) == 0 {
 		return option.Some[[]B](nil)
 	}
-	st := &seqOptionState[B]{out: make([]B, len(fs))}
+	st := &seqOptionState[B]{fs: fs, out: make([]B, len(fs))}
 	st.wg.Add(len(fs))
-	for i, f := range fs {
-		go st.run(i, f)
+	run := st.run
+	for range fs {
+		go run()
 	}
 	st.wg.Wait()
 	if st.none {

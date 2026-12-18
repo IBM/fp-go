@@ -82,8 +82,8 @@ func TestAllocs_Exec(t *testing.T) {
 	})
 	t.Run("TraverseArray", func(t *testing.T) {
 		m := lazy.TraverseArray(kStatic)(hotInput)
-		// class 1 + 4: result slice, shared state, one goroutine closure per element
-		assertAllocs(t, 12, func() { hotUse(m()) })
+		// class 1 + 4: result slice, shared state and the one method value all goroutines start from
+		assertAllocs(t, 3, func() { hotUse(m()) })
 	})
 }
 

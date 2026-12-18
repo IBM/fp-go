@@ -171,8 +171,8 @@ func TestAllocs_Exec(t *testing.T) {
 		m := RRIOE.TraverseArray(kStatic)(hotInput)
 		// class 3: the inner reader and the IO of the traversal;
 		// class 1 + 4: the element reader and IO slices, the result slice, the shared
-		// parallel state and one goroutine closure per element
-		assertAllocs(t, 16, func() { hotUse(m(1)(1)()) })
+		// parallel state and the one method value all goroutines start from
+		assertAllocs(t, 7, func() { hotUse(m(1)(1)()) })
 	})
 	t.Run("TailRec", func(t *testing.T) {
 		m := RRIOE.TailRec(hotCountdown)(10)
@@ -285,7 +285,7 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("TraverseArray", func(t *testing.T) {
 		// class 3: the inner reader and the IO of the traversal;
 		// class 1 + 4: the slices of built elements, element readers and IOs, the
-		// result slice, the shared parallel state and one goroutine closure per element
-		assertAllocs(t, 17, func() { hotUse(RRIOE.TraverseArray(kStatic)(hotInput)(1)(1)()) })
+		// result slice, the shared parallel state and the one method value all goroutines start from
+		assertAllocs(t, 8, func() { hotUse(RRIOE.TraverseArray(kStatic)(hotInput)(1)(1)()) })
 	})
 }

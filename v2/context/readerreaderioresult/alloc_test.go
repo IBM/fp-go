@@ -231,9 +231,9 @@ func TestAllocs_Exec(t *testing.T) {
 		m := RRIOR.TraverseArray(kStatic)(hotInput)
 		// class 3: the inner reader and the IO of the traversal and of the 10 values
 		// returned by kStatic;
-		// class 1 + 4: the element and result slices, the shared parallel state and one
-		// goroutine per element
-		assertAllocs(t, 36, func() { hotUse(m(1)(benchCtx)()) })
+		// class 1 + 4: the element and result slices, the shared parallel state and the
+		// one method value all goroutines start from
+		assertAllocs(t, 27, func() { hotUse(m(1)(benchCtx)()) })
 	})
 	t.Run("TailRec", func(t *testing.T) {
 		m := RRIOR.TailRec(kStep)(10)
@@ -369,8 +369,8 @@ func TestAllocs_Build(t *testing.T) {
 		// class 3: the inner reader and the IO of the traversal and of the 10 values
 		// returned by kStatic;
 		// class 1 + 4: the slices of built elements, the result slice, the shared parallel
-		// state and one goroutine per element
-		assertAllocs(t, 37, func() { hotUse(RRIOR.TraverseArray(kStatic)(hotInput)(1)(benchCtx)()) })
+		// state and the one method value all goroutines start from
+		assertAllocs(t, 28, func() { hotUse(RRIOR.TraverseArray(kStatic)(hotInput)(1)(benchCtx)()) })
 	})
 	t.Run("TailRec", func(t *testing.T) {
 		// class 3: the inner reader and the IO of each of the 11 static step values

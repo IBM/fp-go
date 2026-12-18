@@ -129,10 +129,10 @@ func TestAllocs_Exec(t *testing.T) {
 	})
 	t.Run("TraverseArray", func(t *testing.T) {
 		m := RIOE.TraverseArray(hotK)(hotInput)
-		// class 4: the shared state and one goroutine closure per element (11);
+		// class 4: the shared state and the one method value all goroutines start from (2);
 		// class 1: the result slice and the slice of element IOs (2);
 		// class 3: the IO of the traversal and the IO of every element (11)
-		assert.LessOrEqual(t, allocsPerRun(t, func() { hotUse(m(1)()) }), 24.0)
+		assert.LessOrEqual(t, allocsPerRun(t, func() { hotUse(m(1)()) }), 15.0)
 	})
 }
 
@@ -269,10 +269,10 @@ func TestAllocs_Build(t *testing.T) {
 	})
 	t.Run("TraverseArray", func(t *testing.T) {
 		assert.Equal(t, 0.0, allocsPerRun(t, func() { hotUse(RIOE.TraverseArray(hotK)([]int(nil))(1)()) }))
-		// class 4: the shared state and one goroutine closure per element (11);
+		// class 4: the shared state and the one method value all goroutines start from (2);
 		// class 1: the result slice, the slice of element readers and the slice of element IOs (3);
 		// class 2: hotK returns a reader capturing its argument (10);
 		// class 3: the IO of every element escapes to its goroutine (10)
-		assert.LessOrEqual(t, allocsPerRun(t, func() { hotUse(RIOE.TraverseArray(hotK)(hotInput)(1)()) }), 34.0)
+		assert.LessOrEqual(t, allocsPerRun(t, func() { hotUse(RIOE.TraverseArray(hotK)(hotInput)(1)()) }), 25.0)
 	})
 }

@@ -134,8 +134,8 @@ func TestAllocs_Exec(t *testing.T) {
 		m := RIOO.TraverseArray(hotK)(hotInput)
 		// class 3: the IO of every element and of the traversal;
 		// class 1: the slice of element IOs and the result slice;
-		// class 4: the shared state and one goroutine closure per element
-		assertAllocsAtMost(t, 24, func() { allocSinkA = m(1)() })
+		// class 4: the shared state and the one method value all goroutines start from
+		assertAllocsAtMost(t, 15, func() { allocSinkA = m(1)() })
 	})
 }
 
@@ -246,7 +246,7 @@ func TestAllocs_Build(t *testing.T) {
 		// class 3: reader and IO of every element (stored in slices);
 		// class 1: the slices of element readers and IOs, the result slice;
 		// class 3: the IO of the traversal;
-		// class 4: the shared state and one goroutine closure per element
-		assertAllocsAtMost(t, 34, func() { allocSinkA = RIOO.TraverseArray(hotK)(hotInput)(1)() })
+		// class 4: the shared state and the one method value all goroutines start from
+		assertAllocsAtMost(t, 25, func() { allocSinkA = RIOO.TraverseArray(hotK)(hotInput)(1)() })
 	})
 }

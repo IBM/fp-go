@@ -129,8 +129,8 @@ func TestAllocs_Exec(t *testing.T) {
 	t.Run("TraverseArray", func(t *testing.T) {
 		m := readerio.TraverseArray(kStatic)(hotInput)
 		// class 1 + 3: the slice of element IOs and the IO closure;
-		// class 1 + 4: result slice, shared state, one goroutine closure per element
-		assertAllocs(t, 14, func() { hotUse(m(1)()) })
+		// class 1 + 4: result slice, shared state and the one method value all goroutines start from
+		assertAllocs(t, 5, func() { hotUse(m(1)()) })
 	})
 }
 
