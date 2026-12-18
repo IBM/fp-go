@@ -27,10 +27,7 @@ import (
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
-	INTA "github.com/IBM/fp-go/v2/internal/apply"
 	INTAR "github.com/IBM/fp-go/v2/internal/array"
-	INTC "github.com/IBM/fp-go/v2/internal/chain"
-	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/optiont"
 	"github.com/IBM/fp-go/v2/internal/readert"
 	O "github.com/IBM/fp-go/v2/option"
@@ -110,16 +107,6 @@ func TestFusedLaws_Functor(t *testing.T) {
 					return readert.Map[RO.ReaderOption[int, int], RO.ReaderOption[int, string]](O.Map[int, string], strconv.Itoa)(tr.ro("fa", in))
 				})
 		})
-		t.Run("Flap", func(t *testing.T) {
-			mul := F.Curry2(func(a, b int) int { return a * b })
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, O.Option[int]] {
-					return RO.Flap[int, int](3)(RO.Map[int](mul)(tr.ro("fab", in)))
-				},
-				func(tr *tracer) R.Reader[int, O.Option[int]] {
-					return INTF.Flap(G.Map[RO.ReaderOption[int, func(int) int], RO.ReaderOption[int, int]], 3)(RO.Map[int](mul)(tr.ro("fab", in)))
-				})
-		})
 	}
 }
 
@@ -173,120 +160,6 @@ func TestFusedLaws_Apply(t *testing.T) {
 			})
 		}
 	}
-}
-
-func TestFusedLaws_Fold(t *testing.T) {
-	for _, in := range inputs {
-		onSome := func(tr *tracer) R.Kleisli[int, int, int] {
-			return func(a int) R.Reader[int, int] { return tr.rd("some", a) }
-		}
-		t.Run("Fold", func(t *testing.T) {
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, int] { return RO.Fold(tr.rd("none", 0), onSome(tr))(tr.ro("fa", in)) },
-				func(tr *tracer) R.Reader[int, int] {
-					return optiont.MatchE(R.Chain[int, O.Option[int], int], F.Constant(tr.rd("none", 0)), onSome(tr))(tr.ro("fa", in))
-				})
-		})
-		t.Run("MonadFold", func(t *testing.T) {
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, int] {
-					return RO.MonadFold(tr.ro("fa", in), tr.rd("none", 0), onSome(tr))
-				},
-				func(tr *tracer) R.Reader[int, int] {
-					return optiont.MonadMatchE(tr.ro("fa", in), R.MonadChain[int, O.Option[int], int], F.Constant(tr.rd("none", 0)), onSome(tr))
-				})
-		})
-		t.Run("GetOrElse", func(t *testing.T) {
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, int] { return RO.GetOrElse(tr.rd("none", 0))(tr.ro("fa", in)) },
-				func(tr *tracer) R.Reader[int, int] {
-					return optiont.GetOrElse(R.Chain[int, O.Option[int], int], F.Constant(tr.rd("none", 0)), R.Of[int, int])(tr.ro("fa", in))
-				})
-		})
-		for _, sin := range inputs {
-			second := func(tr *tracer) func() RO.ReaderOption[int, int] {
-				return func() RO.ReaderOption[int, int] { return tr.ro("second", sin) }
-			}
-			t.Run("MonadAlt", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, O.Option[int]] { return RO.MonadAlt(tr.ro("first", in), second(tr)) },
-					func(tr *tracer) R.Reader[int, O.Option[int]] {
-						return optiont.MonadAlt(R.Of[int, O.Option[int]], R.MonadChain[int, O.Option[int], O.Option[int]], tr.ro("first", in), second(tr))
-					})
-			})
-			t.Run("Alt", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, O.Option[int]] { return RO.Alt(second(tr))(tr.ro("first", in)) },
-					func(tr *tracer) R.Reader[int, O.Option[int]] {
-						return optiont.Alt(R.Of[int, O.Option[int]], R.Chain[int, O.Option[int], O.Option[int]], second(tr))(tr.ro("first", in))
-					})
-			})
-		}
-	}
-}
-
-func TestFusedLaws_Bind(t *testing.T) {
-	for _, in := range inputs {
-		for _, kin := range inputs {
-			k := func(tr *tracer) func(pinState) RO.ReaderOption[int, int] {
-				return func(s pinState) RO.ReaderOption[int, int] { return tr.ro("k", kin*(s.Y+5)) }
-			}
-			start := func(tr *tracer) RO.ReaderOption[int, pinState] {
-				return RO.Map[int](func(y int) pinState { return pinState{Y: y} })(tr.ro("fs", in))
-			}
-			t.Run("Bind", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, O.Option[pinState]] { return RO.Bind(pinSetX, k(tr))(start(tr)) },
-					func(tr *tracer) R.Reader[int, O.Option[pinState]] {
-						return INTC.Bind(
-							G.Chain[RO.ReaderOption[int, pinState], RO.ReaderOption[int, pinState]],
-							G.Map[RO.ReaderOption[int, int], RO.ReaderOption[int, pinState]],
-							pinSetX, k(tr))(start(tr))
-					})
-			})
-			t.Run("ApS", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, O.Option[pinState]] {
-						return RO.ApS(pinSetX, tr.ro("fa", kin))(start(tr))
-					},
-					func(tr *tracer) R.Reader[int, O.Option[pinState]] {
-						return INTA.ApS(
-							G.Ap[RO.ReaderOption[int, int], RO.ReaderOption[int, pinState], RO.ReaderOption[int, func(int) pinState]],
-							G.Map[RO.ReaderOption[int, pinState], RO.ReaderOption[int, func(int) pinState]],
-							pinSetX, tr.ro("fa", kin))(start(tr))
-					})
-			})
-		}
-		start := func(tr *tracer) RO.ReaderOption[int, pinState] {
-			return RO.Map[int](func(y int) pinState { return pinState{Y: y} })(tr.ro("fs", in))
-		}
-		t.Run("Let", func(t *testing.T) {
-			f := func(s pinState) int { return s.Y * 3 }
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, O.Option[pinState]] { return RO.Let[int](pinSetX, f)(start(tr)) },
-				func(tr *tracer) R.Reader[int, O.Option[pinState]] {
-					return INTF.Let(G.Map[RO.ReaderOption[int, pinState], RO.ReaderOption[int, pinState]], pinSetX, f)(start(tr))
-				})
-		})
-		t.Run("LetTo", func(t *testing.T) {
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, O.Option[pinState]] { return RO.LetTo[int](pinSetX, 9)(start(tr)) },
-				func(tr *tracer) R.Reader[int, O.Option[pinState]] {
-					return INTF.LetTo(G.Map[RO.ReaderOption[int, pinState], RO.ReaderOption[int, pinState]], pinSetX, 9)(start(tr))
-				})
-		})
-		t.Run("BindTo", func(t *testing.T) {
-			toState := func(y int) pinState { return pinState{Y: y} }
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, O.Option[pinState]] { return RO.BindTo[int](toState)(tr.ro("fa", in)) },
-				func(tr *tracer) R.Reader[int, O.Option[pinState]] {
-					return INTC.BindTo(G.Map[RO.ReaderOption[int, int], RO.ReaderOption[int, pinState]], toState)(tr.ro("fa", in))
-				})
-		})
-	}
-	t.Run("Do", func(t *testing.T) {
-		assert.Equal(t, G.Do[RO.ReaderOption[int, pinState]](pinState{X: 1})(0), RO.Do[int](pinState{X: 1})(0))
-	})
 }
 
 func TestFusedLaws_Traverse(t *testing.T) {

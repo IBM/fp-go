@@ -16,7 +16,7 @@
 package readeroption
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 	O "github.com/IBM/fp-go/v2/option"
 )
 
@@ -43,7 +43,7 @@ import (
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArray[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, []A, []B] {
 	return func(as []A) ReaderOption[E, []B] {
-		return sequenceArray(traverseBuild(as, f))
+		return sequenceArray(INTA.MonadMap[[]A, []ReaderOption[E, B]](as, f))
 	}
 }
 
@@ -64,7 +64,7 @@ func TraverseArray[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, []A, []B] {
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArrayWithIndex[E, A, B any](f func(int, A) ReaderOption[E, B]) func([]A) ReaderOption[E, []B] {
 	return func(as []A) ReaderOption[E, []B] {
-		return sequenceArray(traverseBuildWithIndex(as, f))
+		return sequenceArray(INTA.MonadMapWithIndex[[]A, []ReaderOption[E, B]](as, f))
 	}
 }
 
@@ -95,31 +95,7 @@ func TraverseArrayWithIndex[E, A, B any](f func(int, A) ReaderOption[E, B]) func
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArray[E, A any](ma []ReaderOption[E, A]) ReaderOption[E, []A] {
-	return sequenceArray(traverseBuild(ma, F.Identity[ReaderOption[E, A]]))
-}
-
-// traverseBuild applies f to every element when the traversal is built, like
-// the Ap fold it replaces; nil for an empty input.
-func traverseBuild[E, A, B any](as []A, f Kleisli[E, A, B]) []ReaderOption[E, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderOption[E, B], len(as))
-	for i, a := range as {
-		fs[i] = f(a)
-	}
-	return fs
-}
-
-func traverseBuildWithIndex[E, A, B any](as []A, f func(int, A) ReaderOption[E, B]) []ReaderOption[E, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderOption[E, B], len(as))
-	for i, a := range as {
-		fs[i] = f(i, a)
-	}
-	return fs
+	return sequenceArray(INTA.Clone(ma))
 }
 
 // sequenceArray applies every reader from left to right to the environment,
