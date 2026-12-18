@@ -41,7 +41,8 @@ const (
 //
 //go:inline
 func Of[A any](a A) IO[A] {
-	return F.Constant(a)
+	// fused: F.Constant as a literal, one call level less keeps Kleisli arrows that return Of inlinable
+	return func() A { return a }
 }
 
 // FromIO is an identity function that returns the IO value unchanged.
@@ -65,7 +66,8 @@ func FromImpure[ANY ~func()](f ANY) IO[Void] {
 //
 //go:inline
 func MonadOf[A any](a A) IO[A] {
-	return F.Constant(a)
+	// fused: F.Constant as a literal, one call level less keeps Kleisli arrows that return Of inlinable
+	return func() A { return a }
 }
 
 // MonadMap transforms the result of an IO computation by applying a function to it.

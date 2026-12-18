@@ -36,8 +36,8 @@ func FromOption[E, A any](e Option[A]) ReaderOption[E, A] {
 //
 //go:inline
 func Some[E, A any](r A) ReaderOption[E, A] {
-	o := O.Some(r)
-	return func(E) Option[A] { return o }
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(E) Option[A] { return O.Some(r) }
 }
 
 // FromReader lifts a Reader[E, A] into a ReaderOption[E, A].
@@ -138,8 +138,8 @@ func Chain[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, B] {
 //
 //go:inline
 func Of[E, A any](a A) ReaderOption[E, A] {
-	o := O.Of(a)
-	return func(E) Option[A] { return o }
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(E) Option[A] { return O.Some(a) }
 }
 
 // None creates a ReaderOption representing a failed computation.
@@ -152,7 +152,8 @@ func Of[E, A any](a A) ReaderOption[E, A] {
 //
 //go:inline
 func None[E, A any]() ReaderOption[E, A] {
-	return reader.Of[E](O.None[A]())
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(E) Option[A] { return O.None[A]() }
 }
 
 // MonadAp applies a function wrapped in a ReaderOption to a value wrapped in a ReaderOption.

@@ -981,7 +981,12 @@ func Tap[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, A] {
 //
 //go:inline
 func Right[R, A any](a A) ReaderReaderIOResult[R, A] {
-	return RRIOE.Right[R, context.Context, error](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) ReaderIOResult[context.Context, A] {
+		return func(context.Context) IOResult[A] {
+			return func() Result[A] { return either.Right[error](a) }
+		}
+	}
 }
 
 // Left creates a ReaderReaderIOResult that fails with the given error.
@@ -989,7 +994,12 @@ func Right[R, A any](a A) ReaderReaderIOResult[R, A] {
 //
 //go:inline
 func Left[R, A any](e error) ReaderReaderIOResult[R, A] {
-	return RRIOE.Left[R, context.Context, A](e)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) ReaderIOResult[context.Context, A] {
+		return func(context.Context) IOResult[A] {
+			return func() Result[A] { return either.Left[A](e) }
+		}
+	}
 }
 
 // Of creates a ReaderReaderIOResult that succeeds with the given value (Pointed operation).
@@ -997,7 +1007,12 @@ func Left[R, A any](e error) ReaderReaderIOResult[R, A] {
 //
 //go:inline
 func Of[R, A any](a A) ReaderReaderIOResult[R, A] {
-	return RRIOE.Of[R, context.Context, error](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) ReaderIOResult[context.Context, A] {
+		return func(context.Context) IOResult[A] {
+			return func() Result[A] { return either.Right[error](a) }
+		}
+	}
 }
 
 // Flatten removes one level of nesting from a nested ReaderReaderIOResult.

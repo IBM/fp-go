@@ -66,7 +66,14 @@ func Right[S, R, E, A any](a A) StateReaderIOEither[S, R, E, A] {
 //	result := statereaderioeither.Of[AppState, Config, error](42)
 //	// Returns a successful computation containing 42
 func Of[S, R, E, A any](a A) StateReaderIOEither[S, R, E, A] {
-	return Right[S, R, E](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(R) IOEither[E, Pair[S, A]] {
+			return func() Either[E, Pair[S, A]] {
+				return either.Right[E](pair.MakePair(s, a))
+			}
+		}
+	}
 }
 
 // MonadMap transforms the success value of a StateReaderIOEither using the provided function.

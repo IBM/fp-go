@@ -16,6 +16,7 @@
 package readerresult
 
 import (
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
 	OI "github.com/IBM/fp-go/v2/idiomatic/option"
 	RRI "github.com/IBM/fp-go/v2/idiomatic/readerresult"
@@ -144,7 +145,8 @@ func LeftReader[A, R any](l Reader[R, error]) ReaderResult[R, A] {
 //	rr := readerresult.Left[Config, User](errors.New("not found"))
 //	// rr(anyConfig) always returns result.Left[User](error)
 func Left[R, A any](l error) ReaderResult[R, A] {
-	return readereither.Left[R, A](l)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) Result[A] { return either.Left[A](l) }
 }
 
 // Right creates a ReaderResult that always succeeds with the given value, ignoring the environment.
@@ -155,7 +157,8 @@ func Left[R, A any](l error) ReaderResult[R, A] {
 //	rr := readerresult.Right[Config](42)
 //	// rr(anyConfig) always returns result.Of(42)
 func Right[R, A any](r A) ReaderResult[R, A] {
-	return readereither.Right[R, error](r)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) Result[A] { return either.Right[error](r) }
 }
 
 // FromReader is an alias for RightReader.
@@ -280,7 +283,8 @@ func ChainI[R, A, B any](f RRI.Kleisli[R, A, B]) Operator[R, A, B] {
 //	rr := readerresult.Of[Config](42)
 //	// rr(anyConfig) always returns result.Of(42)
 func Of[R, A any](a A) ReaderResult[R, A] {
-	return readereither.Of[R, error](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) Result[A] { return either.Right[error](a) }
 }
 
 // OfLazy converts a lazy computation into a ReaderResult that ignores its environment.

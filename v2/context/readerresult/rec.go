@@ -82,13 +82,12 @@ func TailRec[A, B any](f Kleisli[A, Trampoline[A, B]]) Kleisli[A, B] {
 	return func(a A) ReaderResult[B] {
 		initialReader := f(a)
 		return func(ctx context.Context) Result[B] {
-			rdr := initialReader
+			// short circuit
+			if ctx.Err() != nil {
+				return result.Left[B](context.Cause(ctx))
+			}
+			current := initialReader(ctx)
 			for {
-				// short circuit
-				if ctx.Err() != nil {
-					return result.Left[B](context.Cause(ctx))
-				}
-				current := rdr(ctx)
 				rec, e := result.Unwrap(current)
 				if result.IsLeft(current) {
 					return result.Left[B](e)
@@ -96,7 +95,13 @@ func TailRec[A, B any](f Kleisli[A, Trampoline[A, B]]) Kleisli[A, B] {
 				if rec.Landed {
 					return result.Of(rec.Land)
 				}
-				rdr = f(rec.Bounce)
+				// the next step is a per-iteration local, not loop-carried, so an
+				// inlined Kleisli arrow can keep it on the stack
+				next := f(rec.Bounce)
+				if ctx.Err() != nil {
+					return result.Left[B](context.Cause(ctx))
+				}
+				current = next(ctx)
 			}
 		}
 	}

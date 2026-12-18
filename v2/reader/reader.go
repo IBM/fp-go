@@ -262,7 +262,8 @@ func Ap[B, R, A any](fa Reader[R, A]) Operator[R, func(A) B, B] {
 //	r := reader.Of[Config]("constant value")
 //	result := r(Config{Host: "any"}) // "constant value"
 func Of[R, A any](a A) Reader[R, A] {
-	return function.Constant1[R](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) A { return a }
 }
 
 // OfLazy converts a lazy computation into a Reader that ignores its environment.

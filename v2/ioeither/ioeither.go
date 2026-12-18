@@ -43,23 +43,27 @@ type (
 
 // Left constructs an [IOEither] that represents a failure with an error value of type E
 func Left[A, E any](l E) IOEither[E, A] {
-	return FromEither(either.Left[A](l))
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Either[E, A] { return either.Left[A](l) }
 }
 
 // Right constructs an [IOEither] that represents a successful computation with a value of type A
 func Right[E, A any](r A) IOEither[E, A] {
-	return FromEither(either.Right[E](r))
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Either[E, A] { return either.Right[E](r) }
 }
 
 // Of constructs an [IOEither] that represents a successful computation with a value of type A.
 // This is an alias for [Right] and is the canonical way to lift a pure value into the IOEither context.
 func Of[E, A any](r A) IOEither[E, A] {
-	return FromEither(either.Right[E](r))
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Either[E, A] { return either.Right[E](r) }
 }
 
 // MonadOf is an alias for [Of], provided for consistency with monad naming conventions
 func MonadOf[E, A any](r A) IOEither[E, A] {
-	return FromEither(either.Right[E](r))
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Either[E, A] { return either.Right[E](r) }
 }
 
 // LeftIO constructs an [IOEither] from an [IO] that produces an error value

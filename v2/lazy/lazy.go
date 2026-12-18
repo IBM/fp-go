@@ -31,7 +31,8 @@ import (
 //	computation := lazy.Of(42)
 //	result := computation() // 42
 func Of[A any](a A) Lazy[A] {
-	return io.Of(a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() A { return a }
 }
 
 // FromLazy creates a lazy computation from another lazy computation.
@@ -60,7 +61,8 @@ func FromImpure(f func()) Lazy[Void] {
 //	computation := lazy.MonadOf(42)
 //	result := computation() // 42
 func MonadOf[A any](a A) Lazy[A] {
-	return io.MonadOf(a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() A { return a }
 }
 
 // MonadMap transforms the value inside a lazy computation using the provided function.

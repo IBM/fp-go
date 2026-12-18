@@ -862,7 +862,12 @@ func Left[R, C, A, E any](e E) ReaderReaderIOEither[R, C, E, A] {
 //
 //go:inline
 func Of[R, C, E, A any](a A) ReaderReaderIOEither[R, C, E, A] {
-	return Right[R, C, E](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) ReaderIOEither[C, E, A] {
+		return func(C) IOEither[E, A] {
+			return func() Either[E, A] { return either.Right[E](a) }
+		}
+	}
 }
 
 // Flatten removes one level of nesting from a nested ReaderReaderIOEither.

@@ -18,6 +18,7 @@ package readerresult
 import (
 	"context"
 
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
 	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/fromio"
@@ -165,7 +166,8 @@ func FromResult[A any](e Result[A]) ReaderResult[A] {
 //
 //go:inline
 func Left[A any](l error) ReaderResult[A] {
-	return readereither.Left[context.Context, A](l)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(context.Context) Result[A] { return either.Left[A](l) }
 }
 
 // Right creates a ReaderResult that always returns a Right (success) value.
@@ -187,7 +189,8 @@ func Left[A any](l error) ReaderResult[A] {
 //
 //go:inline
 func Right[A any](r A) ReaderResult[A] {
-	return readereither.Right[context.Context, error](r)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(context.Context) Result[A] { return either.Right[error](r) }
 }
 
 // MonadMap applies a function to the success value of a ReaderResult.
@@ -330,7 +333,8 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 //
 //go:inline
 func Of[A any](a A) ReaderResult[A] {
-	return readereither.Of[context.Context, error](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(context.Context) Result[A] { return either.Right[error](a) }
 }
 
 // MonadAp applies a ReaderResult containing a function to a ReaderResult containing a value.

@@ -26,13 +26,13 @@ import (
 )
 
 func Of[A any](r A) IOOption[A] {
-	// fused: optiont.Of goes through the io.Of dictionary and does not inline
-	o := option.Of(r)
-	return func() Option[A] { return o }
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Option[A] { return option.Some(r) }
 }
 
 func Some[A any](r A) IOOption[A] {
-	return Of(r)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Option[A] { return option.Some(r) }
 }
 
 func None[A any]() IOOption[A] {
@@ -41,7 +41,8 @@ func None[A any]() IOOption[A] {
 }
 
 func MonadOf[A any](r A) IOOption[A] {
-	return Of(r)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Option[A] { return option.Some(r) }
 }
 
 func FromOption[A any](o Option[A]) IOOption[A] {

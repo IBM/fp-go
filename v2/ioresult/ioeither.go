@@ -18,6 +18,7 @@ package ioresult
 import (
 	"time"
 
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
 	IOI "github.com/IBM/fp-go/v2/idiomatic/ioresult"
 	"github.com/IBM/fp-go/v2/io"
@@ -32,19 +33,23 @@ func fromIOResultKleisliI[A, B any](f IOI.Kleisli[A, B]) Kleisli[A, B] {
 }
 
 func Left[A any](l error) IOResult[A] {
-	return ioeither.Left[A](l)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Result[A] { return either.Left[A](l) }
 }
 
 func Right[A any](r A) IOResult[A] {
-	return ioeither.Right[error](r)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Result[A] { return either.Right[error](r) }
 }
 
 func Of[A any](r A) IOResult[A] {
-	return ioeither.Of[error](r)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Result[A] { return either.Right[error](r) }
 }
 
 func MonadOf[A any](r A) IOResult[A] {
-	return ioeither.MonadOf[error](r)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func() Result[A] { return either.Right[error](r) }
 }
 
 func LeftIO[A any](ml IO[error]) IOResult[A] {
