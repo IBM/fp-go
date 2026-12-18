@@ -41,9 +41,10 @@ var allocSum = N.MonoidSum[int]()
 func TestAllocs_Exec(t *testing.T) {
 	t.Run("FilterMap", func(t *testing.T) {
 		m := R.FilterMap[string](hotHalf)
-		// class 1: the result map pre-sized for 1000 entries (header, directory
-		// and tables), the same as a native make(map[string]int, 1000)
-		assertAllocs(t, 6, func() { hotUse(m(hotLarge)) })
+		// class 1: the result map pre-sized for half of the 1000 input entries
+		// (header, directory and tables), the same as a native
+		// make(map[string]int, 500)
+		assertAllocs(t, 4, func() { hotUse(m(hotLarge)) })
 	})
 	t.Run("Reduce", func(t *testing.T) {
 		m := R.Reduce[string](hotSum, 0)
