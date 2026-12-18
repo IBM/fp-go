@@ -17,7 +17,9 @@ package state
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/pair"
+	A "github.com/IBM/fp-go/v2/internal/apply"
+	C "github.com/IBM/fp-go/v2/internal/chain"
+	F "github.com/IBM/fp-go/v2/internal/functor"
 )
 
 // Do initializes a do-notation computation with an empty value.
@@ -99,15 +101,12 @@ func Bind[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[ST, S1, T],
 ) Operator[ST, S1, S2] {
-	// fused: C.Bind via Chain and Map allocates per run
-	return func(ma State[ST, S1]) State[ST, S2] {
-		return func(s ST) Pair[ST, S2] {
-			p := ma(s)
-			s1 := pair.Tail(p)
-			t := f(s1)(pair.Head(p))
-			return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
-		}
-	}
+	return C.Bind(
+		Chain[ST, Kleisli[ST, S1, S2], S1, S2],
+		Map[ST, func(T) S2, T, S2],
+		setter,
+		f,
+	)
 }
 
 // Let computes a pure value from the current accumulator and binds it to a field.
@@ -148,14 +147,11 @@ func Let[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[ST, S1, S2] {
-	// fused: F.Let via Map allocates more
-	return func(ma State[ST, S1]) State[ST, S2] {
-		return func(s ST) Pair[ST, S2] {
-			p := ma(s)
-			s1 := pair.Tail(p)
-			return pair.MakePair(pair.Head(p), key(f(s1))(s1))
-		}
-	}
+	return F.Let(
+		Map[ST, func(S1) S2, S1, S2],
+		key,
+		f,
+	)
 }
 
 // LetTo binds a constant value to a field in the accumulator.
@@ -193,7 +189,11 @@ func LetTo[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	b T,
 ) Operator[ST, S1, S2] {
-	return Map[ST](key(b))
+	return F.LetTo(
+		Map[ST, func(S1) S2, S1, S2],
+		key,
+		b,
+	)
 }
 
 // BindTo creates an initial accumulator structure from a value.
@@ -231,7 +231,10 @@ func LetTo[ST, S1, S2, T any](
 func BindTo[ST, S1, T any](
 	setter func(T) S1,
 ) Operator[ST, T, S1] {
-	return Map[ST](setter)
+	return C.BindTo(
+		Map[ST, func(T) S1, T, S1],
+		setter,
+	)
 }
 
 // ApS applies a State computation in an applicative style and binds the result
@@ -272,15 +275,12 @@ func ApS[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa State[ST, T],
 ) Operator[ST, S1, S2] {
-	// fused: A.ApS via Ap and Map allocates per run
-	return func(ma State[ST, S1]) State[ST, S2] {
-		return func(s ST) Pair[ST, S2] {
-			p := ma(s)
-			s1 := pair.Tail(p)
-			t := fa(pair.Head(p))
-			return pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1))
-		}
-	}
+	return A.ApS(
+		Ap[S2, ST, T],
+		Map[ST, func(S1) func(T) S2, S1, func(T) S2],
+		setter,
+		fa,
+	)
 }
 
 // ApSL is a lens-based version of ApS that uses a lens to focus on a specific

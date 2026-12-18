@@ -26,9 +26,6 @@ import (
 	"testing"
 
 	"github.com/IBM/fp-go/v2/identity"
-	INTA "github.com/IBM/fp-go/v2/internal/apply"
-	INTC "github.com/IBM/fp-go/v2/internal/chain"
-	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/pair"
 	ST "github.com/IBM/fp-go/v2/state"
@@ -89,19 +86,6 @@ func runBoth[A any](t *testing.T, fused, generic ST.State[trace, A]) {
 	}
 }
 
-type pinAcc struct {
-	X int
-	Y string
-}
-
-func pinSetX(x int) func(pinAcc) pinAcc {
-	return func(s pinAcc) pinAcc { s.X = x; return s }
-}
-
-func pinSetY(y string) func(pinAcc) pinAcc {
-	return func(s pinAcc) pinAcc { s.Y = y; return s }
-}
-
 func TestFusedLaws_Functor(t *testing.T) {
 	t.Run("Of", func(t *testing.T) {
 		runBoth(t, ST.Of[trace](3), gOf(3))
@@ -112,14 +96,6 @@ func TestFusedLaws_Functor(t *testing.T) {
 	t.Run("Map", func(t *testing.T) {
 		runBoth(t, ST.Map[trace](strconv.Itoa)(step("a", 2)), gMap(strconv.Itoa)(step("a", 2)))
 	})
-	t.Run("MonadFlap", func(t *testing.T) {
-		fab := step("f", strconv.Itoa)
-		runBoth(t, ST.MonadFlap(fab, 5), INTF.MonadFlap(gMonadMap[func(int) string, string], fab, 5))
-	})
-	t.Run("Flap", func(t *testing.T) {
-		fab := step("f", strconv.Itoa)
-		runBoth(t, ST.Flap[trace, int, string](5)(fab), INTF.Flap(gMap[func(int) string, string], 5)(fab))
-	})
 }
 
 func TestFusedLaws_Chain(t *testing.T) {
@@ -129,14 +105,6 @@ func TestFusedLaws_Chain(t *testing.T) {
 	})
 	t.Run("Chain", func(t *testing.T) {
 		runBoth(t, ST.Chain[trace](k)(step("a", 3)), gChain(k)(step("a", 3)))
-	})
-	t.Run("MonadChainFirst", func(t *testing.T) {
-		runBoth(t, ST.MonadChainFirst(step("a", 3), k),
-			INTC.MonadChainFirst(gMonadChain[int, int], gMonadMap[string, int], step("a", 3), k))
-	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		runBoth(t, ST.ChainFirst[trace](k)(step("a", 3)),
-			INTC.ChainFirst(gChain[int, int], gMap[string, int], k)(step("a", 3)))
 	})
 }
 
@@ -151,30 +119,3 @@ func TestFusedLaws_Apply(t *testing.T) {
 	})
 }
 
-func TestFusedLaws_Bind(t *testing.T) {
-	start := step("0", pinAcc{X: 1})
-	k := func(s pinAcc) ST.State[trace, int] { return step("k", s.X+10) }
-	t.Run("Do", func(t *testing.T) {
-		runBoth(t, ST.Do[trace](pinAcc{X: 4}), gOf(pinAcc{X: 4}))
-	})
-	t.Run("Bind", func(t *testing.T) {
-		runBoth(t, ST.Bind(pinSetX, k)(start),
-			INTC.Bind(gChain[pinAcc, pinAcc], gMap[int, pinAcc], pinSetX, k)(start))
-	})
-	t.Run("Let", func(t *testing.T) {
-		f := func(s pinAcc) string { return strconv.Itoa(s.X * 3) }
-		runBoth(t, ST.Let[trace](pinSetY, f)(start), INTF.Let(gMap[pinAcc, pinAcc], pinSetY, f)(start))
-	})
-	t.Run("LetTo", func(t *testing.T) {
-		runBoth(t, ST.LetTo[trace](pinSetY, "y")(start), INTF.LetTo(gMap[pinAcc, pinAcc], pinSetY, "y")(start))
-	})
-	t.Run("BindTo", func(t *testing.T) {
-		setter := func(x int) pinAcc { return pinAcc{X: x} }
-		runBoth(t, ST.BindTo[trace](setter)(step("a", 9)), INTC.BindTo(gMap[int, pinAcc], setter)(step("a", 9)))
-	})
-	t.Run("ApS", func(t *testing.T) {
-		fa := step("b", 6)
-		runBoth(t, ST.ApS(pinSetX, fa)(start),
-			INTA.ApS(gAp[int, pinAcc], gMap[pinAcc, func(int) pinAcc], pinSetX, fa)(start))
-	})
-}

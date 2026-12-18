@@ -17,6 +17,9 @@ package state
 
 import (
 	"github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/identity"
+	"github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/pair"
 )
 
@@ -48,9 +51,7 @@ func Get[S any]() State[S, S] {
 //
 //go:line
 func Gets[FCT ~func(S) A, A, S any](f FCT) State[S, A] {
-	return func(s S) Pair[S, A] {
-		return pair.MakePair(s, f(s))
-	}
+	return statet.Gets[State[S, A]](identity.Of[Pair[S, A]], f)
 }
 
 // Put returns a State computation that replaces the current state with a new state.
@@ -78,10 +79,7 @@ func Put[S any]() State[S, Void] {
 //	result := increment(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 6}, tail: Void}
 func Modify[FCT ~func(S) S, S any](f FCT) State[S, Void] {
-	return function.Flow2(
-		f,
-		Put[S](),
-	)
+	return statet.Modify[State[S, Void]](identity.Of[Pair[S, Void]], f)
 }
 
 // Of creates a State computation that returns the given value without modifying the state.
@@ -241,12 +239,7 @@ func Ap[B, S, A any](ga State[S, A]) Operator[S, func(A) B, B] {
 //	result := MonadChainFirst(computation, increment)(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 6}, tail: 42}
 func MonadChainFirst[S any, FCT ~func(A) State[S, B], A, B any](ma State[S, A], f FCT) State[S, A] {
-	// fused: chain.MonadChainFirst allocates per run
-	return func(s S) Pair[S, A] {
-		a := ma(s)
-		b := f(pair.Tail(a))(pair.Head(a))
-		return pair.MakePair(pair.Head(b), pair.Tail(a))
-	}
+	return statet.MonadChainFirst[State[S, A], State[S, B]](identity.MonadChain[Pair[S, A], Pair[S, A]], identity.MonadMap[Pair[S, B], Pair[S, A]], ma, f)
 }
 
 // ChainFirst returns a function that sequences State computations but keeps the first value.
@@ -326,11 +319,7 @@ func Evaluate[A, S any](s S) func(State[S, A]) A {
 //	result := MonadFlap(fab, 21)(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 5}, tail: 42}
 func MonadFlap[FAB ~func(A) B, S, A, B any](fab State[S, FAB], a A) State[S, B] {
-	// fused: functor.MonadFlap goes through MonadMap with a second closure
-	return func(s S) Pair[S, B] {
-		p := fab(s)
-		return pair.MakePair(pair.Head(p), pair.Tail(p)(a))
-	}
+	return functor.MonadFlap(MonadMap[S, func(FAB) B], fab, a)
 }
 
 // Flap returns a function that applies a fixed value to a State computation containing
