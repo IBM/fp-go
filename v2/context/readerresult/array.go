@@ -16,14 +16,68 @@
 package readerresult
 
 import (
+	"context"
+
 	"github.com/IBM/fp-go/v2/readereither"
+	"github.com/IBM/fp-go/v2/result"
 )
 
 // TraverseArray transforms an array
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArray[A, B any](f Kleisli[A, B]) Kleisli[[]A, []B] {
-	return readereither.TraverseArray(WithContextK(f))
+	return func(as []A) ReaderResult[[]B] {
+		return sequenceArrayWithContext(traverseBuild(as, f))
+	}
+}
+
+// traverseBuild applies f to every element when the traversal is built.
+// It returns nil for an empty input.
+func traverseBuild[A, B any](as []A, f Kleisli[A, B]) []ReaderResult[B] {
+	if len(as) == 0 {
+		return nil
+	}
+	fs := make([]ReaderResult[B], len(as))
+	for i, a := range as {
+		fs[i] = f(a)
+	}
+	return fs
+}
+
+// sequenceArrayWithContext runs every element reader in order, each preceded by
+// the WithContext cancellation check, into one pre-sized result slice. The
+// leftmost Left wins; an empty input yields Right(nil).
+func sequenceArrayWithContext[B any](fs []ReaderResult[B]) ReaderResult[[]B] {
+	// fused: readereither.TraverseArray(WithContextK(f)) without one WithContext wrapper closure per element
+	return func(ctx context.Context) Result[[]B] {
+		if len(fs) == 0 {
+			return result.Of[[]B](nil)
+		}
+		out := make([]B, len(fs))
+		left := false
+		var err error
+		for i, fb := range fs {
+			if ctx.Err() != nil {
+				if !left {
+					left, err = true, context.Cause(ctx)
+				}
+				continue
+			}
+			eb := fb(ctx)
+			b, e := result.Unwrap(eb)
+			if result.IsLeft(eb) {
+				if !left {
+					left, err = true, e
+				}
+				continue
+			}
+			out[i] = b
+		}
+		if left {
+			return result.Left[[]B](err)
+		}
+		return result.Of(out)
+	}
 }
 
 // TraverseArrayWithIndex transforms an array

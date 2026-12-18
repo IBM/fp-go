@@ -16,10 +16,9 @@
 package readerreaderioresult
 
 import (
-	RIOE "github.com/IBM/fp-go/v2/context/readerioresult"
-	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/reader"
-	RRIOE "github.com/IBM/fp-go/v2/readerreaderioeither"
+	"context"
+
+	"github.com/IBM/fp-go/v2/either"
 )
 
 // TailRec implements stack-safe tail recursion for the ReaderReaderIOResult monad.
@@ -53,8 +52,35 @@ import (
 //
 //go:inline
 func TailRec[R, A, B any](f Kleisli[R, A, Trampoline[A, B]]) Kleisli[R, A, B] {
-	return RRIOE.TailRec(function.Flow2(
-		f,
-		reader.Map[R](RIOE.WithContext[Trampoline[A, B]]),
-	))
+	// fused: RRIOE.TailRec over reader.Map(RIOE.WithContext) builds a Map closure and the two
+	// WithContext closures per step; like there, f(a)(r) is built first, then ctx is checked
+	// before it is applied and before its IO runs
+	return func(a A) ReaderReaderIOResult[R, B] {
+		return func(r R) ReaderIOResult[context.Context, B] {
+			return func(ctx context.Context) IOResult[B] {
+				return func() Result[B] {
+					current := a
+					for {
+						step := f(current)(r)
+						if ctx.Err() != nil {
+							return cancelled[B](ctx)
+						}
+						io := step(ctx)
+						if ctx.Err() != nil {
+							return cancelled[B](ctx)
+						}
+						next := io()
+						rec, e := either.Unwrap(next)
+						if either.IsLeft(next) {
+							return either.Left[B](e)
+						}
+						if rec.Landed {
+							return either.Right[error](rec.Land)
+						}
+						current = rec.Bounce
+					}
+				}
+			}
+		}
+	}
 }

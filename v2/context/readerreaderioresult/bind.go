@@ -16,16 +16,17 @@
 package readerreaderioresult
 
 import (
+	"context"
+
 	"github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/apply"
-	"github.com/IBM/fp-go/v2/internal/chain"
-	"github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/ioeither"
 	"github.com/IBM/fp-go/v2/ioresult"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readerio"
+	RRIOE "github.com/IBM/fp-go/v2/readerreaderioeither"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -107,12 +108,37 @@ func Bind[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return chain.Bind(
-		Chain[R, S1, S2],
-		Map[R, T, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind composes Chain, Map and a setter closure per run; like Chain, f(s1)(r)
+	// is built when the IO runs and ctx is checked before it is applied and before its IO runs
+	return func(fa ReaderReaderIOResult[R, S1]) ReaderReaderIOResult[R, S2] {
+		return func(r R) ReaderIOResult[context.Context, S2] {
+			rios1 := fa(r)
+			return func(ctx context.Context) IOResult[S2] {
+				ios1 := rios1(ctx)
+				return func() Result[S2] {
+					es1 := ios1()
+					s1, e := either.Unwrap(es1)
+					if either.IsLeft(es1) {
+						return either.Left[S2](e)
+					}
+					riot := f(s1)(r)
+					if ctx.Err() != nil {
+						return cancelled[S2](ctx)
+					}
+					iot := riot(ctx)
+					if ctx.Err() != nil {
+						return cancelled[S2](ctx)
+					}
+					et := iot()
+					t, e := either.Unwrap(et)
+					if either.IsLeft(et) {
+						return either.Left[S2](e)
+					}
+					return either.Right[error](setter(t)(s1))
+				}
+			}
+		}
+	}
 }
 
 // Let attaches a pure computation result to a context [S1] to produce a context [S2].
@@ -134,11 +160,7 @@ func Let[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[R, S1, S2] {
-	return functor.Let(
-		Map[R, S1, S2],
-		setter,
-		f,
-	)
+	return RRIOE.Let[R, context.Context, error](setter, f)
 }
 
 // LetTo attaches a constant value to a context [S1] to produce a context [S2].
@@ -157,11 +179,7 @@ func LetTo[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[R, S1, S2] {
-	return functor.LetTo(
-		Map[R, S1, S2],
-		setter,
-		b,
-	)
+	return RRIOE.LetTo[R, context.Context, error](setter, b)
 }
 
 // BindTo wraps a value of type T into a context S1 using the provided setter function.
@@ -178,10 +196,7 @@ func LetTo[R, S1, S2, T any](
 func BindTo[R, S1, T any](
 	setter func(T) S1,
 ) Operator[R, T, S1] {
-	return chain.BindTo(
-		Map[R, T, S1],
-		setter,
-	)
+	return RRIOE.BindTo[R, context.Context, error](setter)
 }
 
 // ApS applies a computation in parallel (applicative style) and attaches its result to the context.

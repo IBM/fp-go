@@ -19,6 +19,7 @@ import (
 	"context"
 
 	RIORES "github.com/IBM/fp-go/v2/context/readerioresult"
+	"github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/reader"
@@ -67,8 +68,28 @@ func chainFirstLeft[A, S, B any](f Kleisli[S, error, B]) Operator[S, A, A] {
 //
 //go:inline
 func MonadChainLeft[S, A any](ma StateReaderIOResult[S, A], f Kleisli[S, error, A]) StateReaderIOResult[S, A] {
-	// baseline body: ChainLeft(f)(fa) builds an extra closure per call
-	return readert.MonadChain[StateReaderIOResult[S, A], StateReaderIOResult[S, A]](RIOR.MonadChainLeft[context.Context, Pair[S, A]], ma, withContextK(f))
+	// fused: readert.MonadChain over RIOR.MonadChainLeft and withContextK builds closures per run
+	return func(s S) ReaderIOResult[Pair[S, A]] {
+		m := ma(s)
+		return func(ctx context.Context) IOResult[Pair[S, A]] {
+			ioe := m(ctx)
+			return func() Result[Pair[S, A]] {
+				ep := ioe()
+				if either.IsLeft(ep) {
+					_, e := either.Unwrap(ep)
+					next := f(e)(s)
+					// nested checks with one cold call keep this IO within the closure inlining budget
+					if ctx.Err() == nil {
+						if io := next(ctx); ctx.Err() == nil {
+							return io()
+						}
+					}
+					return cancelCause[Pair[S, A]](ctx)
+				}
+				return ep
+			}
+		}
+	}
 }
 
 // ChainLeft recovers from the error of a failed computation.
@@ -95,7 +116,9 @@ func MonadChainLeft[S, A any](ma StateReaderIOResult[S, A], f Kleisli[S, error, 
 //
 //go:inline
 func ChainLeft[S, A any](f Kleisli[S, error, A]) Operator[S, A, A] {
-	return chainLeft(withContextK(f))
+	return func(ma StateReaderIOResult[S, A]) StateReaderIOResult[S, A] {
+		return MonadChainLeft(ma, f)
+	}
 }
 
 // OrElse is an alias for ChainLeft.
@@ -138,8 +161,10 @@ func OrElse[S, A any](onLeft Kleisli[S, error, A]) Operator[S, A, A] {
 //
 //go:inline
 func MonadMapLeft[S, A any](ma StateReaderIOResult[S, A], f Endomorphism[error]) StateReaderIOResult[S, A] {
-	// baseline body: MapLeft(f)(fa) builds an extra closure per call
-	return readert.MonadMap[StateReaderIOResult[S, A], StateReaderIOResult[S, A]](RIORES.MonadMapLeft[Pair[S, A]], ma, f)
+	// fused: readert.MonadMap takes RIORES.MonadMapLeft as a function value, which does not inline
+	return func(s S) ReaderIOResult[Pair[S, A]] {
+		return RIORES.MonadMapLeft(ma(s), f)
+	}
 }
 
 // MapLeft transforms the error of a failed computation.
@@ -162,7 +187,9 @@ func MonadMapLeft[S, A any](ma StateReaderIOResult[S, A], f Endomorphism[error])
 //
 //go:inline
 func MapLeft[S, A any](f Endomorphism[error]) Operator[S, A, A] {
-	return readert.Map[StateReaderIOResult[S, A], StateReaderIOResult[S, A], S](RIORES.MapLeft[Pair[S, A]], f)
+	return func(ma StateReaderIOResult[S, A]) StateReaderIOResult[S, A] {
+		return MonadMapLeft(ma, f)
+	}
 }
 
 // MonadChainFirstLeft runs f on the error of a failed computation for its side effect and
@@ -190,8 +217,26 @@ func MapLeft[S, A any](f Endomorphism[error]) Operator[S, A, A] {
 //
 //go:inline
 func MonadChainFirstLeft[S, A, B any](ma StateReaderIOResult[S, A], f Kleisli[S, error, B]) StateReaderIOResult[S, A] {
-	// baseline body: ChainFirstLeft(f)(fa) builds an extra closure per call
-	return readert.MonadChainFirst[StateReaderIOResult[S, A], StateReaderIOResult[S, B]](RIOR.MonadChainFirstLeft[Pair[S, A], context.Context, Pair[S, B]], ma, withContextK(f))
+	// fused: readert.MonadChainFirst over RIOR.MonadChainFirstLeft and withContextK builds closures per run
+	return func(s S) ReaderIOResult[Pair[S, A]] {
+		m := ma(s)
+		return func(ctx context.Context) IOResult[Pair[S, A]] {
+			ioe := m(ctx)
+			return func() Result[Pair[S, A]] {
+				ep := ioe()
+				if either.IsLeft(ep) {
+					_, e := either.Unwrap(ep)
+					// the result of f is discarded, so a done ctx only skips running it (see cancelCause)
+					if next := f(e)(s); ctx.Err() == nil {
+						if io := next(ctx); ctx.Err() == nil {
+							io()
+						}
+					}
+				}
+				return ep
+			}
+		}
+	}
 }
 
 // ChainFirstLeft runs f on the error of a failed computation for its side effect and keeps
@@ -219,7 +264,9 @@ func MonadChainFirstLeft[S, A, B any](ma StateReaderIOResult[S, A], f Kleisli[S,
 //
 //go:inline
 func ChainFirstLeft[A, S, B any](f Kleisli[S, error, B]) Operator[S, A, A] {
-	return chainFirstLeft[A](withContextK(f))
+	return func(ma StateReaderIOResult[S, A]) StateReaderIOResult[S, A] {
+		return MonadChainFirstLeft(ma, f)
+	}
 }
 
 // MonadTapLeft is an alias for MonadChainFirstLeft.

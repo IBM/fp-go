@@ -20,7 +20,6 @@ import (
 
 	"github.com/IBM/fp-go/v2/function"
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/fromio"
 	"github.com/IBM/fp-go/v2/internal/fromioeither"
 	"github.com/IBM/fp-go/v2/io"
@@ -269,7 +268,19 @@ func Map[A, B any](f func(A) B) Operator[A, B] {
 //
 //go:inline
 func MonadChain[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult[B] {
-	return readereither.MonadChain(ma, WithContextK(f))
+	// fused: readereither.MonadChain(ma, WithContextK(f)) without the WithContext wrapper closure per step
+	return func(ctx context.Context) Result[B] {
+		ea := ma(ctx)
+		a, e := result.Unwrap(ea)
+		if result.IsLeft(ea) {
+			return result.Left[B](e)
+		}
+		fb := f(a)
+		if ctx.Err() != nil {
+			return result.Left[B](context.Cause(ctx))
+		}
+		return fb(ctx)
+	}
 }
 
 // Chain creates an operator that sequences two ReaderResult computations.
@@ -295,7 +306,9 @@ func MonadChain[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult[B] {
 //
 //go:inline
 func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
-	return readereither.Chain(WithContextK(f))
+	return func(ma ReaderResult[A]) ReaderResult[B] {
+		return MonadChain(ma, f)
+	}
 }
 
 // Of creates a ReaderResult that always returns a Right (success) value.
@@ -463,7 +476,21 @@ func MapLeft[A any](f Endomorphism[error]) Operator[A, A] {
 //
 //go:inline
 func OrElse[A any](onLeft Kleisli[error, A]) Kleisli[ReaderResult[A], A] {
-	return readereither.OrElse(WithContextK(onLeft))
+	return func(fa ReaderResult[A]) ReaderResult[A] {
+		// fused: readereither.OrElse(WithContextK(onLeft)) without the WithContext wrapper closure per step
+		return func(ctx context.Context) Result[A] {
+			ea := fa(ctx)
+			_, e := result.Unwrap(ea)
+			if result.IsLeft(ea) {
+				fb := onLeft(e)
+				if ctx.Err() != nil {
+					return result.Left[A](context.Cause(ctx))
+				}
+				return fb(ctx)
+			}
+			return ea
+		}
+	}
 }
 
 // Ask returns a ReaderResult that provides access to the context.Context.
@@ -989,13 +1016,24 @@ func ChainTo[A, B any](b ReaderResult[B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainFirst[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult[A] {
-	// baseline body: ChainFirst(f)(fa) builds an extra closure per call
-	return chain.MonadChainFirst(
-		MonadChain,
-		MonadMap,
-		ma,
-		F.Flow2(f, WithContext),
-	)
+	// fused: readereither.MonadChainFirst(ma, WithContextK(f)) without the WithContext wrapper closure per step
+	return func(ctx context.Context) Result[A] {
+		ea := ma(ctx)
+		a, _ := result.Unwrap(ea)
+		if result.IsLeft(ea) {
+			return ea
+		}
+		fb := f(a)
+		if ctx.Err() != nil {
+			return result.Left[A](context.Cause(ctx))
+		}
+		eb := fb(ctx)
+		_, e := result.Unwrap(eb)
+		if result.IsLeft(eb) {
+			return result.Left[A](e)
+		}
+		return ea
+	}
 }
 
 // ChainFirst creates an operator that sequences two ReaderResult computations, executing the second
@@ -1028,7 +1066,9 @@ func MonadChainFirst[A, B any](ma ReaderResult[A], f Kleisli[A, B]) ReaderResult
 //
 //go:inline
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return readereither.ChainFirst(WithContextK(f))
+	return func(ma ReaderResult[A]) ReaderResult[A] {
+		return MonadChainFirst(ma, f)
+	}
 }
 
 // MonadChainIOK sequences a ReaderResult with an IO computation, lifting the IO into ReaderResult.

@@ -18,9 +18,10 @@ package statereaderioresult
 import (
 	"context"
 
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
-	A "github.com/IBM/fp-go/v2/internal/apply"
-	C "github.com/IBM/fp-go/v2/internal/chain"
+	"github.com/IBM/fp-go/v2/pair"
+	"github.com/IBM/fp-go/v2/result"
 	SRIOE "github.com/IBM/fp-go/v2/statereaderioeither"
 )
 
@@ -69,12 +70,37 @@ func Bind[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[ST, S1, T],
 ) Operator[ST, S1, S2] {
-	return C.Bind(
-		Chain[ST, S1, S2],
-		Map[ST, T, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind over Chain and Map builds a Map stage per run; unlike
+	// SRIOE.Bind running f keeps the cancellation check of Chain
+	return func(ma StateReaderIOResult[ST, S1]) StateReaderIOResult[ST, S2] {
+		return func(s ST) ReaderIOResult[Pair[ST, S2]] {
+			m := ma(s)
+			return func(ctx context.Context) IOResult[Pair[ST, S2]] {
+				ioe := m(ctx)
+				return func() Result[Pair[ST, S2]] {
+					ep := ioe()
+					p, e := either.Unwrap(ep)
+					if either.IsLeft(ep) {
+						return result.Left[Pair[ST, S2]](e)
+					}
+					s1 := pair.Tail(p)
+					next := f(s1)(pair.Head(p))
+					// nested checks with one cold call keep this IO within the closure inlining budget
+					if ctx.Err() == nil {
+						if io := next(ctx); ctx.Err() == nil {
+							et := io()
+							t, e := either.Unwrap(et)
+							if either.IsLeft(et) {
+								return result.Left[Pair[ST, S2]](e)
+							}
+							return result.Of(pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1)))
+						}
+					}
+					return cancelCause[Pair[ST, S2]](ctx)
+				}
+			}
+		}
+	}
 }
 
 // Let computes a derived value and binds it to a field in the accumulator state.
@@ -147,12 +173,37 @@ func ApS[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa StateReaderIOResult[ST, T],
 ) Operator[ST, S1, S2] {
-	return A.ApS(
-		Ap[S2, ST, T],
-		Map[ST, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// fused: apply.ApS over Ap and Map builds a Map stage per run; unlike
+	// SRIOE.ApS running fa keeps the cancellation check of Ap
+	return func(ma StateReaderIOResult[ST, S1]) StateReaderIOResult[ST, S2] {
+		return func(s ST) ReaderIOResult[Pair[ST, S2]] {
+			m := ma(s)
+			return func(ctx context.Context) IOResult[Pair[ST, S2]] {
+				ioe := m(ctx)
+				return func() Result[Pair[ST, S2]] {
+					ep := ioe()
+					p, e := either.Unwrap(ep)
+					if either.IsLeft(ep) {
+						return result.Left[Pair[ST, S2]](e)
+					}
+					s1 := pair.Tail(p)
+					next := fa(pair.Head(p))
+					// nested checks with one cold call keep this IO within the closure inlining budget
+					if ctx.Err() == nil {
+						if io := next(ctx); ctx.Err() == nil {
+							et := io()
+							t, e := either.Unwrap(et)
+							if either.IsLeft(et) {
+								return result.Left[Pair[ST, S2]](e)
+							}
+							return result.Of(pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1)))
+						}
+					}
+					return cancelCause[Pair[ST, S2]](ctx)
+				}
+			}
+		}
+	}
 }
 
 // ApSL is a lens-based variant of ApS for working with nested structures.

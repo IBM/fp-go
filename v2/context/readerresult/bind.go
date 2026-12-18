@@ -16,8 +16,11 @@
 package readerresult
 
 import (
+	"context"
+
 	F "github.com/IBM/fp-go/v2/function"
-	G "github.com/IBM/fp-go/v2/readereither/generic"
+	"github.com/IBM/fp-go/v2/readereither"
+	"github.com/IBM/fp-go/v2/result"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -35,7 +38,7 @@ import (
 func Do[S any](
 	empty S,
 ) ReaderResult[S] {
-	return G.Do[ReaderResult[S]](empty)
+	return readereither.Do[context.Context, error](empty)
 }
 
 // Bind attaches the result of an EFFECTFUL computation to a context [S1] to produce a context [S2].
@@ -95,7 +98,26 @@ func Bind[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[S1, T],
 ) Kleisli[ReaderResult[S1], S2] {
-	return G.Bind[ReaderResult[S1], ReaderResult[S2]](setter, WithContextK(f))
+	return func(fa ReaderResult[S1]) ReaderResult[S2] {
+		// fused: readereither.Bind(setter, WithContextK(f)) without the WithContext wrapper closure per step
+		return func(ctx context.Context) Result[S2] {
+			es1 := fa(ctx)
+			s1, e := result.Unwrap(es1)
+			if result.IsLeft(es1) {
+				return result.Left[S2](e)
+			}
+			ft := f(s1)
+			if ctx.Err() != nil {
+				return result.Left[S2](context.Cause(ctx))
+			}
+			et := ft(ctx)
+			t, e := result.Unwrap(et)
+			if result.IsLeft(et) {
+				return result.Left[S2](e)
+			}
+			return result.Of(setter(t)(s1))
+		}
+	}
 }
 
 // Let attaches the result of a PURE computation to a context [S1] to produce a context [S2].
@@ -114,7 +136,7 @@ func Let[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Kleisli[ReaderResult[S1], S2] {
-	return G.Let[ReaderResult[S1], ReaderResult[S2]](setter, f)
+	return readereither.Let[context.Context, error](setter, f)
 }
 
 // LetTo attaches a constant value to a context [S1] to produce a context [S2].
@@ -125,7 +147,7 @@ func LetTo[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Kleisli[ReaderResult[S1], S2] {
-	return G.LetTo[ReaderResult[S1], ReaderResult[S2]](setter, b)
+	return readereither.LetTo[context.Context, error](setter, b)
 }
 
 // BindTo initializes a new state [S1] from a value [T]
@@ -134,7 +156,7 @@ func LetTo[S1, S2, T any](
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) Operator[T, S1] {
-	return G.BindTo[ReaderResult[S1], ReaderResult[T]](setter)
+	return readereither.BindTo[context.Context, error](setter)
 }
 
 //go:inline
@@ -200,7 +222,7 @@ func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderResult[T],
 ) Kleisli[ReaderResult[S1], S2] {
-	return G.ApS[ReaderResult[S1], ReaderResult[S2]](setter, fa)
+	return readereither.ApS(setter, fa)
 }
 
 // ApSL is a variant of ApS that uses a lens to focus on a specific field in the state.
