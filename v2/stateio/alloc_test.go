@@ -82,8 +82,9 @@ func TestAllocs_Exec(t *testing.T) {
 			stateio.Let[int](hotSetY, func(s hotState) int { return s.X * 2 }),
 		)
 		// class 2: hotSetX and hotSetY each return a closure capturing their argument;
-		// class 3: the IOs of Let, Bind, Do and of the StateIO returned by kStaticAcc
-		assertAllocs(t, 6, func() { hotUse(m(0)()) })
+		// class 3: the IOs of Let, Bind, Do and of the StateIO returned by kStaticAcc;
+		// Tier 2: Bind and Let are derived through internal/chain and internal/functor (main: 18)
+		assertAllocs(t, 10, func() { hotUse(m(0)()) })
 	})
 }
 

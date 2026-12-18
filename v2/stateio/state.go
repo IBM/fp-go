@@ -17,6 +17,7 @@ package stateio
 
 import (
 	"github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/pair"
 )
@@ -168,12 +169,10 @@ func Ap[B, S, A any](fa StateIO[S, A]) Operator[S, func(A) B, B] {
 //	ioAction := io.Of(42)
 //	stateIOAction := FromIO[AppState](ioAction)
 func FromIO[S, A any](fa IO[A]) StateIO[S, A] {
-	// fused: statet.FromF builds an io.MonadMap and a Bind1st closure per run
-	return func(s S) IO[Pair[S, A]] {
-		return func() Pair[S, A] {
-			return pair.MakePair(s, fa())
-		}
-	}
+	return statet.FromF[StateIO[S, A]](
+		io.MonadMap[A],
+		fa,
+	)
 }
 
 // Combinators
