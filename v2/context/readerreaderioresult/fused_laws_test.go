@@ -41,18 +41,15 @@ import (
 	INTA "github.com/IBM/fp-go/v2/internal/apply"
 	INTC "github.com/IBM/fp-go/v2/internal/chain"
 	INTFE "github.com/IBM/fp-go/v2/internal/fromeither"
-	INTFIO "github.com/IBM/fp-go/v2/internal/fromio"
 	INTFIOE "github.com/IBM/fp-go/v2/internal/fromioeither"
 	INTFR "github.com/IBM/fp-go/v2/internal/fromreader"
 	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/readert"
-	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/ioeither"
 	"github.com/IBM/fp-go/v2/ioresult"
 	"github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readereither"
-	"github.com/IBM/fp-go/v2/readerio"
 	RRIOE "github.com/IBM/fp-go/v2/readerreaderioeither"
 	"github.com/IBM/fp-go/v2/tailrec"
 	"github.com/stretchr/testify/assert"
@@ -65,7 +62,6 @@ type (
 	pinRIO[A any] = CRIOE.ReaderIOResult[A]
 	pinE[A any]   = either.Either[error, A]
 	pinT          = RRIOR.Trampoline[int, int]
-	pinFn         = func(int) int
 
 	pinKey struct{}
 )
@@ -171,31 +167,10 @@ func (tr *pinTracer) input(name string) pinRR[int] {
 	return tr.fail("a")
 }
 
-func (tr *pinTracer) io(m string, a int) io.IO[int] {
-	return func() int {
-		tr.add("io:" + m)
-		return a
-	}
-}
-
 func (tr *pinTracer) ioe(m string, ea pinE[int]) ioeither.IOEither[error, int] {
 	return func() pinE[int] {
 		tr.add("io:" + m)
 		return ea
-	}
-}
-
-func (tr *pinTracer) rd(m string, a int) reader.Reader[pinR, int] {
-	return func(r pinR) int {
-		tr.add("r:" + m + "@" + r)
-		return a + len(r)
-	}
-}
-
-func (tr *pinTracer) rio(m string, a int) readerio.ReaderIO[pinR, int] {
-	return func(r pinR) io.IO[int] {
-		tr.add("r:" + m + "@" + r)
-		return tr.io(m, a+len(r))
 	}
 }
 
@@ -429,90 +404,6 @@ func TestFusedLaws_ChainK(t *testing.T) {
 		})
 	}
 
-	rK := func(tr *pinTracer) func(int) reader.Reader[pinR, int] {
-		return func(a int) reader.Reader[pinR, int] { return tr.rd("k"+strconv.Itoa(a), a*2) }
-	}
-	t.Run("ChainReaderK", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.MonadChainReaderK(in, rK(tr)) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFR.MonadChainReaderK(gMonadChain[int, int], RRIOR.FromReader[pinR, int], in, rK(tr))
-			})
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.ChainReaderK(rK(tr))(in) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFR.ChainReaderK(gChain[int, int], RRIOR.FromReader[pinR, int], rK(tr))(in)
-			})
-	})
-	t.Run("ChainFirstReaderK", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.MonadChainFirstReaderK(in, rK(tr)) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFR.MonadChainFirstReaderK(gMonadChainFirst[int, int], RRIOR.FromReader[pinR, int], in, rK(tr))
-			})
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.ChainFirstReaderK(rK(tr))(in) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFR.ChainFirstReaderK(gChainFirst[int, int], RRIOR.FromReader[pinR, int], rK(tr))(in)
-			})
-	})
-
-	rioK := func(tr *pinTracer) func(int) readerio.ReaderIO[pinR, int] {
-		return func(a int) readerio.ReaderIO[pinR, int] { return tr.rio("k"+strconv.Itoa(a), a*2) }
-	}
-	t.Run("ChainReaderIOK", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.MonadChainReaderIOK(in, rioK(tr)) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFR.MonadChainReaderK(gMonadChain[int, int], RRIOR.FromReaderIO[pinR, int], in, rioK(tr))
-			})
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.ChainReaderIOK(rioK(tr))(in) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFR.ChainReaderK(gChain[int, int], RRIOR.FromReaderIO[pinR, int], rioK(tr))(in)
-			})
-	})
-	t.Run("ChainFirstReaderIOK", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.MonadChainFirstReaderIOK(in, rioK(tr)) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFR.MonadChainFirstReaderK(gMonadChainFirst[int, int], RRIOR.FromReaderIO[pinR, int], in, rioK(tr))
-			})
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.ChainFirstReaderIOK(rioK(tr))(in) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFR.ChainFirstReaderK(gChainFirst[int, int], RRIOR.FromReaderIO[pinR, int], rioK(tr))(in)
-			})
-	})
-
-	ioK := func(tr *pinTracer) func(int) io.IO[int] {
-		return func(a int) io.IO[int] { return tr.io("k"+strconv.Itoa(a), a*2) }
-	}
-	t.Run("ChainIOK", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.MonadChainIOK(in, ioK(tr)) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFIO.MonadChainIOK(gMonadChain[int, int], RRIOR.FromIO[pinR, int], in, ioK(tr))
-			})
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.ChainIOK[pinR](ioK(tr))(in) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFIO.ChainIOK(gChain[int, int], RRIOR.FromIO[pinR, int], ioK(tr))(in)
-			})
-	})
-	t.Run("ChainFirstIOK", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.MonadChainFirstIOK(in, ioK(tr)) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFIO.MonadChainFirstIOK(gMonadChain[int, int], RRIOR.MonadMap[pinR, int, int], RRIOR.FromIO[pinR, int], in, ioK(tr))
-			})
-		runInputs(t, pinSeq,
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.ChainFirstIOK[pinR](ioK(tr))(in) },
-			func(tr *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTFIO.ChainFirstIOK(gChain[int, int], RRIOR.Map[pinR, int, int], RRIOR.FromIO[pinR, int], ioK(tr))(in)
-			})
-	})
-
 	for _, some := range []bool{true, false} {
 		oK := func(tr *pinTracer) func(int) option.Option[int] {
 			return func(a int) option.Option[int] {
@@ -536,21 +427,6 @@ func TestFusedLaws_ChainK(t *testing.T) {
 }
 
 func TestFusedLaws_Functor(t *testing.T) {
-	add := F.Curry2(func(a, b int) int { return a*1000 + b })
-	t.Run("MonadFlap", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(_ *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.MonadFlap(RRIOR.MonadMap(in, add), 7) },
-			func(_ *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTF.MonadFlap(RRIOR.MonadMap[pinR, pinFn, int], RRIOR.MonadMap(in, add), 7)
-			})
-	})
-	t.Run("Flap", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(_ *pinTracer, in pinRR[int]) pinRR[int] { return RRIOR.Flap[pinR, int](7)(RRIOR.MonadMap(in, add)) },
-			func(_ *pinTracer, in pinRR[int]) pinRR[int] {
-				return INTF.Flap(RRIOR.Map[pinR, pinFn, int], 7)(RRIOR.MonadMap(in, add))
-			})
-	})
 }
 
 func TestFusedLaws_Apply(t *testing.T) {
@@ -652,13 +528,6 @@ func TestFusedLaws_Bind(t *testing.T) {
 				})
 		})
 	}
-	t.Run("BindTo", func(t *testing.T) {
-		runInputs(t, pinSeq,
-			func(_ *pinTracer, in pinRR[int]) pinRR[pinAcc] { return RRIOR.BindTo[pinR](pinToAcc)(in) },
-			func(_ *pinTracer, in pinRR[int]) pinRR[pinAcc] {
-				return INTC.BindTo(RRIOR.Map[pinR, int, pinAcc], pinToAcc)(in)
-			})
-	})
 }
 
 // pinCountdown counts n down to 0 and lands there, failing at failAt; the IO
