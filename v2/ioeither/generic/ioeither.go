@@ -261,29 +261,14 @@ func MapLeft[GA1 ~func() either.Either[E1, A], GA2 ~func() either.Either[E2, A],
 //
 // Deprecated:
 func Delay[GA ~func() either.Either[E, A], E, A any](delay time.Duration) func(GA) GA {
-	// direct closure: delegating to IO.Delay allocates more per call
-	return func(ga GA) GA {
-		return func() either.Either[E, A] {
-			time.Sleep(delay)
-			return ga()
-		}
-	}
+	return IO.Delay[GA](delay)
 }
 
 // After creates an operation that passes after the given [time.Time]
 //
 // Deprecated:
 func After[GA ~func() either.Either[E, A], E, A any](timestamp time.Time) func(GA) GA {
-	// direct closure: delegating to IO.After allocates more per call
-	return func(ga GA) GA {
-		return func() either.Either[E, A] {
-			// wait as long as necessary
-			if current := time.Now(); current.Before(timestamp) {
-				time.Sleep(timestamp.Sub(current))
-			}
-			return ga()
-		}
-	}
+	return IO.After[GA](timestamp)
 }
 
 // Deprecated:

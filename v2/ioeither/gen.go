@@ -34,86 +34,56 @@ func Uneitherize1[F ~func(T1) IOEither[error, R], T1, R any](f F) func(T1) (R, e
 func SequenceT1[E, T1 any](
 	t1 IOEither[E, T1],
 ) IOEither[E, tuple.Tuple1[T1]] {
-	return apply.SequenceT1(
-		Map[E, T1, tuple.Tuple1[T1]],
-		t1,
-	)
+	return apply.SequenceT1(Map[E, T1, tuple.Tuple1[T1]], t1)
 }
 
 // SequenceSeqT1 converts 1 [IOEither[E, T]] into a [IOEither[E, tuple.Tuple1[T1]]]
 func SequenceSeqT1[E, T1 any](
 	t1 IOEither[E, T1],
 ) IOEither[E, tuple.Tuple1[T1]] {
-	return apply.SequenceT1(
-		Map[E, T1, tuple.Tuple1[T1]],
-		t1,
-	)
+	return apply.SequenceT1(Map[E, T1, tuple.Tuple1[T1]], t1)
 }
 
 // SequenceParT1 converts 1 [IOEither[E, T]] into a [IOEither[E, tuple.Tuple1[T1]]]
 func SequenceParT1[E, T1 any](
 	t1 IOEither[E, T1],
 ) IOEither[E, tuple.Tuple1[T1]] {
-	return apply.SequenceT1(
-		Map[E, T1, tuple.Tuple1[T1]],
-		t1,
-	)
+	return apply.SequenceT1(Map[E, T1, tuple.Tuple1[T1]], t1)
 }
 
 // SequenceTuple1 converts a [tuple.Tuple1[IOEither[E, T]]] into a [IOEither[E, tuple.Tuple1[T1]]]
 func SequenceTuple1[E, T1 any](t tuple.Tuple1[IOEither[E, T1]]) IOEither[E, tuple.Tuple1[T1]] {
-	return apply.SequenceTuple1(
-		Map[E, T1, tuple.Tuple1[T1]],
-		t,
-	)
+	return apply.SequenceTuple1(Map[E, T1, tuple.Tuple1[T1]], t)
 }
 
 // SequenceSeqTuple1 converts a [tuple.Tuple1[IOEither[E, T]]] into a [IOEither[E, tuple.Tuple1[T1]]]
 func SequenceSeqTuple1[E, T1 any](t tuple.Tuple1[IOEither[E, T1]]) IOEither[E, tuple.Tuple1[T1]] {
-	return apply.SequenceTuple1(
-		Map[E, T1, tuple.Tuple1[T1]],
-		t,
-	)
+	return apply.SequenceTuple1(Map[E, T1, tuple.Tuple1[T1]], t)
 }
 
 // SequenceParTuple1 converts a [tuple.Tuple1[IOEither[E, T]]] into a [IOEither[E, tuple.Tuple1[T1]]]
 func SequenceParTuple1[E, T1 any](t tuple.Tuple1[IOEither[E, T1]]) IOEither[E, tuple.Tuple1[T1]] {
-	return apply.SequenceTuple1(
-		Map[E, T1, tuple.Tuple1[T1]],
-		t,
-	)
+	return apply.SequenceTuple1(Map[E, T1, tuple.Tuple1[T1]], t)
 }
 
 // TraverseTuple1 converts a [tuple.Tuple1[A1]] into a [IOEither[E, tuple.Tuple1[T1]]]
 func TraverseTuple1[E error, F1 ~func(A1) IOEither[E, T1], T1, A1 any](f1 F1) func(tuple.Tuple1[A1]) IOEither[E, tuple.Tuple1[T1]] {
 	return func(t tuple.Tuple1[A1]) IOEither[E, tuple.Tuple1[T1]] {
-		return apply.TraverseTuple1(
-			Map[E, T1, tuple.Tuple1[T1]],
-			f1,
-			t,
-		)
+		return apply.TraverseTuple1(Map[E, T1, tuple.Tuple1[T1]], f1, t)
 	}
 }
 
 // TraverseSeqTuple1 converts a [tuple.Tuple1[A1]] into a [IOEither[E, tuple.Tuple1[T1]]]
 func TraverseSeqTuple1[E error, F1 ~func(A1) IOEither[E, T1], T1, A1 any](f1 F1) func(tuple.Tuple1[A1]) IOEither[E, tuple.Tuple1[T1]] {
 	return func(t tuple.Tuple1[A1]) IOEither[E, tuple.Tuple1[T1]] {
-		return apply.TraverseTuple1(
-			Map[E, T1, tuple.Tuple1[T1]],
-			f1,
-			t,
-		)
+		return apply.TraverseTuple1(Map[E, T1, tuple.Tuple1[T1]], f1, t)
 	}
 }
 
 // TraverseParTuple1 converts a [tuple.Tuple1[A1]] into a [IOEither[E, tuple.Tuple1[T1]]]
 func TraverseParTuple1[E error, F1 ~func(A1) IOEither[E, T1], T1, A1 any](f1 F1) func(tuple.Tuple1[A1]) IOEither[E, tuple.Tuple1[T1]] {
 	return func(t tuple.Tuple1[A1]) IOEither[E, tuple.Tuple1[T1]] {
-		return apply.TraverseTuple1(
-			Map[E, T1, tuple.Tuple1[T1]],
-			f1,
-			t,
-		)
+		return apply.TraverseTuple1(Map[E, T1, tuple.Tuple1[T1]], f1, t)
 	}
 }
 
@@ -168,11 +138,7 @@ func SequenceParT2[E, T1, T2 any](
 
 // SequenceTuple2 converts a [tuple.Tuple2[IOEither[E, T]]] into a [IOEither[E, tuple.Tuple2[T1, T2]]]
 func SequenceTuple2[E, T1, T2 any](t tuple.Tuple2[IOEither[E, T1], IOEither[E, T2]]) IOEither[E, tuple.Tuple2[T1, T2]] {
-	return apply.SequenceTuple2(
-		Map[E, T1, func(T2) tuple.Tuple2[T1, T2]],
-		Ap[tuple.Tuple2[T1, T2], E, T2],
-		t,
-	)
+	return apply.SequenceTuple2(Map[E, T1, func(T2) tuple.Tuple2[T1, T2]], Ap[tuple.Tuple2[T1, T2], E, T2], t)
 }
 
 // SequenceSeqTuple2 converts a [tuple.Tuple2[IOEither[E, T]]] into a [IOEither[E, tuple.Tuple2[T1, T2]]]

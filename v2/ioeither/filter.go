@@ -15,7 +15,9 @@
 
 package ioeither
 
-import "github.com/IBM/fp-go/v2/either"
+import (
+	"github.com/IBM/fp-go/v2/either"
+)
 
 // FilterOrElse filters an IOEither value based on a predicate.
 // If the predicate returns true for the Right value, it passes through unchanged.

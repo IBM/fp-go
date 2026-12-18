@@ -27,34 +27,19 @@ type (
 func ApplicativeMonoid[E, A any](
 	m monoid.Monoid[A],
 ) Monoid[E, A] {
-	return monoid.ApplicativeMonoid(
-		MonadOf[E, A],
-		Map[E, A, func(A) A],
-		Ap[A, E, A],
-		m,
-	)
+	return monoid.ApplicativeMonoid(MonadOf[E, A], Map[E, A, func(A) A], Ap[A, E, A], m)
 }
 
 // ApplicativeMonoidSeq returns a [Monoid] that concatenates [IOEither] instances sequentially via their applicative
 func ApplicativeMonoidSeq[E, A any](
 	m monoid.Monoid[A],
 ) Monoid[E, A] {
-	return monoid.ApplicativeMonoid(
-		MonadOf[E, A],
-		Map[E, A, func(A) A],
-		ApSeq[A, E, A],
-		m,
-	)
+	return monoid.ApplicativeMonoid(MonadOf[E, A], Map[E, A, func(A) A], ApSeq[A, E, A], m)
 }
 
 // ApplicativeMonoidPar returns a [Monoid] that concatenates [IOEither] instances in parallel via their applicative
 func ApplicativeMonoidPar[E, A any](
 	m monoid.Monoid[A],
 ) Monoid[E, A] {
-	return monoid.ApplicativeMonoid(
-		MonadOf[E, A],
-		Map[E, A, func(A) A],
-		ApPar[A, E, A],
-		m,
-	)
+	return monoid.ApplicativeMonoid(MonadOf[E, A], Map[E, A, func(A) A], ApPar[A, E, A], m)
 }

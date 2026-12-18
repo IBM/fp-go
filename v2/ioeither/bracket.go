@@ -38,4 +38,3 @@ func Bracket[E, A, B, ANY any](
 		release,
 	)
 }
-

@@ -386,11 +386,7 @@ func LogEntryExit[E, A any](name string) Operator[E, A, A] {
 					return nil
 				}
 
-				return function.Pipe2(
-					res,
-					pair.Tail,
-					either.Fold(onError, onSuccess),
-				)
+				return function.Pipe2(res, pair.Tail, either.Fold(onError, onSuccess))
 			}
 		},
 	)

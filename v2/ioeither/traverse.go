@@ -17,7 +17,11 @@ package ioeither
 
 import (
 	"github.com/IBM/fp-go/v2/either"
+	F "github.com/IBM/fp-go/v2/function"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/internal/parallel"
+	INTR "github.com/IBM/fp-go/v2/internal/record"
+	"github.com/IBM/fp-go/v2/io"
 )
 
 // The traversals below replace the Ap fold of internal/array and
@@ -51,29 +55,26 @@ func TraverseArrayWithIndex[E, A, B any](f func(int, A) IOEither[E, B]) Kleisli[
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArray[E, A any](ma []IOEither[E, A]) IOEither[E, []A] {
-	return sequenceArrayPar(copyArray(ma))
+	return sequenceArrayPar(INTA.Clone(ma))
 }
 
 // TraverseRecord transforms a record
 func TraverseRecord[K comparable, E, A, B any](f Kleisli[E, A, B]) Kleisli[E, map[K]A, map[K]B] {
 	return func(m map[K]A) IOEither[E, map[K]B] {
-		ks, fs := traverseRecordBuild(m, f)
-		return sequenceRecordPar(ks, fs)
+		return sequenceRecordPar(INTR.UnzipMap(m, f))
 	}
 }
 
 // TraverseRecordWithIndex transforms a record
 func TraverseRecordWithIndex[K comparable, E, A, B any](f func(K, A) IOEither[E, B]) Kleisli[E, map[K]A, map[K]B] {
 	return func(m map[K]A) IOEither[E, map[K]B] {
-		ks, fs := traverseRecordBuildWithIndex(m, f)
-		return sequenceRecordPar(ks, fs)
+		return sequenceRecordPar(INTR.UnzipMapWithIndex(m, f))
 	}
 }
 
 // SequenceRecord converts a homogeneous sequence of either into an either of sequence
 func SequenceRecord[K comparable, E, A any](ma map[K]IOEither[E, A]) IOEither[E, map[K]A] {
-	ks, fs := sequenceRecordBuild(ma)
-	return sequenceRecordPar(ks, fs)
+	return TraverseRecord[K](F.Identity[IOEither[E, A]])(ma)
 }
 
 // TraverseArraySeq transforms an array
@@ -98,29 +99,26 @@ func TraverseArrayWithIndexSeq[E, A, B any](f func(int, A) IOEither[E, B]) Kleis
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArraySeq[E, A any](ma []IOEither[E, A]) IOEither[E, []A] {
-	return sequenceArraySeq(copyArray(ma))
+	return sequenceArraySeq(INTA.Clone(ma))
 }
 
 // TraverseRecordSeq transforms a record
 func TraverseRecordSeq[K comparable, E, A, B any](f Kleisli[E, A, B]) Kleisli[E, map[K]A, map[K]B] {
 	return func(m map[K]A) IOEither[E, map[K]B] {
-		ks, fs := traverseRecordBuild(m, f)
-		return sequenceRecordSeq(ks, fs)
+		return sequenceRecordSeq(INTR.UnzipMap(m, f))
 	}
 }
 
 // TraverseRecordWithIndexSeq transforms a record
 func TraverseRecordWithIndexSeq[K comparable, E, A, B any](f func(K, A) IOEither[E, B]) Kleisli[E, map[K]A, map[K]B] {
 	return func(m map[K]A) IOEither[E, map[K]B] {
-		ks, fs := traverseRecordBuildWithIndex(m, f)
-		return sequenceRecordSeq(ks, fs)
+		return sequenceRecordSeq(INTR.UnzipMapWithIndex(m, f))
 	}
 }
 
 // SequenceRecordSeq converts a homogeneous sequence of either into an either of sequence
 func SequenceRecordSeq[K comparable, E, A any](ma map[K]IOEither[E, A]) IOEither[E, map[K]A] {
-	ks, fs := sequenceRecordBuild(ma)
-	return sequenceRecordSeq(ks, fs)
+	return TraverseRecordSeq[K](F.Identity[IOEither[E, A]])(ma)
 }
 
 // TraverseArrayPar transforms an array
@@ -162,35 +160,11 @@ func SequenceRecordPar[K comparable, E, A any](ma map[K]IOEither[E, A]) IOEither
 // traverseBuild applies f to every element when the traversal is built; nil
 // for an empty input.
 func traverseBuild[E, A, B any](tas []A, f Kleisli[E, A, B]) []IOEither[E, B] {
-	if len(tas) == 0 {
-		return nil
-	}
-	fs := make([]IOEither[E, B], len(tas))
-	for i, a := range tas {
-		fs[i] = f(a)
-	}
-	return fs
+	return INTA.MonadMap[[]A, []IOEither[E, B]](tas, f)
 }
 
 func traverseBuildWithIndex[E, A, B any](tas []A, f func(int, A) IOEither[E, B]) []IOEither[E, B] {
-	if len(tas) == 0 {
-		return nil
-	}
-	fs := make([]IOEither[E, B], len(tas))
-	for i, a := range tas {
-		fs[i] = f(i, a)
-	}
-	return fs
-}
-
-// copyArray snapshots the input of a sequence, like the fold it replaces.
-func copyArray[E, A any](ma []IOEither[E, A]) []IOEither[E, A] {
-	if len(ma) == 0 {
-		return nil
-	}
-	fs := make([]IOEither[E, A], len(ma))
-	copy(fs, ma)
-	return fs
+	return INTA.MonadMapWithIndex[[]A, []IOEither[E, B]](tas, f)
 }
 
 // sequenceArrayPar runs every element on its own goroutine.
@@ -230,91 +204,12 @@ func sequenceArraySeq[E, B any](fs []IOEither[E, B]) IOEither[E, []B] {
 	}
 }
 
-// traverseRecordBuild collects the keys and applies f to the values, both in
-// the map iteration order, when the traversal is built.
-func traverseRecordBuild[K comparable, E, A, B any](m map[K]A, f Kleisli[E, A, B]) ([]K, []IOEither[E, B]) {
-	if len(m) == 0 {
-		return nil, nil
-	}
-	ks := make([]K, 0, len(m))
-	fs := make([]IOEither[E, B], 0, len(m))
-	for k, a := range m {
-		ks = append(ks, k)
-		fs = append(fs, f(a))
-	}
-	return ks, fs
-}
-
-func traverseRecordBuildWithIndex[K comparable, E, A, B any](m map[K]A, f func(K, A) IOEither[E, B]) ([]K, []IOEither[E, B]) {
-	if len(m) == 0 {
-		return nil, nil
-	}
-	ks := make([]K, 0, len(m))
-	fs := make([]IOEither[E, B], 0, len(m))
-	for k, a := range m {
-		ks = append(ks, k)
-		fs = append(fs, f(k, a))
-	}
-	return ks, fs
-}
-
-func sequenceRecordBuild[K comparable, E, A any](m map[K]IOEither[E, A]) ([]K, []IOEither[E, A]) {
-	if len(m) == 0 {
-		return nil, nil
-	}
-	ks := make([]K, 0, len(m))
-	fs := make([]IOEither[E, A], 0, len(m))
-	for k, fa := range m {
-		ks = append(ks, k)
-		fs = append(fs, fa)
-	}
-	return ks, fs
-}
-
-// toRecord zips keys and values into a new map; empty, non-nil for no keys.
-func toRecord[K comparable, B any](ks []K, bs []B) map[K]B {
-	out := make(map[K]B, len(ks))
-	for i, k := range ks {
-		out[k] = bs[i]
-	}
-	return out
-}
-
-// sequenceRecordPar runs every value on its own goroutine.
-// fused: the Ap fold costs a Map and an Ap closure, a goroutine slot and map growth per entry
+// sequenceRecordPar and sequenceRecordSeq run the values collected by
+// INTR.UnzipMap as an array and zip the keys back in.
 func sequenceRecordPar[K comparable, E, B any](ks []K, fs []IOEither[E, B]) IOEither[E, map[K]B] {
-	return func() Either[E, map[K]B] {
-		ebs := parallel.SequenceEither(fs)
-		bs, e := either.Unwrap(ebs)
-		if either.IsLeft(ebs) {
-			return either.Left[map[K]B](e)
-		}
-		return either.Right[E](toRecord(ks, bs))
-	}
+	return io.MonadMap(sequenceArrayPar(fs), either.Map[E](func(bs []B) map[K]B { return INTR.FromArrays(ks, bs) }))
 }
 
-// sequenceRecordSeq runs the values one after another, all of them, and
-// reports the leftmost Left.
-// fused: the ApSeq fold costs a Map and an Ap closure and map growth per entry
 func sequenceRecordSeq[K comparable, E, B any](ks []K, fs []IOEither[E, B]) IOEither[E, map[K]B] {
-	return func() Either[E, map[K]B] {
-		out := make(map[K]B, len(ks))
-		left := false
-		var le E
-		for i, f := range fs {
-			eb := f()
-			b, e := either.Unwrap(eb)
-			if either.IsLeft(eb) {
-				if !left {
-					left, le = true, e
-				}
-				continue
-			}
-			out[ks[i]] = b
-		}
-		if left {
-			return either.Left[map[K]B](le)
-		}
-		return either.Right[E](out)
-	}
+	return io.MonadMap(sequenceArraySeq(fs), either.Map[E](func(bs []B) map[K]B { return INTR.FromArrays(ks, bs) }))
 }

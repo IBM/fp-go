@@ -16,11 +16,15 @@
 package ioeither
 
 import (
-	"sync"
 	"time"
 
 	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/chain"
+	"github.com/IBM/fp-go/v2/internal/eithert"
+	"github.com/IBM/fp-go/v2/internal/fromeither"
+	"github.com/IBM/fp-go/v2/internal/fromio"
+	"github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/parallel"
 	"github.com/IBM/fp-go/v2/io"
 	G "github.com/IBM/fp-go/v2/ioeither/generic"
@@ -69,18 +73,12 @@ func MonadOf[E, A any](r A) IOEither[E, A] {
 
 // LeftIO constructs an [IOEither] from an [IO] that produces an error value
 func LeftIO[A, E any](ml IO[E]) IOEither[E, A] {
-	// fused: eithert.LeftF passes an instantiated generic function value to io.MonadMap
-	return func() Either[E, A] {
-		return either.Left[A](ml())
-	}
+	return eithert.LeftF(io.MonadMap[E, Either[E, A]], ml)
 }
 
 // RightIO constructs an [IOEither] from an [IO] that produces a success value
 func RightIO[E, A any](mr IO[A]) IOEither[E, A] {
-	// fused: eithert.RightF passes an instantiated generic function value to io.MonadMap
-	return func() Either[E, A] {
-		return either.Right[E](mr())
-	}
+	return eithert.RightF(io.MonadMap[A, Either[E, A]], mr)
 }
 
 // FromEither lifts an [Either] value into the [IOEither] context
@@ -89,11 +87,7 @@ func FromEither[E, A any](e Either[E, A]) IOEither[E, A] {
 }
 
 func FromOption[A, E any](onNone func() E) func(o O.Option[A]) IOEither[E, A] {
-	// fused: fromeither.FromOption composes with F.Flow2; the option is
-	// converted (and onNone called) when the function is applied, as before
-	return func(o O.Option[A]) IOEither[E, A] {
-		return FromEither(either.FromOption[A](onNone)(o))
-	}
+	return fromeither.FromOption(FromEither[E, A], onNone)
 }
 
 func FromIOOption[A, E any](onNone func() E) func(o IOO.IOOption[A]) IOEither[E, A] {
@@ -101,37 +95,15 @@ func FromIOOption[A, E any](onNone func() E) func(o IOO.IOOption[A]) IOEither[E,
 }
 
 func ChainOptionK[A, B, E any](onNone func() E) func(func(A) O.Option[B]) Operator[E, A, B] {
-	return func(f func(A) O.Option[B]) Operator[E, A, B] {
-		return func(ma IOEither[E, A]) IOEither[E, B] {
-			return monadChainOptionK(ma, onNone, f)
-		}
-	}
-}
-
-// monadChainOptionK is the fused body of [ChainOptionK].
-// fused: fromeither.ChainOptionK layers F.Flow2, F.Bind1st and F.Bind2nd closures
-func monadChainOptionK[A, B, E any](ma IOEither[E, A], onNone func() E, f func(A) O.Option[B]) IOEither[E, B] {
-	return func() Either[E, B] {
-		return either.MonadChainOptionK(onNone, ma(), f)
-	}
+	return fromeither.ChainOptionK(MonadChain[E, A, B], FromEither[E, B], onNone)
 }
 
 func MonadChainIOK[E, A, B any](ma IOEither[E, A], f io.Kleisli[A, B]) IOEither[E, B] {
-	// fused: fromio.MonadChainIOK composes f with FromIO per run
-	return func() Either[E, B] {
-		ea := ma()
-		a, e := either.Unwrap(ea)
-		if either.IsLeft(ea) {
-			return either.Left[B](e)
-		}
-		return either.Right[E](f(a)())
-	}
+	return fromio.MonadChainIOK(MonadChain[E, A, B], FromIO[E, B], ma, f)
 }
 
 func ChainIOK[E, A, B any](f io.Kleisli[A, B]) Operator[E, A, B] {
-	return func(ma IOEither[E, A]) IOEither[E, B] {
-		return MonadChainIOK(ma, f)
-	}
+	return fromio.ChainIOK(Chain[E, A, B], FromIO[E, B], f)
 }
 
 func ChainLazyK[E, A, B any](f func(A) lazy.Lazy[B]) Operator[E, A, B] {
@@ -165,17 +137,12 @@ func Map[E, A, B any](f func(A) B) Operator[E, A, B] {
 
 // MonadMapTo replaces the value inside a successful [IOEither] with a constant value
 func MonadMapTo[E, A, B any](fa IOEither[E, A], b B) IOEither[E, B] {
-	// fused: MonadMap with F.Constant1 costs a second closure
-	return func() Either[E, B] {
-		return either.MonadMapTo(fa(), b)
-	}
+	return MonadMap(fa, function.Constant1[A](b))
 }
 
 // MapTo returns a function that replaces the value inside a successful [IOEither] with a constant value
 func MapTo[E, A, B any](b B) Operator[E, A, B] {
-	return func(fa IOEither[E, A]) IOEither[E, B] {
-		return MonadMapTo(fa, b)
-	}
+	return Map[E](function.Constant1[A](b))
 }
 
 // MonadChain sequences two [IOEither] computations, where the second depends on the result of the first
@@ -199,16 +166,11 @@ func Chain[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, B] {
 }
 
 func MonadChainEitherK[E, A, B any](ma IOEither[E, A], f either.Kleisli[E, A, B]) IOEither[E, B] {
-	// fused: fromeither.MonadChainEitherK composes f with FromEither per run
-	return func() Either[E, B] {
-		return either.MonadChain(ma(), f)
-	}
+	return fromeither.MonadChainEitherK(MonadChain[E, A, B], FromEither[E, B], ma, f)
 }
 
 func ChainEitherK[E, A, B any](f either.Kleisli[E, A, B]) Operator[E, A, B] {
-	return func(ma IOEither[E, A]) IOEither[E, B] {
-		return MonadChainEitherK(ma, f)
-	}
+	return fromeither.ChainEitherK(Chain[E, A, B], FromEither[E, B], f)
 }
 
 // MonadAp applies a function wrapped in an [IOEither] to a value wrapped in an [IOEither]
@@ -261,15 +223,7 @@ func ApSeq[B, E, A any](ma IOEither[E, A]) func(IOEither[E, func(A) B]) IOEither
 
 // Flatten removes one level of nesting from a nested [IOEither]
 func Flatten[E, A any](mma IOEither[E, IOEither[E, A]]) IOEither[E, A] {
-	// fused: MonadChain with function.Identity costs an instantiated generic function value
-	return func() Either[E, A] {
-		emma := mma()
-		ma, e := either.Unwrap(emma)
-		if either.IsLeft(emma) {
-			return either.Left[A](e)
-		}
-		return ma()
-	}
+	return MonadChain(mma, function.Identity[IOEither[E, A]])
 }
 
 // TryCatch executes a function that may throw an error and converts it to an [IOEither]
@@ -289,49 +243,27 @@ func TryCatchError[A any](f func() (A, error)) IOEither[error, A] {
 
 // Memoize caches the result of an [IOEither] computation so it's only executed once
 func Memoize[E, A any](ma IOEither[E, A]) IOEither[E, A] {
-	// fused: same sync.Once scheme as io.Memoize, small enough to inline, with
-	// the once and the result in one heap object instead of two
-	s := new(memoState[E, A])
-	return func() Either[E, A] {
-		s.once.Do(func() { s.result = ma() })
-		return s.result
-	}
-}
-
-// memoState is the shared state of a [Memoize]d computation.
-type memoState[E, A any] struct {
-	once   sync.Once
-	result Either[E, A]
+	return io.Memoize(ma)
 }
 
 // MonadMapLeft applies a function to the error value of a failed [IOEither], leaving successful values unchanged
 func MonadMapLeft[A, E1, E2 any](fa IOEither[E1, A], f func(E1) E2) IOEither[E2, A] {
-	// fused: eithert.MonadMapLeft goes through functor.MonadMap and io.MonadMap
-	return func() Either[E2, A] {
-		return either.MonadMapLeft(fa(), f)
-	}
+	return eithert.MonadMapLeft(io.MonadMap[Either[E1, A], Either[E2, A]], fa, f)
 }
 
 // MapLeft returns a function that applies a transformation to the error value of a failed [IOEither]
 func MapLeft[A, E1, E2 any](f func(E1) E2) func(IOEither[E1, A]) IOEither[E2, A] {
-	return func(fa IOEither[E1, A]) IOEither[E2, A] {
-		return MonadMapLeft(fa, f)
-	}
+	return eithert.MapLeft(io.Map[Either[E1, A], Either[E2, A]], f)
 }
 
 // MonadBiMap applies one function to the error value and another to the success value of an [IOEither]
 func MonadBiMap[E1, E2, A, B any](fa IOEither[E1, A], f func(E1) E2, g func(A) B) IOEither[E2, B] {
-	// fused: eithert.MonadBiMap builds an either.BiMap closure
-	return func() Either[E2, B] {
-		return either.MonadBiMap(fa(), f, g)
-	}
+	return eithert.MonadBiMap(io.MonadMap[Either[E1, A], Either[E2, B]], fa, f, g)
 }
 
 // BiMap returns a function that maps a pair of functions over the two type arguments of the bifunctor
 func BiMap[E1, E2, A, B any](f func(E1) E2, g func(A) B) func(IOEither[E1, A]) IOEither[E2, B] {
-	return func(fa IOEither[E1, A]) IOEither[E2, B] {
-		return MonadBiMap(fa, f, g)
-	}
+	return eithert.BiMap(io.Map[Either[E1, A], Either[E2, B]], f, g)
 }
 
 // Fold converts an [IOEither] into an [IO] by providing handlers for both the error and success cases
@@ -343,52 +275,22 @@ func Fold[E, A, B any](onLeft func(E) IO[B], onRight io.Kleisli[A, B]) func(IOEi
 
 // GetOrElse extracts the value from a successful [IOEither] or computes a default value from the error
 func GetOrElse[E, A any](onLeft func(E) IO[A]) func(IOEither[E, A]) IO[A] {
-	// direct closure: the eithert/io composition allocates per call and per run
-	return func(ma IOEither[E, A]) IO[A] {
-		return func() A {
-			ea := ma()
-			a, e := either.Unwrap(ea)
-			if either.IsLeft(ea) {
-				return onLeft(e)()
-			}
-			return a
-		}
-	}
+	return eithert.GetOrElse(io.MonadChain[Either[E, A], A], io.MonadOf[A], onLeft)
 }
 
 // GetOrElseOf extracts the value from a successful [IOEither] or computes a default value from the error
 func GetOrElseOf[E, A any](onLeft func(E) A) func(IOEither[E, A]) IO[A] {
-	// fused: eithert.GetOrElseOf composes onLeft with io.Of and binds io.MonadChain
-	return func(ma IOEither[E, A]) IO[A] {
-		return func() A {
-			ea := ma()
-			a, e := either.Unwrap(ea)
-			if either.IsLeft(ea) {
-				return onLeft(e)
-			}
-			return a
-		}
-	}
+	return eithert.GetOrElseOf(io.MonadChain[Either[E, A], A], io.MonadOf[A], onLeft)
 }
 
 // MonadChainTo sequences two [IOEither] computations, discarding the result of the first
 func MonadChainTo[A, E, B any](fa IOEither[E, A], fb IOEither[E, B]) IOEither[E, B] {
-	// fused: MonadChain with F.Constant1 costs a second closure
-	return func() Either[E, B] {
-		ea := fa()
-		_, e := either.Unwrap(ea)
-		if either.IsLeft(ea) {
-			return either.Left[B](e)
-		}
-		return fb()
-	}
+	return MonadChain(fa, function.Constant1[A](fb))
 }
 
 // ChainTo returns a function that sequences two [IOEither] computations, discarding the result of the first
 func ChainTo[A, E, B any](fb IOEither[E, B]) Operator[E, A, B] {
-	return func(fa IOEither[E, A]) IOEither[E, B] {
-		return MonadChainTo(fa, fb)
-	}
+	return Chain(function.Constant1[A](fb))
 }
 
 // MonadChainToIO sequences an [IOEither] with an [IO], discarding the result of the first
@@ -403,20 +305,7 @@ func ChainToIO[E, A, B any](fb IO[B]) Operator[E, A, B] {
 
 // MonadChainFirst executes a side-effecting [IOEither] computation but returns the original value
 func MonadChainFirst[E, A, B any](ma IOEither[E, A], f Kleisli[E, A, B]) IOEither[E, A] {
-	// direct closure: chain.MonadChainFirst allocates per run
-	return func() Either[E, A] {
-		ea := ma()
-		a, _ := either.Unwrap(ea)
-		if either.IsLeft(ea) {
-			return ea
-		}
-		eb := f(a)()
-		_, e := either.Unwrap(eb)
-		if either.IsLeft(eb) {
-			return either.Left[A](e)
-		}
-		return ea
-	}
+	return chain.MonadChainFirst(MonadChain[E, A, A], MonadMap[E, B, A], ma, f)
 }
 
 // MonadTap is an alias for [MonadChainFirst], executing a side effect while preserving the original value
@@ -438,37 +327,22 @@ func Tap[E, A, B any](f Kleisli[E, A, B]) Operator[E, A, A] {
 
 // MonadChainFirstEitherK executes a side-effecting [Either] computation but returns the original [IOEither] value
 func MonadChainFirstEitherK[A, E, B any](ma IOEither[E, A], f either.Kleisli[E, A, B]) IOEither[E, A] {
-	// fused: fromeither.MonadChainFirstEitherK builds Flow2, Chain and Map closures per run
-	return func() Either[E, A] {
-		return either.MonadChainFirst(ma(), f)
-	}
+	return fromeither.MonadChainFirstEitherK(MonadChain[E, A, A], MonadMap[E, B, A], FromEither[E, B], ma, f)
 }
 
 // ChainFirstEitherK returns a function that executes a side-effecting [Either] computation but returns the original value
 func ChainFirstEitherK[A, E, B any](f either.Kleisli[E, A, B]) Operator[E, A, A] {
-	return func(ma IOEither[E, A]) IOEither[E, A] {
-		return MonadChainFirstEitherK(ma, f)
-	}
+	return fromeither.ChainFirstEitherK(Chain[E, A, A], Map[E, B, A], FromEither[E, B], f)
 }
 
 // MonadChainFirstIOK executes a side-effecting [IO] computation but returns the original [IOEither] value
 func MonadChainFirstIOK[E, A, B any](ma IOEither[E, A], f io.Kleisli[A, B]) IOEither[E, A] {
-	// fused: fromio.MonadChainFirstIOK builds Flow2, Chain and Map closures per run
-	return func() Either[E, A] {
-		ea := ma()
-		a, _ := either.Unwrap(ea)
-		if either.IsRight(ea) {
-			f(a)()
-		}
-		return ea
-	}
+	return fromio.MonadChainFirstIOK(MonadChain[E, A, A], MonadMap[E, B, A], FromIO[E, B], ma, f)
 }
 
 // ChainFirstIOK returns a function that executes a side-effecting [IO] computation but returns the original value
 func ChainFirstIOK[E, A, B any](f io.Kleisli[A, B]) Operator[E, A, A] {
-	return func(ma IOEither[E, A]) IOEither[E, A] {
-		return MonadChainFirstIOK(ma, f)
-	}
+	return fromio.ChainFirstIOK(Chain[E, A, A], Map[E, B, A], FromIO[E, B], f)
 }
 
 // MonadTapEitherK is an alias for [MonadChainFirstEitherK], executing an [Either] side effect while preserving the original value
@@ -493,22 +367,15 @@ func TapIOK[E, A, B any](f io.Kleisli[A, B]) Operator[E, A, A] {
 
 // MonadFold eliminates an [IOEither] by providing handlers for both error and success cases, returning an [IO]
 func MonadFold[E, A, B any](ma IOEither[E, A], onLeft func(E) IO[B], onRight io.Kleisli[A, B]) IO[B] {
-	// direct closure: the eithert/io composition allocates per call and per run
-	return func() B {
-		ea := ma()
-		a, e := either.Unwrap(ea)
-		if either.IsLeft(ea) {
-			return onLeft(e)()
-		}
-		return onRight(a)()
-	}
+	return eithert.FoldE(io.MonadChain[Either[E, A], B], ma, onLeft, onRight)
 }
 
 // WithResource constructs a function that safely manages a resource with automatic cleanup.
 // It creates a resource, operates on it, and ensures the resource is released even if an error occurs.
 // If both the operation and the release fail, the error of the operation is reported.
 func WithResource[A, E, R, ANY any](onCreate IOEither[E, R], onRelease Kleisli[E, R, ANY]) Kleisli[E, Kleisli[E, R, A], A] {
-	// after a failed operation a release error is replaced by the error of the operation
+	// after a failed operation a release error is replaced by the error of the operation;
+	// written directly, a Fold over Constant1/MapLeft allocates per run
 	release := func(r R, res Either[E, A]) IOEither[E, ANY] {
 		rel := onRelease(r)
 		if either.IsRight(res) {
@@ -522,10 +389,7 @@ func WithResource[A, E, R, ANY any](onCreate IOEither[E, R], onRelease Kleisli[E
 
 // Swap exchanges the error and success type parameters of an [IOEither]
 func Swap[E, A any](val IOEither[E, A]) IOEither[A, E] {
-	// fused: MonadFold over Right and Left passes instantiated generic function values
-	return func() Either[A, E] {
-		return either.Swap(val())
-	}
+	return MonadFold(val, Right[A, E], Left[E, A])
 }
 
 // FromImpure converts a side effect without a return value into an [IOEither] that returns any
@@ -540,14 +404,7 @@ func Defer[E, A any](gen lazy.Lazy[IOEither[E, A]]) IOEither[E, A] {
 
 // MonadAlt provides an alternative [IOEither] computation if the first one fails
 func MonadAlt[E, A any](first IOEither[E, A], second lazy.Lazy[IOEither[E, A]]) IOEither[E, A] {
-	// direct closure: the eithert/io composition allocates per call and per run
-	return func() Either[E, A] {
-		ea := first()
-		if either.IsLeft(ea) {
-			return second()()
-		}
-		return ea
-	}
+	return eithert.MonadAlt(io.Of[Either[E, A]], io.MonadChain[Either[E, A], Either[E, A]], first, second)
 }
 
 // Alt returns a function that provides an alternative [IOEither] computation if the first one fails
@@ -559,25 +416,17 @@ func Alt[E, A any](second lazy.Lazy[IOEither[E, A]]) Operator[E, A, A] {
 
 // MonadFlap applies a value to a function wrapped in an [IOEither]
 func MonadFlap[E, B, A any](fab IOEither[E, func(A) B], a A) IOEither[E, B] {
-	// fused: functor.MonadFlap builds a second closure
-	return func() Either[E, B] {
-		return either.MonadFlap(fab(), a)
-	}
+	return functor.MonadFlap(MonadMap[E, func(A) B, B], fab, a)
 }
 
 // Flap returns a function that applies a value to a function wrapped in an [IOEither]
 func Flap[E, B, A any](a A) Operator[E, func(A) B, B] {
-	return func(fab IOEither[E, func(A) B]) IOEither[E, B] {
-		return MonadFlap(fab, a)
-	}
+	return functor.Flap(Map[E, func(A) B, B], a)
 }
 
 // ToIOOption converts an [IOEither] to an [IOO.IOOption], discarding error information
 func ToIOOption[E, A any](ioe IOEither[E, A]) IOO.IOOption[A] {
-	// fused: G.ToIOOption passes an instantiated generic function value to io.MonadMap
-	return func() O.Option[A] {
-		return either.ToOption(ioe())
-	}
+	return G.ToIOOption[IOO.IOOption[A]](ioe)
 }
 
 // Delay creates an operator that delays the execution of an [IOEither] by the specified duration
@@ -619,15 +468,12 @@ func After[E, A any](timestamp time.Time) Operator[E, A, A] {
 //	    },
 //	)
 func MonadChainLeft[EA, EB, A any](fa IOEither[EA, A], f Kleisli[EB, EA, A]) IOEither[EB, A] {
-	// direct closure: the eithert/io composition allocates per call and per run
-	return func() Either[EB, A] {
-		ea := fa()
-		a, e := either.Unwrap(ea)
-		if either.IsLeft(ea) {
-			return f(e)()
-		}
-		return either.Right[EB](a)
-	}
+	return eithert.MonadChainLeft(
+		io.MonadChain[Either[EA, A], Either[EB, A]],
+		io.MonadOf[Either[EB, A]],
+		fa,
+		f,
+	)
 }
 
 // ChainLeft is the curried version of [MonadChainLeft].
@@ -693,16 +539,13 @@ func ChainLeft[EA, EB, A any](f Kleisli[EB, EA, A]) func(IOEither[EA, A]) IOEith
 //	)
 //	// result will always be Left("database error"), even though f returns Right
 func MonadChainFirstLeft[A, EA, EB, B any](ma IOEither[EA, A], f Kleisli[EB, EA, B]) IOEither[EA, A] {
-	// fused: eithert.MonadChainFirstLeft builds Fold, Flow2 and Constant1 closures per run;
-	// the result of f is ignored, the original value is returned
-	return func() Either[EA, A] {
-		ea := ma()
-		_, e := either.Unwrap(ea)
-		if either.IsLeft(ea) {
-			f(e)()
-		}
-		return ea
-	}
+	return eithert.MonadChainFirstLeft(
+		io.MonadChain[Either[EA, A], Either[EA, A]],
+		io.MonadMap[Either[EB, B], Either[EA, A]],
+		io.MonadOf[Either[EA, A]],
+		ma,
+		f,
+	)
 }
 
 func MonadTapLeft[A, EA, EB, B any](ma IOEither[EA, A], f Kleisli[EB, EA, B]) IOEither[EA, A] {
@@ -738,9 +581,12 @@ func MonadTapLeft[A, EA, EB, B any](ma IOEither[EA, A], f Kleisli[EB, EA, B]) IO
 //	)
 //	// result is always Left("validation failed"), even though f returns Right
 func ChainFirstLeft[A, EA, EB, B any](f Kleisli[EB, EA, B]) Operator[EA, A, A] {
-	return func(ma IOEither[EA, A]) IOEither[EA, A] {
-		return MonadChainFirstLeft(ma, f)
-	}
+	return eithert.ChainFirstLeft(
+		io.Chain[Either[EA, A], Either[EA, A]],
+		io.Map[Either[EB, B], Either[EA, A]],
+		io.Of[Either[EA, A]],
+		f,
+	)
 }
 
 func TapLeft[A, EA, EB, B any](f Kleisli[EB, EA, B]) Operator[EA, A, A] {

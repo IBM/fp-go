@@ -15,7 +15,9 @@
 
 package ioeither
 
-import "github.com/IBM/fp-go/v2/io"
+import (
+	"github.com/IBM/fp-go/v2/io"
+)
 
 // ChainConsumer converts a Consumer into an IOEither operator that executes the consumer
 // as a side effect on successful (Right) values and returns an empty struct.
