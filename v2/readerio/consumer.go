@@ -1,6 +1,8 @@
 package readerio
 
-import "github.com/IBM/fp-go/v2/io"
+import (
+	"github.com/IBM/fp-go/v2/io"
+)
 
 func ChainConsumer[R, A any](c Consumer[A]) Operator[R, A, Void] {
 	return ChainIOK[R](io.FromConsumer(c))

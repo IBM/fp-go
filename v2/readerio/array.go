@@ -16,6 +16,7 @@
 package readerio
 
 import (
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/internal/parallel"
 )
 
@@ -119,25 +120,11 @@ func identityReaderIO[R, A any](ma ReaderIO[R, A]) ReaderIO[R, A] {
 // traverseBuild applies f to every element when the traversal is built, like
 // the Ap fold it replaces; nil for an empty input.
 func traverseBuild[R, A, B any](as []A, f func(A) ReaderIO[R, B]) []ReaderIO[R, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderIO[R, B], len(as))
-	for i, a := range as {
-		fs[i] = f(a)
-	}
-	return fs
+	return INTA.MonadMap[[]A, []ReaderIO[R, B]](as, f)
 }
 
 func traverseBuildWithIndex[R, A, B any](as []A, f func(int, A) ReaderIO[R, B]) []ReaderIO[R, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderIO[R, B], len(as))
-	for i, a := range as {
-		fs[i] = f(i, a)
-	}
-	return fs
+	return INTA.MonadMapWithIndex[[]A, []ReaderIO[R, B]](as, f)
 }
 
 // sequenceArray applies every element reader to the environment when the

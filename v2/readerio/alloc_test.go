@@ -49,13 +49,9 @@ var (
 
 func kStatic(int) readerio.ReaderIO[int, int] { return rioTwo }
 
-func ioKStatic(int) io.IO[int] { return ioTwo }
-
 func countdownStatic(n int) readerio.ReaderIO[int, tailrec.Trampoline[int, int]] {
 	return rioBounces[n]
 }
-
-func readerKStatic(a int) func(int) int { return hotInc }
 
 func assertAllocs(t *testing.T, want float64, f func()) {
 	t.Helper()
@@ -75,50 +71,19 @@ func TestAllocs_Exec(t *testing.T) {
 		// class 3: see Map
 		assertAllocs(t, 1, func() { hotUse(m(1)()) })
 	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		m := readerio.ChainFirst(kStatic)(rioTwo)
-		// class 3: see Map
-		assertAllocs(t, 1, func() { hotUse(m(1)()) })
-	})
 	t.Run("Pipeline", func(t *testing.T) {
 		m := F.Pipe4(rioTwo, readerio.Map[int](hotInc), readerio.Chain(kStatic), readerio.Map[int](hotInc), readerio.Chain(kStatic))
 		// class 3: one IO closure per stage, each captures the IO of the previous stage
 		assertAllocs(t, 4, func() { hotUse(m(1)()) })
-	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		m := F.Pipe2(
-			readerio.Do[int](hotState{}),
-			readerio.Bind(hotSetX, kStateStatic),
-			readerio.Let[int](hotSetY, func(s hotState) int { return s.X * 2 }),
-		)
-		// class 3: the IO closure of each stage and the IO of Do;
-		// class 2: hotSetX and hotSetY each return a closure capturing their argument
-		assertAllocs(t, 5, func() { hotUse(m(1)()) })
 	})
 	t.Run("MonadApSeq", func(t *testing.T) {
 		m := readerio.MonadApSeq(readerio.FromIO[int](io.Of(hotInc)), rioTwo)
 		// class 3: see Map
 		assertAllocs(t, 1, func() { hotUse(m(1)()) })
 	})
-	t.Run("ChainIOK", func(t *testing.T) {
-		m := readerio.ChainIOK[int](ioKStatic)(rioTwo)
-		// class 3: see Map
-		assertAllocs(t, 1, func() { hotUse(m(1)()) })
-	})
-	t.Run("ChainReaderK", func(t *testing.T) {
-		m := readerio.ChainReaderK(readerKStatic)(rioTwo)
-		// class 3: see Map
-		assertAllocs(t, 1, func() { hotUse(m(1)()) })
-	})
 	t.Run("TailRec", func(t *testing.T) {
 		m := readerio.TailRec(countdownStatic)(1000)
 		// class 3: the IO closure of the loop; no allocation per step
-		assertAllocs(t, 1, func() { hotUse(m(1)()) })
-	})
-	t.Run("Memoize", func(t *testing.T) {
-		m := readerio.Memoize(rioTwo)
-		hotUse(m(1)())
-		// class 3: the IO closure returned through the reader called by value
 		assertAllocs(t, 1, func() { hotUse(m(1)()) })
 	})
 	t.Run("Ap", func(t *testing.T) {
@@ -134,8 +99,6 @@ func TestAllocs_Exec(t *testing.T) {
 	})
 }
 
-func kStateStatic(hotState) readerio.ReaderIO[int, int] { return rioTwo }
-
 func TestAllocs_Build(t *testing.T) {
 	t.Run("Map", func(t *testing.T) {
 		assertAllocs(t, 0, func() { hotUse(readerio.Map[int](hotInc)(readerio.Of[int](1))(1)()) })
@@ -146,59 +109,13 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("Chain", func(t *testing.T) {
 		assertAllocs(t, 0, func() { hotUse(readerio.Chain(kStatic)(readerio.Of[int](1))(1)()) })
 	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.ChainFirst(kStatic)(readerio.Of[int](1))(1)()) })
-	})
-	t.Run("MonadChainFirst", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.MonadChainFirst(readerio.Of[int](1), kStatic)(1)()) })
-	})
-	t.Run("ChainIOK", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.ChainIOK[int](ioKStatic)(readerio.Of[int](1))(1)()) })
-	})
-	t.Run("ChainFirstIOK", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.ChainFirstIOK[int](ioKStatic)(readerio.Of[int](1))(1)()) })
-	})
-	t.Run("ChainReaderK", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.ChainReaderK(readerKStatic)(readerio.Of[int](1))(1)()) })
-	})
-	t.Run("ChainFirstReaderK", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.ChainFirstReaderK(readerKStatic)(readerio.Of[int](1))(1)()) })
-	})
-	t.Run("MapTo", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.MapTo[int, int](2)(readerio.Of[int](1))(1)()) })
-	})
-	t.Run("Flap", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.Flap[int, int](1)(readerio.Of[int](hotInc))(1)()) })
-	})
 	t.Run("MonadApSeq", func(t *testing.T) {
 		assertAllocs(t, 0, func() { hotUse(readerio.MonadApSeq(readerio.Of[int](hotInc), readerio.Of[int](1))(1)()) })
-	})
-	t.Run("Ask", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.Ask[int]()(1)()) })
-	})
-	t.Run("Asks", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.Asks(hotInc)(1)()) })
-	})
-	t.Run("Delay", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(readerio.Delay[int, int](0)(readerio.Of[int](1))(1)()) })
 	})
 	t.Run("BindTo", func(t *testing.T) {
 		assertAllocs(t, 0, func() {
 			hotUse(readerio.BindTo[int](func(x int) hotState { return hotState{X: x} })(readerio.Of[int](1))(1)())
 		})
-	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(F.Pipe2(
-				readerio.Do[int](hotState{}),
-				readerio.Bind(hotSetX, kStateStatic),
-				readerio.Let[int](hotSetY, func(s hotState) int { return s.X * 2 }),
-			)(1)())
-		})
-	})
-	t.Run("Flatten", func(t *testing.T) {
-		// class 3: the inner reader is a value of the outer IO and escapes
-		assertAllocs(t, 1, func() { hotUse(readerio.Flatten(readerio.Of[int](readerio.Of[int](1)))(1)()) })
 	})
 	t.Run("WithResource", func(t *testing.T) {
 		release := func(int) readerio.ReaderIO[int, int] { return rioTwo }

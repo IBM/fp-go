@@ -28,15 +28,11 @@ import (
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
-	INTA "github.com/IBM/fp-go/v2/internal/apply"
 	INTAR "github.com/IBM/fp-go/v2/internal/array"
 	INTB "github.com/IBM/fp-go/v2/internal/bracket"
-	INTC "github.com/IBM/fp-go/v2/internal/chain"
 	INTFR "github.com/IBM/fp-go/v2/internal/fromreader"
-	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/io"
-	"github.com/IBM/fp-go/v2/reader"
 	readerio "github.com/IBM/fp-go/v2/readerio"
 	G "github.com/IBM/fp-go/v2/readerio/generic"
 	"github.com/IBM/fp-go/v2/tailrec"
@@ -47,8 +43,6 @@ type (
 	rio[A any]   = readerio.ReaderIO[int, A]
 	tramp[A any] = tailrec.Trampoline[A, A]
 	pinFn        = func(int) int
-	pinState     = hotState
-	pinSetterFn  = func(int) func(pinState) pinState
 )
 
 // generic derivations, readert instantiated with io
@@ -65,18 +59,6 @@ func gMap[A, B any](f func(A) B) func(rio[A]) rio[B] {
 
 func gMonadChain[A, B any](ma rio[A], f func(A) rio[B]) rio[B] {
 	return readert.MonadChain(io.MonadChain[A, B], ma, f)
-}
-
-func gChain[A, B any](f func(A) rio[B]) func(rio[A]) rio[B] {
-	return func(ma rio[A]) rio[B] { return gMonadChain(ma, f) }
-}
-
-func gMonadChainFirst[A, B any](ma rio[A], f func(A) rio[B]) rio[A] {
-	return INTC.MonadChainFirst(gMonadChain[A, A], gMonadMap[B, A], ma, f)
-}
-
-func gChainFirst[A, B any](f func(A) rio[B]) func(rio[A]) rio[A] {
-	return INTC.ChainFirst(gChain[A, A], gMap[B, A], f)
 }
 
 func gMonadAp[A, B any](fab rio[func(A) B], fa rio[A]) rio[B] {
@@ -170,103 +152,9 @@ func TestFusedLaws_Functor(t *testing.T) {
 			func(tr *tracer) rio[string] { return readerio.Map[int](strconv.Itoa)(tr.rio("fa", 1)) },
 			func(tr *tracer) rio[string] { return gMap(strconv.Itoa)(tr.rio("fa", 1)) })
 	})
-	t.Run("MapTo", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[string] { return readerio.MapTo[int, int]("x")(tr.rio("fa", 1)) },
-			func(tr *tracer) rio[string] { return gMap(F.Constant1[int]("x"))(tr.rio("fa", 1)) })
-	})
-	t.Run("MonadMapTo", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[string] { return readerio.MonadMapTo(tr.rio("fa", 1), "x") },
-			func(tr *tracer) rio[string] { return gMonadMap(tr.rio("fa", 1), F.Constant1[int]("x")) })
-	})
-	t.Run("Flap", func(t *testing.T) {
-		fab := func(tr *tracer) rio[pinFn] {
-			return gMap(F.Curry2(func(a, b int) int { return a*10 + b }))(tr.rio("fab", 2))
-		}
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.Flap[int, int](3)(fab(tr)) },
-			func(tr *tracer) rio[int] { return INTF.Flap(gMap[pinFn, int], 3)(fab(tr)) })
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.MonadFlap(fab(tr), 3) },
-			func(tr *tracer) rio[int] { return INTF.MonadFlap(gMonadMap[pinFn, int], fab(tr), 3) })
-	})
-	t.Run("Delay", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.Delay[int, int](0)(tr.rio("fa", 1)) },
-			func(tr *tracer) rio[int] { return reader.Map[int](io.Delay[int](0))(tr.rio("fa", 1)) })
-	})
 }
 
 func TestFusedLaws_Chain(t *testing.T) {
-	k := func(tr *tracer) func(int) rio[int] {
-		return func(a int) rio[int] { return tr.rio("k"+strconv.Itoa(a), a) }
-	}
-	t.Run("MonadChainFirst", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.MonadChainFirst(tr.rio("fa", 1), k(tr)) },
-			func(tr *tracer) rio[int] { return gMonadChainFirst(tr.rio("fa", 1), k(tr)) })
-	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.ChainFirst(k(tr))(tr.rio("fa", 1)) },
-			func(tr *tracer) rio[int] { return gChainFirst(k(tr))(tr.rio("fa", 1)) })
-	})
-	t.Run("Flatten", func(t *testing.T) {
-		mma := func(tr *tracer) rio[rio[int]] { return gMap(k(tr))(tr.rio("fa", 1)) }
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.Flatten(mma(tr)) },
-			func(tr *tracer) rio[int] { return gMonadChain(mma(tr), F.Identity[rio[int]]) })
-	})
-	ioK := func(tr *tracer) func(int) io.IO[int] {
-		return func(a int) io.IO[int] { return tr.rio("io", a)(0) }
-	}
-	t.Run("ChainIOK", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.ChainIOK[int](ioK(tr))(tr.rio("fa", 1)) },
-			func(tr *tracer) rio[int] {
-				return gChain(F.Flow2(ioK(tr), reader.Of[int, io.IO[int]]))(tr.rio("fa", 1))
-			})
-	})
-	t.Run("ChainFirstIOK", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.ChainFirstIOK[int](ioK(tr))(tr.rio("fa", 1)) },
-			func(tr *tracer) rio[int] {
-				return gChainFirst(F.Flow2(ioK(tr), reader.Of[int, io.IO[int]]))(tr.rio("fa", 1))
-			})
-	})
-	rK := func(tr *tracer) func(int) reader.Reader[int, int] {
-		return func(a int) reader.Reader[int, int] {
-			return func(r int) int {
-				tr.add("rk")
-				return a*1000 + r
-			}
-		}
-	}
-	t.Run("ChainReaderK", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.ChainReaderK(rK(tr))(tr.rio("fa", 1)) },
-			func(tr *tracer) rio[int] {
-				return INTFR.ChainReaderK(gChain[int, int], gFromReader[int], rK(tr))(tr.rio("fa", 1))
-			})
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.MonadChainReaderK(tr.rio("fa", 1), rK(tr)) },
-			func(tr *tracer) rio[int] {
-				return INTFR.MonadChainReaderK(gMonadChain[int, int], gFromReader[int], tr.rio("fa", 1), rK(tr))
-			})
-	})
-	t.Run("ChainFirstReaderK", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.ChainFirstReaderK(rK(tr))(tr.rio("fa", 1)) },
-			func(tr *tracer) rio[int] {
-				return INTFR.ChainFirstReaderK(gChainFirst[int, int], gFromReader[int], rK(tr))(tr.rio("fa", 1))
-			})
-		runBoth(t, false,
-			func(tr *tracer) rio[int] { return readerio.MonadChainFirstReaderK(tr.rio("fa", 1), rK(tr)) },
-			func(tr *tracer) rio[int] {
-				return INTFR.MonadChainFirstReaderK(gMonadChainFirst[int, int], gFromReader[int], tr.rio("fa", 1), rK(tr))
-			})
-	})
 	t.Run("TailRec", func(t *testing.T) {
 		step := func(tr *tracer) func(int) rio[tramp[int]] {
 			return func(n int) rio[tramp[int]] {
@@ -357,70 +245,6 @@ func TestFusedLaws_Apply(t *testing.T) {
 		runBoth(t, true,
 			func(tr *tracer) rio[int] { return readerio.Ap[int](tr.rio("fa", 2))(fab(tr)) },
 			func(tr *tracer) rio[int] { return gAp[int](tr.rio("fa", 2))(fab(tr)) })
-	})
-	t.Run("ApFirst", func(t *testing.T) {
-		runBoth(t, true,
-			func(tr *tracer) rio[int] { return readerio.ApFirst[int](tr.rio("b", 2))(tr.rio("a", 1)) },
-			func(tr *tracer) rio[int] {
-				return INTA.ApFirst(gAp[int, int], gMap[int, pinFn], tr.rio("b", 2))(tr.rio("a", 1))
-			})
-		runBoth(t, true,
-			func(tr *tracer) rio[int] { return readerio.MonadApFirst(tr.rio("a", 1), tr.rio("b", 2)) },
-			func(tr *tracer) rio[int] {
-				return INTA.MonadApFirst(gMonadAp[int, int], gMonadMap[int, pinFn], tr.rio("a", 1), tr.rio("b", 2))
-			})
-	})
-	t.Run("ApSecond", func(t *testing.T) {
-		runBoth(t, true,
-			func(tr *tracer) rio[int] { return readerio.ApSecond[int](tr.rio("b", 2))(tr.rio("a", 1)) },
-			func(tr *tracer) rio[int] {
-				return INTA.ApSecond(gAp[int, int], gMap[int, pinFn], tr.rio("b", 2))(tr.rio("a", 1))
-			})
-		runBoth(t, true,
-			func(tr *tracer) rio[int] { return readerio.MonadApSecond(tr.rio("a", 1), tr.rio("b", 2)) },
-			func(tr *tracer) rio[int] {
-				return INTA.MonadApSecond(gMonadAp[int, int], gMonadMap[int, pinFn], tr.rio("a", 1), tr.rio("b", 2))
-			})
-	})
-}
-
-func TestFusedLaws_Do(t *testing.T) {
-	start := func(tr *tracer) rio[pinState] {
-		return gMap(func(x int) pinState { return pinState{X: x} })(tr.rio("s", 1))
-	}
-	kS := func(tr *tracer) func(pinState) rio[int] {
-		return func(s pinState) rio[int] { return tr.rio("k", s.X) }
-	}
-	t.Run("Bind", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[pinState] { return readerio.Bind(pinSetterFn(hotSetY), kS(tr))(start(tr)) },
-			func(tr *tracer) rio[pinState] {
-				return INTC.Bind(gChain[pinState, pinState], gMap[int, pinState], pinSetterFn(hotSetY), kS(tr))(start(tr))
-			})
-	})
-	t.Run("Let", func(t *testing.T) {
-		f := func(s pinState) int { return s.X * 2 }
-		runBoth(t, false,
-			func(tr *tracer) rio[pinState] { return readerio.Let[int](hotSetY, f)(start(tr)) },
-			func(tr *tracer) rio[pinState] { return INTF.Let(gMap[pinState, pinState], hotSetY, f)(start(tr)) })
-	})
-	t.Run("LetTo", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rio[pinState] { return readerio.LetTo[int](hotSetY, 9)(start(tr)) },
-			func(tr *tracer) rio[pinState] { return INTF.LetTo(gMap[pinState, pinState], hotSetY, 9)(start(tr)) })
-	})
-	t.Run("BindTo", func(t *testing.T) {
-		setter := func(x int) pinState { return pinState{Y: x} }
-		runBoth(t, false,
-			func(tr *tracer) rio[pinState] { return readerio.BindTo[int](setter)(tr.rio("a", 1)) },
-			func(tr *tracer) rio[pinState] { return INTC.BindTo(gMap[int, pinState], setter)(tr.rio("a", 1)) })
-	})
-	t.Run("ApS", func(t *testing.T) {
-		runBoth(t, true,
-			func(tr *tracer) rio[pinState] { return readerio.ApS(hotSetY, tr.rio("a", 2))(start(tr)) },
-			func(tr *tracer) rio[pinState] {
-				return INTA.ApS(gAp[pinState, int], gMap[pinState, func(int) pinState], hotSetY, tr.rio("a", 2))(start(tr))
-			})
 	})
 }
 

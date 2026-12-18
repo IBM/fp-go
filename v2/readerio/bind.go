@@ -17,8 +17,10 @@ package readerio
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/apply"
+	"github.com/IBM/fp-go/v2/internal/chain"
 	L "github.com/IBM/fp-go/v2/internal/common"
-	"github.com/IBM/fp-go/v2/io"
+	"github.com/IBM/fp-go/v2/internal/functor"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -87,16 +89,7 @@ func Bind[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) ReaderIO[R, T],
 ) func(ReaderIO[R, S1]) ReaderIO[R, S2] {
-	// fused: chain.Bind composes Chain, Map and a setter closure per run
-	return func(fa ReaderIO[R, S1]) ReaderIO[R, S2] {
-		return func(r R) IO[S2] {
-			fa := fa(r)
-			return func() S2 {
-				s1 := fa()
-				return setter(f(s1)(r)())(s1)
-			}
-		}
-	}
+	return chain.Bind(Chain[R, S1, S2], Map[R, T, S2], setter, f)
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
@@ -104,16 +97,7 @@ func Let[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) func(ReaderIO[R, S1]) ReaderIO[R, S2] {
-	// fused: functor.Let composes Map with a setter closure
-	return func(fa ReaderIO[R, S1]) ReaderIO[R, S2] {
-		return func(r R) IO[S2] {
-			fa := fa(r)
-			return func() S2 {
-				s1 := fa()
-				return setter(f(s1))(s1)
-			}
-		}
-	}
+	return functor.Let(Map[R, S1, S2], setter, f)
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -121,14 +105,14 @@ func LetTo[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) func(ReaderIO[R, S1]) ReaderIO[R, S2] {
-	return Map[R](setter(b))
+	return functor.LetTo(Map[R, S1, S2], setter, b)
 }
 
 // BindTo initializes a new state [S1] from a value [T]
 func BindTo[R, S1, T any](
 	setter func(T) S1,
 ) func(ReaderIO[R, T]) ReaderIO[R, S1] {
-	return Map[R](setter)
+	return chain.BindTo(Map[R, T, S1], setter)
 }
 
 // ApS attaches a value to a context [S1] to produce a context [S2] by considering
@@ -176,14 +160,7 @@ func ApS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderIO[R, T],
 ) func(ReaderIO[R, S1]) ReaderIO[R, S2] {
-	// fused: apply.ApS composes Ap and Map with a flipped setter closure;
-	// fs is applied to the environment before fa, like MonadAp(MonadMap(fs, ...), fa)
-	return func(fs ReaderIO[R, S1]) ReaderIO[R, S2] {
-		return func(r R) IO[S2] {
-			s1 := fs(r)
-			return io.ApS(setter, fa(r))(s1)
-		}
-	}
+	return apply.ApS(Ap[S2, R, T], Map[R, S1, func(T) S2], setter, fa)
 }
 
 // ApSL attaches a value to a context using a lens-based setter.

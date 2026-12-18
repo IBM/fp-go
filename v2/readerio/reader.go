@@ -97,6 +97,11 @@ import (
 	"time"
 
 	"github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/chain"
+	"github.com/IBM/fp-go/v2/internal/fromio"
+	"github.com/IBM/fp-go/v2/internal/fromreader"
+	"github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/reader"
 )
@@ -160,10 +165,7 @@ func FromLazy[R, A any](t Lazy[A]) ReaderIO[R, A] {
 //	readerIO := readerio.FromReader(reader)
 //	result := readerIO(config)() // Returns config.Port
 func FromReader[R, A any](r Reader[R, A]) ReaderIO[R, A] {
-	// the reader is applied when the environment is supplied, like readert.MonadFromReader
-	return func(e R) IO[A] {
-		return io.Of(r(e))
-	}
+	return readert.MonadFromReader[Reader[R, A], ReaderIO[R, A]](io.Of[A], r)
 }
 
 // MonadMap applies a function to the value inside a ReaderIO context.
@@ -227,14 +229,7 @@ func MonadMap[R, A, B any](fa ReaderIO[R, A], f func(A) B) ReaderIO[R, B] {
 //	replaced := readerio.MonadMapTo(logAndCompute, "done")
 //	result := replaced(config)() // Prints "Computing...", returns "done"
 func MonadMapTo[R, A, B any](fa ReaderIO[R, A], b B) ReaderIO[R, B] {
-	// fused: MonadMap with reader.Of costs a second closure
-	return func(r R) IO[B] {
-		fa := fa(r)
-		return func() B {
-			fa()
-			return b
-		}
-	}
+	return MonadMap(fa, reader.Of[A](b))
 }
 
 // Map creates a function that applies a transformation to a ReaderIO value.
@@ -295,9 +290,7 @@ func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
 //	    readerio.MapTo[Config, int]("complete"),
 //	)(config)() // Prints "Step executed", returns "complete"
 func MapTo[R, A, B any](b B) Operator[R, A, B] {
-	return func(fa ReaderIO[R, A]) ReaderIO[R, B] {
-		return MonadMapTo(fa, b)
-	}
+	return Map[R](reader.Of[A](b))
 }
 
 // MonadChain sequences two ReaderIO computations, where the second depends on the result of the first.
@@ -355,15 +348,7 @@ func MonadChain[R, A, B any](ma ReaderIO[R, A], f Kleisli[R, A, B]) ReaderIO[R, 
 //	})
 //	value := result(config)() // Returns 42, but logging happened
 func MonadChainFirst[R, A, B any](ma ReaderIO[R, A], f Kleisli[R, A, B]) ReaderIO[R, A] {
-	// fused: chain.MonadChainFirst builds a Map closure per run
-	return func(r R) IO[A] {
-		ma := ma(r)
-		return func() A {
-			a := ma()
-			f(a)(r)()
-			return a
-		}
-	}
+	return chain.MonadChainFirst(MonadChain, MonadMap, ma, f)
 }
 
 // MonadTap executes a side-effect computation but returns the original value.
@@ -445,9 +430,7 @@ func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
 //	    }),
 //	)(config)() // Returns 42
 func ChainFirst[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, A] {
-	return func(ma ReaderIO[R, A]) ReaderIO[R, A] {
-		return MonadChainFirst(ma, f)
-	}
+	return chain.ChainFirst(Chain[R, A, A], Map[R, B, A], f)
 }
 
 // Tap creates a function that executes a side-effect computation but returns the original value.
@@ -629,9 +612,7 @@ func Ap[B, R, A any](fa ReaderIO[R, A]) Operator[R, func(A) B, B] {
 //	config := Config{Port: 8080}
 //	result := rio(config)() // Returns Config{Port: 8080}
 func Ask[R any]() ReaderIO[R, R] {
-	return func(r R) IO[R] {
-		return io.Of(r)
-	}
+	return fromreader.Ask(FromReader[R, R])()
 }
 
 // Identity is the identity arrow of the ReaderIO category: it hands back the
@@ -687,7 +668,7 @@ func Identity[R any]() ReaderIO[R, R] {
 //	})
 //	result := rio(Config{Port: 8080})() // Returns 8080
 func Asks[R, A any](r Reader[R, A]) ReaderIO[R, A] {
-	return FromReader(r)
+	return fromreader.Asks(FromReader[R, A])(r)
 }
 
 // MonadChainIOK chains a ReaderIO with a function that returns an IO.
@@ -712,13 +693,7 @@ func Asks[R, A any](r Reader[R, A]) ReaderIO[R, A] {
 //	    return io.Of(n * 2)
 //	})
 func MonadChainIOK[R, A, B any](ma ReaderIO[R, A], f io.Kleisli[A, B]) ReaderIO[R, B] {
-	// direct closure: the fromio composition allocates an extra layer per call
-	return func(r R) IO[B] {
-		ma := ma(r)
-		return func() B {
-			return f(ma())()
-		}
-	}
+	return fromio.MonadChainIOK(MonadChain[R, A, B], FromIO[R, B], ma, f)
 }
 
 // MonadChainFirstIOK chains a ReaderIO with an IO-returning function but keeps the original value.
@@ -744,15 +719,7 @@ func MonadChainIOK[R, A, B any](ma ReaderIO[R, A], f io.Kleisli[A, B]) ReaderIO[
 //	})
 //	value := result(config)() // Returns 42
 func MonadChainFirstIOK[R, A, B any](ma ReaderIO[R, A], f io.Kleisli[A, B]) ReaderIO[R, A] {
-	// direct closure: the fromio composition allocates an extra layer per call
-	return func(r R) IO[A] {
-		fa := ma(r)
-		return func() A {
-			a := fa()
-			f(a)()
-			return a
-		}
-	}
+	return fromio.MonadChainFirstIOK(MonadChain[R, A, A], MonadMap[R, B, A], FromIO[R, B], ma, f)
 }
 
 // MonadTapIOK chains a ReaderIO with an IO-returning function but keeps the original value.
@@ -919,23 +886,23 @@ func Defer[R, A any](gen Lazy[ReaderIO[R, A]]) ReaderIO[R, A] {
 //	result1 := memoized(config)() // Computes the value
 //	result2 := memoized(config)() // Returns cached value (no recomputation)
 func Memoize[R, A any](rdr ReaderIO[R, A]) ReaderIO[R, A] {
-	// one heap object for the synchronization primitive and the cached value;
-	// the environment of the first executed IO is used, rdr is applied inside the IO
-	st := new(memoized[A])
-	return func(r R) IO[A] {
-		return func() A {
-			st.once.Do(func() {
-				st.result = rdr(r)()
-			})
-			return st.result
+	// synchronization primitives
+	var once sync.Once
+	var result A
+	// callback
+	gen := func(r R) func() {
+		return func() {
+			result = rdr(r)()
 		}
 	}
-}
-
-// memoized holds the state shared by the readers returned by Memoize.
-type memoized[A any] struct {
-	once   sync.Once
-	result A
+	// returns our memoized wrapper
+	return func(r R) IO[A] {
+		io := gen(r)
+		return func() A {
+			once.Do(io)
+			return result
+		}
+	}
 }
 
 // Flatten removes one level of nesting from a ReaderIO structure.
@@ -958,13 +925,7 @@ type memoized[A any] struct {
 //	flattened := readerio.Flatten(nested)
 //	result := flattened(config)() // Returns 42
 func Flatten[R, A any](mma ReaderIO[R, ReaderIO[R, A]]) ReaderIO[R, A] {
-	// fused: MonadChain with function.Identity calls the identity through a function value
-	return func(r R) IO[A] {
-		mma := mma(r)
-		return func() A {
-			return mma()(r)()
-		}
-	}
+	return MonadChain(mma, function.Identity[ReaderIO[R, A]])
 }
 
 // MonadFlap applies a value to a function wrapped in a ReaderIO.
@@ -987,13 +948,7 @@ func Flatten[R, A any](mma ReaderIO[R, ReaderIO[R, A]]) ReaderIO[R, A] {
 //	fabIO := readerio.Of[Config](N.Mul(2))
 //	result := readerio.MonadFlap(fabIO, 5)(config)() // Returns 10
 func MonadFlap[R, B, A any](fab ReaderIO[R, func(A) B], a A) ReaderIO[R, B] {
-	// fused: functor.MonadFlap builds a second closure
-	return func(r R) IO[B] {
-		fab := fab(r)
-		return func() B {
-			return fab()(a)
-		}
-	}
+	return functor.MonadFlap(MonadMap[R, func(A) B, B], fab, a)
 }
 
 // Flap creates a function that applies a value to a ReaderIO function.
@@ -1017,9 +972,7 @@ func MonadFlap[R, B, A any](fab ReaderIO[R, func(A) B], a A) ReaderIO[R, B] {
 //	    readerio.Flap[Config](5),
 //	)(config)() // Returns 10
 func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
-	return func(fab ReaderIO[R, func(A) B]) ReaderIO[R, B] {
-		return MonadFlap(fab, a)
-	}
+	return functor.Flap(Map[R, func(A) B, B], a)
 }
 
 // MonadChainReaderK chains a ReaderIO with a function that returns a Reader.
@@ -1045,13 +998,7 @@ func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
 //	    return func(c Config) int { return n + c.Value }
 //	})
 func MonadChainReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, A, B]) ReaderIO[R, B] {
-	// fused: fromreader.MonadChainReaderK builds a FromReader closure per run
-	return func(r R) IO[B] {
-		ma := ma(r)
-		return func() B {
-			return f(ma())(r)
-		}
-	}
+	return fromreader.MonadChainReaderK(MonadChain, FromReader, ma, f)
 }
 
 // ChainReaderK creates a function that chains a ReaderIO with a Reader-returning function.
@@ -1077,9 +1024,7 @@ func MonadChainReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, A, B]
 //	    }),
 //	)(config)()
 func ChainReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, B] {
-	return func(ma ReaderIO[R, A]) ReaderIO[R, B] {
-		return MonadChainReaderK(ma, f)
-	}
+	return fromreader.ChainReaderK(Chain, FromReader, f)
 }
 
 // MonadChainFirstReaderK chains a function that returns a Reader but keeps the original value.
@@ -1105,15 +1050,7 @@ func ChainReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, B] {
 //	})
 //	value := result(config)() // Returns 42
 func MonadChainFirstReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, A, B]) ReaderIO[R, A] {
-	// fused: fromreader.MonadChainFirstReaderK builds a FromReader closure per run
-	return func(r R) IO[A] {
-		ma := ma(r)
-		return func() A {
-			a := ma()
-			f(a)(r)
-			return a
-		}
-	}
+	return fromreader.MonadChainFirstReaderK(MonadChainFirst[R, A, B], FromReader[R, B], ma, f)
 }
 
 // ChainFirstReaderK creates a function that chains a Reader but keeps the original value.
@@ -1139,9 +1076,7 @@ func MonadChainFirstReaderK[R, A, B any](ma ReaderIO[R, A], f reader.Kleisli[R, 
 //	    }),
 //	)(config)() // Returns 42
 func ChainFirstReaderK[R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, A, A] {
-	return func(ma ReaderIO[R, A]) ReaderIO[R, A] {
-		return MonadChainFirstReaderK(ma, f)
-	}
+	return fromreader.ChainFirstReaderK(ChainFirst[R, A, B], FromReader[R, B], f)
 }
 
 // MonadTapReaderK chains a function that returns a Reader but keeps the original value.
@@ -1270,10 +1205,7 @@ func Read[A, R any](r R) func(ReaderIO[R, A]) IO[A] {
 //   - [Read]: Takes a pure value R and executes the ReaderIO immediately
 //   - [ReadIO]: Takes an IO[R] and chains the effects together
 func ReadIO[A, R any](r IO[R]) func(ReaderIO[R, A]) IO[A] {
-	return function.Flow2(
-		io.Chain[R, A],
-		Read[A](r),
-	)
+	return function.Flow2(io.Chain[R, A], Read[A](r))
 }
 
 // Delay creates an operator that delays execution of the ReaderIO computation by the specified duration.
@@ -1289,16 +1221,7 @@ func ReadIO[A, R any](r IO[R]) func(ReaderIO[R, A]) IO[A] {
 // Returns:
 //   - An Operator that wraps a ReaderIO with a time delay before execution
 func Delay[R, A any](delay time.Duration) Operator[R, A, A] {
-	// fused: reader.Map with io.Delay costs an operator closure and an indirect call
-	return func(fa ReaderIO[R, A]) ReaderIO[R, A] {
-		return func(r R) IO[A] {
-			ga := fa(r)
-			return func() A {
-				time.Sleep(delay)
-				return ga()
-			}
-		}
-	}
+	return reader.Map[R](io.Delay[A](delay))
 }
 
 // After creates an operator that delays execution of the ReaderIO computation until after the given timestamp.

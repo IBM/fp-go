@@ -19,16 +19,7 @@ func Bracket[
 		B,
 		A,
 		B,
-	](
-		Of[R, B],
-		MonadChain[R, A, B],
-		MonadChain[R, B, B],
-		MonadChain[R, ANY, B],
-
-		acquire,
-		use,
-		release,
-	)
+	](Of[R, B], MonadChain[R, A, B], MonadChain[R, B, B], MonadChain[R, ANY, B], acquire, use, release)
 }
 
 func WithResource[R, A, B, ANY any](
