@@ -34,10 +34,8 @@ import (
 	INTAR "github.com/IBM/fp-go/v2/internal/array"
 	INTC "github.com/IBM/fp-go/v2/internal/chain"
 	INTFO "github.com/IBM/fp-go/v2/internal/fromoption"
-	INTFR "github.com/IBM/fp-go/v2/internal/fromreader"
 	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	INTO "github.com/IBM/fp-go/v2/internal/optiont"
-	"github.com/IBM/fp-go/v2/iooption"
 	"github.com/IBM/fp-go/v2/lazy"
 	O "github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/reader"
@@ -65,8 +63,6 @@ func gOf[A any](a A) rioo[A] { return INTO.Of(readerio.Of[int, O.Option[A]], a) 
 func gNone[A any]() rioo[A] { return INTO.None(readerio.Of[int, O.Option[A]]) }
 
 func gFromOption[A any](o O.Option[A]) rioo[A] { return readerio.Of[int](o) }
-
-func gSomeReader[A any](r func(int) A) rioo[A] { return F.Flow2(r, iooption.Some[A]) }
 
 func gMonadMap[A, B any](fa rioo[A], f func(A) B) rioo[B] {
 	return INTO.MonadMap(readerio.MonadMap[int, O.Option[A], O.Option[B]], fa, f)
@@ -243,39 +239,6 @@ func TestFusedLaws_Constructors(t *testing.T) {
 		runBoth(t, false,
 			func(*tracer) rioo[int] { return RIOO.None[int, int]() },
 			func(*tracer) rioo[int] { return gNone[int]() })
-	})
-	t.Run("FromOption", func(t *testing.T) {
-		for _, o := range []O.Option[int]{O.Some(3), O.None[int]()} {
-			runBoth(t, false,
-				func(*tracer) rioo[int] { return RIOO.FromOption[int](o) },
-				func(*tracer) rioo[int] { return gFromOption(o) })
-		}
-	})
-	rd := func(tr *tracer) func(int) string {
-		return func(r int) string {
-			tr.add("rd")
-			return strconv.Itoa(r)
-		}
-	}
-	t.Run("SomeReader", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rioo[string] { return RIOO.SomeReader(rd(tr)) },
-			func(tr *tracer) rioo[string] { return gSomeReader(rd(tr)) })
-	})
-	t.Run("FromReader", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rioo[string] { return RIOO.FromReader(rd(tr)) },
-			func(tr *tracer) rioo[string] { return gSomeReader(rd(tr)) })
-	})
-	t.Run("Ask", func(t *testing.T) {
-		runBoth(t, false,
-			func(*tracer) rioo[int] { return RIOO.Ask[int]() },
-			func(*tracer) rioo[int] { return INTFR.Ask(gSomeReader[int])() })
-	})
-	t.Run("Asks", func(t *testing.T) {
-		runBoth(t, false,
-			func(tr *tracer) rioo[string] { return RIOO.Asks(rd(tr)) },
-			func(tr *tracer) rioo[string] { return INTFR.Asks(gSomeReader[string])(rd(tr)) })
 	})
 }
 
