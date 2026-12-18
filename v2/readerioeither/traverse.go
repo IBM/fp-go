@@ -17,6 +17,7 @@ package readerioeither
 
 import (
 	"github.com/IBM/fp-go/v2/either"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 	INTI "github.com/IBM/fp-go/v2/internal/iter"
 	"github.com/IBM/fp-go/v2/internal/parallel"
 	G "github.com/IBM/fp-go/v2/readerioeither/generic"
@@ -243,25 +244,11 @@ func identityReaderIOEither[R, E, A any](ma ReaderIOEither[R, E, A]) ReaderIOEit
 // traverseBuild applies f to every element when the traversal is built, like
 // the Ap fold it replaces; nil for an empty input.
 func traverseBuild[R, E, A, B any](as []A, f func(A) ReaderIOEither[R, E, B]) []ReaderIOEither[R, E, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderIOEither[R, E, B], len(as))
-	for i, a := range as {
-		fs[i] = f(a)
-	}
-	return fs
+	return INTA.MonadMap[[]A, []ReaderIOEither[R, E, B]](as, f)
 }
 
 func traverseBuildWithIndex[R, E, A, B any](as []A, f func(int, A) ReaderIOEither[R, E, B]) []ReaderIOEither[R, E, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderIOEither[R, E, B], len(as))
-	for i, a := range as {
-		fs[i] = f(i, a)
-	}
-	return fs
+	return INTA.MonadMapWithIndex[[]A, []ReaderIOEither[R, E, B]](as, f)
 }
 
 // sequenceArray applies every element reader to the environment when the

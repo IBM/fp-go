@@ -18,11 +18,11 @@ package readerioeither
 import (
 	"github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/parallel"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/ioeither"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readerio"
+	G "github.com/IBM/fp-go/v2/readerioeither/generic"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -95,25 +95,7 @@ func Bind[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) ReaderIOEither[R, E, T],
 ) Operator[R, E, S1, S2] {
-	// fused: chain.Bind composes Chain, Map and a setter closure per run
-	return func(fa ReaderIOEither[R, E, S1]) ReaderIOEither[R, E, S2] {
-		return func(r R) IOEither[E, S2] {
-			io1 := fa(r)
-			return func() Either[E, S2] {
-				es1 := io1()
-				s1, e := either.Unwrap(es1)
-				if either.IsLeft(es1) {
-					return either.Left[S2](e)
-				}
-				et := f(s1)(r)()
-				t, e := either.Unwrap(et)
-				if either.IsLeft(et) {
-					return either.Left[S2](e)
-				}
-				return either.Right[E](setter(t)(s1))
-			}
-		}
-	}
+	return G.Bind[ReaderIOEither[R, E, S1], ReaderIOEither[R, E, S2]](setter, f)
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
@@ -123,20 +105,7 @@ func Let[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[R, E, S1, S2] {
-	// fused: functor.Let composes Map with a setter closure
-	return func(fa ReaderIOEither[R, E, S1]) ReaderIOEither[R, E, S2] {
-		return func(r R) IOEither[E, S2] {
-			io1 := fa(r)
-			return func() Either[E, S2] {
-				es1 := io1()
-				s1, e := either.Unwrap(es1)
-				if either.IsLeft(es1) {
-					return either.Left[S2](e)
-				}
-				return either.Right[E](setter(f(s1))(s1))
-			}
-		}
-	}
+	return G.Let[ReaderIOEither[R, E, S1], ReaderIOEither[R, E, S2]](setter, f)
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -146,7 +115,7 @@ func LetTo[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[R, E, S1, S2] {
-	return Map[R, E](setter(b))
+	return G.LetTo[ReaderIOEither[R, E, S1], ReaderIOEither[R, E, S2]](setter, b)
 }
 
 // BindTo initializes a new state [S1] from a value [T]
@@ -155,7 +124,7 @@ func LetTo[R, E, S1, S2, T any](
 func BindTo[R, E, S1, T any](
 	creator func(T) S1,
 ) Operator[R, E, T, S1] {
-	return Map[R, E](creator)
+	return G.BindTo[ReaderIOEither[R, E, S1], ReaderIOEither[R, E, T]](creator)
 }
 
 // BindToP initializes a new state S1 from a value T using a Prism.
@@ -235,27 +204,7 @@ func ApS[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderIOEither[R, E, T],
 ) Operator[R, E, S1, S2] {
-	// fused: apply.ApS composes Ap and Map with a flipped setter closure;
-	// fs is applied to the environment before fa, fs runs on the calling
-	// goroutine, fa on a new one, the Left of fs wins
-	return func(fs ReaderIOEither[R, E, S1]) ReaderIOEither[R, E, S2] {
-		return func(r R) IOEither[E, S2] {
-			ios := fs(r)
-			iot := fa(r)
-			return func() Either[E, S2] {
-				es1, et := parallel.Run(ios, iot)
-				s1, e := either.Unwrap(es1)
-				if either.IsLeft(es1) {
-					return either.Left[S2](e)
-				}
-				t, e := either.Unwrap(et)
-				if either.IsLeft(et) {
-					return either.Left[S2](e)
-				}
-				return either.Right[E](setter(t)(s1))
-			}
-		}
-	}
+	return G.ApS[ReaderIOEither[R, E, func(T) S2], ReaderIOEither[R, E, S1], ReaderIOEither[R, E, S2]](setter, fa)
 }
 
 // ApSL attaches a value to a context using a lens-based setter.

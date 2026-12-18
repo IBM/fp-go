@@ -56,6 +56,7 @@ import (
 func WithResource[A, L, E, R, ANY any](onCreate ReaderIOEither[L, E, R], onRelease Kleisli[L, E, R, ANY]) Kleisli[L, E, Kleisli[L, E, R, A], A] {
 	return func(f func(R) ReaderIOEither[L, E, A]) ReaderIOEither[L, E, A] {
 		return func(l L) ioeither.IOEither[E, A] {
+			// dispatch to the generic implementation
 			return ioeither.WithResource[A](
 				onCreate(l),
 				func(r R) ioeither.IOEither[E, ANY] {

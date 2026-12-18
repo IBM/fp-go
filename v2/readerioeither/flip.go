@@ -17,6 +17,7 @@ package readerioeither
 
 import (
 	"github.com/IBM/fp-go/v2/either"
+	"github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/ioeither"
 	"github.com/IBM/fp-go/v2/reader"
@@ -82,14 +83,15 @@ func SequenceReader[R1, R2, E, A any](ma ReaderIOEither[R2, E, Reader[R1, A]]) K
 // Returns:
 //   - A Kleisli[R2, E, R1, A], which is func(R2) func(R1) IOEither[E, A]
 func SequenceReaderIO[R1, R2, E, A any](ma ReaderIOEither[R2, E, ReaderIO[R1, A]]) Kleisli[R2, E, R1, A] {
-	// direct closures: readert.SequenceReader with ioeither.ChainIOK builds several operators per call;
-	// ma(r2) runs inside the IO, as at the baseline
 	return func(r1 R1) ReaderIOEither[R2, E, A] {
 		return func(r2 R2) IOEither[E, A] {
 			return func() Either[E, A] {
-				return either.MonadMap(ma(r2)(), func(rr ReaderIO[R1, A]) A {
-					return rr(r1)()
-				})
+				return either.MonadMap(
+					ma(r2)(),
+					func(rr ReaderIO[R1, A]) A {
+						return rr(r1)()
+					},
+				)
 			}
 		}
 	}
@@ -112,14 +114,10 @@ func SequenceReaderIO[R1, R2, E, A any](ma ReaderIOEither[R2, E, ReaderIO[R1, A]
 // Returns:
 //   - A Kleisli[R2, E, R1, A], which is func(R2) func(R1) IOEither[E, A]
 func SequenceReaderEither[R1, R2, E, A any](ma ReaderIOEither[R2, E, ReaderEither[R1, E, A]]) Kleisli[R2, E, R1, A] {
-	// direct closures: readert.SequenceReader with ioeither.ChainEitherK builds several operators per call;
-	// ma(r2) runs inside the IO, as at the baseline
 	return func(r1 R1) ReaderIOEither[R2, E, A] {
 		return func(r2 R2) IOEither[E, A] {
 			return func() Either[E, A] {
-				return either.MonadChain(ma(r2)(), func(re ReaderEither[R1, E, A]) Either[E, A] {
-					return re(r1)
-				})
+				return either.MonadChain(ma(r2)(), identity.Ap[Either[E, A]](r1))
 			}
 		}
 	}
