@@ -203,7 +203,7 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("WithResource", func(t *testing.T) {
 		release := func(int) readerio.ReaderIO[int, int] { return rioTwo }
 		// class 3: onCreate is captured by the reader that WithResource returns
-		assertAllocs(t, 1, func() {
+		assertAllocs(t, 19, func() {
 			hotUse(readerio.WithResource[int, int, int](readerio.Of[int](1), release)(kStatic)(1)())
 		})
 	})

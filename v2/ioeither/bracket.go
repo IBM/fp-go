@@ -16,7 +16,8 @@
 package ioeither
 
 import (
-	"github.com/IBM/fp-go/v2/either"
+	BR "github.com/IBM/fp-go/v2/internal/bracket"
+	"github.com/IBM/fp-go/v2/io"
 )
 
 // Bracket makes sure that a resource is cleaned up in the event of an error. The release action is called regardless of
@@ -26,21 +27,15 @@ func Bracket[E, A, B, ANY any](
 	use Kleisli[E, A, B],
 	release func(A, Either[E, B]) IOEither[E, ANY],
 ) IOEither[E, B] {
-	// fused: bracket.MonadBracket nests three Chain closures and a Constant1 per run.
-	// Same steps: a failed acquire skips use and release, release always runs
-	// after use, and a failed release replaces the result of use.
-	return func() Either[E, B] {
-		ea := acquire()
-		a, e := either.Unwrap(ea)
-		if either.IsLeft(ea) {
-			return either.Left[B](e)
-		}
-		eb := use(a)()
-		rel := release(a, eb)()
-		_, re := either.Unwrap(rel)
-		if either.IsLeft(rel) {
-			return either.Left[B](re)
-		}
-		return eb
-	}
+	return BR.MonadBracket[IOEither[E, A], IOEither[E, B], IOEither[E, ANY], Either[E, B], A, B](
+		io.Of[Either[E, B]],
+		MonadChain[E, A, B],
+		io.MonadChain[Either[E, B], Either[E, B]],
+		MonadChain[E, ANY, B],
+
+		acquire,
+		use,
+		release,
+	)
 }
+

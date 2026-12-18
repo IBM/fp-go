@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/IBM/fp-go/v2/either"
+	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/parallel"
 	"github.com/IBM/fp-go/v2/io"
 	G "github.com/IBM/fp-go/v2/ioeither/generic"
@@ -507,30 +508,16 @@ func MonadFold[E, A, B any](ma IOEither[E, A], onLeft func(E) IO[B], onRight io.
 // It creates a resource, operates on it, and ensures the resource is released even if an error occurs.
 // If both the operation and the release fail, the error of the operation is reported.
 func WithResource[A, E, R, ANY any](onCreate IOEither[E, R], onRelease Kleisli[E, R, ANY]) Kleisli[E, Kleisli[E, R, A], A] {
-	return func(use Kleisli[E, R, A]) IOEither[E, A] {
-		return withResource(onCreate, onRelease, use)
-	}
-}
-
-// withResource is the fused body of [WithResource]: the same steps as
-// [Bracket] with a release that, after a failed operation, reports the error
-// of the operation instead of the error of the release.
-// fused: Bind13of3 over Bracket plus a MapLeft closure per run
-func withResource[A, E, R, ANY any](onCreate IOEither[E, R], onRelease Kleisli[E, R, ANY], use Kleisli[E, R, A]) IOEither[E, A] {
-	return func() Either[E, A] {
-		er := onCreate()
-		r, e := either.Unwrap(er)
-		if either.IsLeft(er) {
-			return either.Left[A](e)
+	// after a failed operation a release error is replaced by the error of the operation
+	release := func(r R, res Either[E, A]) IOEither[E, ANY] {
+		rel := onRelease(r)
+		if either.IsRight(res) {
+			return rel
 		}
-		res := use(r)()
-		rel := onRelease(r)()
-		_, re := either.Unwrap(rel)
-		if either.IsLeft(rel) && either.IsRight(res) {
-			return either.Left[A](re)
-		}
-		return res
+		_, e := either.Unwrap(res)
+		return MonadMapLeft(rel, func(E) E { return e })
 	}
+	return function.Bind13of3(Bracket[E, R, A, ANY])(onCreate, release)
 }
 
 // Swap exchanges the error and success type parameters of an [IOEither]
