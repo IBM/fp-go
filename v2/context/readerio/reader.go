@@ -682,7 +682,6 @@ func ReadIO[A any](r IO[context.Context]) func(ReaderIO[A]) IO[A] {
 //	)
 func Local[A, R any](f pair.Kleisli[context.CancelFunc, R, context.Context]) RIO.Kleisli[R, ReaderIO[A], A] {
 	return func(rr ReaderIO[A]) RIO.ReaderIO[R, A] {
-		// direct closure: a runCancel helper adds a closure per call
 		return func(r R) IO[A] {
 			return func() A {
 				otherCancel, otherCtx := pair.Unpack(f(r))
@@ -746,7 +745,6 @@ func Local[A, R any](f pair.Kleisli[context.CancelFunc, R, context.Context]) RIO
 //	)
 //	data := result(t.Context())()  // Returns Data{Value: "quick"}
 func WithTimeout[A any](timeout time.Duration) Operator[A, A] {
-	// direct closure: a shared withCancel helper captures an extra function value
 	return Local[A](func(ctx context.Context) ContextCancel {
 		newCtx, cancelFct := context.WithTimeout(ctx, timeout)
 		return pair.MakePair(cancelFct, newCtx)
