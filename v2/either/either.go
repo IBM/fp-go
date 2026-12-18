@@ -360,7 +360,11 @@ func TryCatch[FE func(error) E, E, A any](val A, err error, onThrow FE) Either[E
 //	result := either.TryCatchError(42, nil) // Right(42)
 //	result := either.TryCatchError(0, errors.New("fail")) // Left(error)
 func TryCatchError[A any](val A, err error) Either[error, A] {
-	return TryCatch(val, err, F.Identity[error])
+	// fused: no onThrow indirection, so Eitherize* bodies stay tiny
+	if err != nil {
+		return Left[A](err)
+	}
+	return Right[error](val)
 }
 
 // Wrap converts an idiomatic Go (value, error) tuple into an Either[error, A].

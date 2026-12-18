@@ -106,7 +106,20 @@ func TraverseArrayWithIndex[A, B any](f func(int, A) Option[B]) Kleisli[[]A, []B
 //
 //go:inline
 func SequenceArrayG[GA ~[]A, GOA ~[]Option[A], A any](ma GOA) Option[GA] {
-	return common.OptionSequenceArrayG[GA](ma)
+	// fused: one pass into a pre-sized slice without an Identity Kleisli closure;
+	// same semantics as TraverseArrayG(Identity): Some(nil) for empty input
+	if len(ma) == 0 {
+		return Some(GA(nil))
+	}
+	as := make(GA, len(ma))
+	for i, m := range ma {
+		a, ok := Unwrap(m)
+		if !ok {
+			return None[GA]()
+		}
+		as[i] = a
+	}
+	return Some(as)
 }
 
 // SequenceArray converts an array of Options into an Option of an array.
@@ -121,7 +134,7 @@ func SequenceArrayG[GA ~[]A, GOA ~[]Option[A], A any](ma GOA) Option[GA] {
 //
 //go:inline
 func SequenceArray[A any](ma []Option[A]) Option[[]A] {
-	return common.OptionSequenceArray(ma)
+	return SequenceArrayG[[]A](ma)
 }
 
 // CompactArrayG filters an array of Options, keeping only the Some values and discarding None values.

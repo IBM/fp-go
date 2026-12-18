@@ -877,7 +877,9 @@ func MonadAlt[E, A any](first SeqEither[E, A], second lazy.Lazy[SeqEither[E, A]]
 
 // Alt returns a function that provides an alternative [SeqEither] computation if the first one fails
 func Alt[E, A any](second lazy.Lazy[SeqEither[E, A]]) Operator[E, A, A] {
-	return function.Bind2nd(MonadAlt[E, A], second)
+	return func(first SeqEither[E, A]) SeqEither[E, A] {
+		return MonadAlt(first, second)
+	}
 }
 
 // MonadFlap applies a value to a function wrapped in an [SeqEither]

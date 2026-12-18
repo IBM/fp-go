@@ -112,7 +112,20 @@ func TraverseArrayWithIndex[E, A, B any](f func(int, A) Either[E, B]) Kleisli[E,
 //
 //go:inline
 func SequenceArrayG[GA ~[]A, GOA ~[]Either[E, A], E, A any](ma GOA) Either[E, GA] {
-	return TraverseArrayG[GOA, GA](F.Identity[Either[E, A]])(ma)
+	// fused: one pass into a pre-sized slice without an Identity Kleisli closure;
+	// same semantics as TraverseArrayG(Identity): nil for empty input, first Left wins
+	if len(ma) == 0 {
+		return Right[E](GA(nil))
+	}
+	as := make(GA, len(ma))
+	for i, m := range ma {
+		a, e := Unwrap(m)
+		if IsLeft(m) {
+			return Left[GA](e)
+		}
+		as[i] = a
+	}
+	return Right[E](as)
 }
 
 // SequenceArray converts a homogeneous sequence of Either into an Either of sequence.

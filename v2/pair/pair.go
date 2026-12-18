@@ -16,7 +16,6 @@
 package pair
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/tuple"
 )
 
@@ -59,7 +58,9 @@ func FromTuple[A, B any](t Tuple2[A, B]) Pair[A, B] {
 //
 //go:inline
 func FromHead[B, A any](a A) Kleisli[A, B, B] {
-	return F.Bind1st(MakePair[A, B], a)
+	return func(b B) Pair[A, B] {
+		return MakePair(a, b)
+	}
 }
 
 // FromTail creates a function that constructs a [Pair] from a given tail value.
@@ -76,7 +77,9 @@ func FromHead[B, A any](a A) Kleisli[A, B, B] {
 //
 //go:inline
 func FromTail[A, B any](b B) Kleisli[A, A, B] {
-	return F.Bind2nd(MakePair[A, B], b)
+	return func(a A) Pair[A, B] {
+		return MakePair(a, b)
+	}
 }
 
 // ToTuple creates a [Tuple2] from a [Pair].
@@ -235,7 +238,9 @@ func Map[A, B, B1 any](f func(B) B1) Operator[A, B, B1] {
 //
 //go:inline
 func MapHead[B, A, A1 any](f func(A) A1) func(Pair[A, B]) Pair[A1, B] {
-	return F.Bind2nd(MonadMapHead[B, A, A1], f)
+	return func(fa Pair[A, B]) Pair[A1, B] {
+		return MonadMapHead(fa, f)
+	}
 }
 
 // MapTail returns a function that maps over the tail value of a pair.
@@ -249,7 +254,9 @@ func MapHead[B, A, A1 any](f func(A) A1) func(Pair[A, B]) Pair[A1, B] {
 //
 //go:inline
 func MapTail[A, B, B1 any](f func(B) B1) Operator[A, B, B1] {
-	return F.Bind2nd(MonadMapTail[A, B, B1], f)
+	return func(fa Pair[A, B]) Pair[A, B1] {
+		return MonadMapTail(fa, f)
+	}
 }
 
 // BiMap returns a function that maps over both values of a pair.
@@ -266,7 +273,9 @@ func MapTail[A, B, B1 any](f func(B) B1) Operator[A, B, B1] {
 //
 //go:inline
 func BiMap[A, B, A1, B1 any](f func(A) A1, g func(B) B1) func(Pair[A, B]) Pair[A1, B1] {
-	return F.Bind23of3(MonadBiMap[A, B, A1, B1])(f, g)
+	return func(fa Pair[A, B]) Pair[A1, B1] {
+		return MonadBiMap(fa, f, g)
+	}
 }
 
 // MonadChainHead chains a function over the head value, combining tail values using a semigroup.
@@ -343,7 +352,9 @@ func MonadChain[A, B, B1 any](sg Semigroup[A], fa Pair[A, B], f Kleisli[A, B, B1
 //
 //go:inline
 func ChainHead[B, A, A1 any](sg Semigroup[B], f func(A) Pair[A1, B]) func(Pair[A, B]) Pair[A1, B] {
-	return F.Bind13of3(MonadChainHead[B, A, A1])(sg, f)
+	return func(fa Pair[A, B]) Pair[A1, B] {
+		return MonadChainHead(sg, fa, f)
+	}
 }
 
 // ChainTail returns a function that chains over the tail value.
@@ -362,7 +373,9 @@ func ChainHead[B, A, A1 any](sg Semigroup[B], f func(A) Pair[A1, B]) func(Pair[A
 //
 //go:inline
 func ChainTail[A, B, B1 any](sg Semigroup[A], f Kleisli[A, B, B1]) Operator[A, B, B1] {
-	return F.Bind13of3(MonadChainTail[A, B, B1])(sg, f)
+	return func(fb Pair[A, B]) Pair[A, B1] {
+		return MonadChainTail(sg, fb, f)
+	}
 }
 
 // Chain returns a function that chains over the tail value (alias for ChainTail).
@@ -453,7 +466,9 @@ func MonadAp[A, B, B1 any](sg Semigroup[A], faa Pair[A, func(B) B1], fa Pair[A, 
 //
 //go:inline
 func ApHead[B, A, A1 any](sg Semigroup[B], fa Pair[A, B]) func(Pair[func(A) A1, B]) Pair[A1, B] {
-	return F.Bind13of3(MonadApHead[B, A, A1])(sg, fa)
+	return func(faa Pair[func(A) A1, B]) Pair[A1, B] {
+		return MonadApHead(sg, faa, fa)
+	}
 }
 
 // ApTail returns a function that applies a function in a pair to a value in a pair,
@@ -471,7 +486,9 @@ func ApHead[B, A, A1 any](sg Semigroup[B], fa Pair[A, B]) func(Pair[func(A) A1, 
 //
 //go:inline
 func ApTail[A, B, B1 any](sg Semigroup[A], fb Pair[A, B]) Operator[A, func(B) B1, B1] {
-	return F.Bind13of3(MonadApTail[A, B, B1])(sg, fb)
+	return func(fbb Pair[A, func(B) B1]) Pair[A, B1] {
+		return MonadApTail(sg, fbb, fb)
+	}
 }
 
 // Ap returns a function that applies a function in a pair to a value in a pair,
@@ -555,7 +572,10 @@ func Unpaired[F ~func(Pair[T1, T2]) R, T1, T2, R any](f F) func(T1, T2) R {
 //
 //go:inline
 func Merge[FCT ~func(B) func(A) R, A, B, R any](f FCT) func(Pair[A, B]) R {
-	return Paired(F.Uncurry2(F.Flip(f)))
+	// fused: Paired(Uncurry2(Flip(f))) builds three closures
+	return func(p Pair[A, B]) R {
+		return f(Tail(p))(Head(p))
+	}
 }
 
 // Zero returns the zero value of a [Pair], which is a Pair with zero values for both head and tail.
