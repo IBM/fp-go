@@ -16,7 +16,6 @@
 package readerresult
 
 import (
-	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/idiomatic/result"
 )
 
@@ -77,7 +76,9 @@ func MonadChainFirstLeft[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, error,
 //
 //go:inline
 func ChainFirstLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
-	return function.Bind2nd(MonadChainFirstLeft[R, A, B], f)
+	return func(ma ReaderResult[R, A]) ReaderResult[R, A] {
+		return MonadChainFirstLeft(ma, f)
+	}
 }
 
 // MonadTapLeft is an alias for MonadChainFirstLeft.

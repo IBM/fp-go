@@ -16,8 +16,6 @@
 package readerioresult
 
 import (
-	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
-	"github.com/IBM/fp-go/v2/internal/readert"
 	"github.com/IBM/fp-go/v2/reader"
 )
 
@@ -76,10 +74,21 @@ import (
 //	result, err := sequenced(db)(cfg)()
 //	// result: "Query on localhost:5432 with timeout 30"
 func Sequence[R1, R2, A any](ma ReaderIOResult[R2, ReaderIOResult[R1, A]]) reader.Kleisli[R2, R1, IOResult[A]] {
-	return readert.Sequence(
-		ioresult.Chain,
-		ma,
-	)
+	// fused: readert.Sequence builds an identity.Ap and an ioresult.Chain closure per run;
+	// ma is applied to r2 eagerly, the inner computation to r1 when the IO runs
+	return func(r1 R1) ReaderIOResult[R2, A] {
+		return func(r2 R2) IOResult[A] {
+			io := ma(r2)
+			return func() (A, error) {
+				inner, err := io()
+				if err != nil {
+					var a A
+					return a, err
+				}
+				return inner(r1)()
+			}
+		}
+	}
 }
 
 // SequenceReader swaps the order of environment parameters when the inner computation is a pure Reader.
@@ -126,10 +135,20 @@ func Sequence[R1, R2, A any](ma ReaderIOResult[R2, ReaderIOResult[R1, A]]) reade
 //	result, err := sequenced(cfg)(10)()
 //	// result: 50, err: nil
 func SequenceReader[R1, R2, A any](ma ReaderIOResult[R2, Reader[R1, A]]) reader.Kleisli[R2, R1, IOResult[A]] {
-	return readert.SequenceReader(
-		ioresult.Map,
-		ma,
-	)
+	// fused: readert.SequenceReader builds an identity.Ap and an ioresult.Map closure per run
+	return func(r1 R1) ReaderIOResult[R2, A] {
+		return func(r2 R2) IOResult[A] {
+			io := ma(r2)
+			return func() (A, error) {
+				inner, err := io()
+				if err != nil {
+					var a A
+					return a, err
+				}
+				return inner(r1), nil
+			}
+		}
+	}
 }
 
 // Traverse transforms a ReaderIOResult computation by applying a Kleisli arrow that introduces
@@ -190,11 +209,23 @@ func SequenceReader[R1, R2, A any](ma ReaderIOResult[R2, Reader[R1, A]]) reader.
 func Traverse[R2, R1, A, B any](
 	f Kleisli[R1, A, B],
 ) func(ReaderIOResult[R2, A]) Kleisli[R2, R1, B] {
-	return readert.Traverse[ReaderIOResult[R2, A]](
-		ioresult.Map,
-		ioresult.Chain,
-		f,
-	)
+	// fused: readert.Traverse composes Flow3, Bind and identity.Ap closures per run;
+	// rr is applied to r2 eagerly, f(a) and its application to r1 when the IO runs
+	return func(rr ReaderIOResult[R2, A]) Kleisli[R2, R1, B] {
+		return func(r1 R1) ReaderIOResult[R2, B] {
+			return func(r2 R2) IOResult[B] {
+				io := rr(r2)
+				return func() (B, error) {
+					a, err := io()
+					if err != nil {
+						var b B
+						return b, err
+					}
+					return f(a)(r1)()
+				}
+			}
+		}
+	}
 }
 
 // TraverseReader transforms a ReaderIOResult computation by applying a Reader-based Kleisli arrow,
@@ -253,9 +284,20 @@ func Traverse[R2, R1, A, B any](
 func TraverseReader[R2, R1, A, B any](
 	f reader.Kleisli[R1, A, B],
 ) func(ReaderIOResult[R2, A]) Kleisli[R2, R1, B] {
-	return readert.TraverseReader[ReaderIOResult[R2, A]](
-		ioresult.Map,
-		ioresult.Map,
-		f,
-	)
+	// fused: readert.TraverseReader composes Flow3, Bind and identity.Ap closures per run
+	return func(rr ReaderIOResult[R2, A]) Kleisli[R2, R1, B] {
+		return func(r1 R1) ReaderIOResult[R2, B] {
+			return func(r2 R2) IOResult[B] {
+				io := rr(r2)
+				return func() (B, error) {
+					a, err := io()
+					if err != nil {
+						var b B
+						return b, err
+					}
+					return f(a)(r1), nil
+				}
+			}
+		}
+	}
 }

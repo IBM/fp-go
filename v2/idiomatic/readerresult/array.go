@@ -15,10 +15,7 @@
 
 package readerresult
 
-import (
-	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/array"
-)
+import "github.com/IBM/fp-go/v2/idiomatic/result"
 
 // TraverseArray applies a ReaderResult-returning function to each element of an array,
 // collecting the results. If any element fails, the entire operation fails with the first error.
@@ -34,26 +31,16 @@ import (
 //
 //go:inline
 func TraverseArray[R, A, B any](f Kleisli[R, A, B]) Kleisli[R, []A, []B] {
-	return array.Traverse[[]A](
-		Of[R, []B],
-		Map[R, []B, func(B) []B],
-		Ap[[]B, R, B],
-
-		f,
-	)
+	return func(as []A) ReaderResult[R, []B] {
+		return MonadTraverseArray(as, f)
+	}
 }
 
 // For an empty input array the resulting array is nil, the canonical empty array.
 //
 //go:inline
 func MonadTraverseArray[R, A, B any](as []A, f Kleisli[R, A, B]) ReaderResult[R, []B] {
-	return array.MonadTraverse(
-		Of[R, []B],
-		Map[R, []B, func(B) []B],
-		Ap[[]B, R, B],
-		as,
-		f,
-	)
+	return sequenceArray(traverseBuild(as, f))
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the function also receives the element's index.
@@ -71,13 +58,9 @@ func MonadTraverseArray[R, A, B any](as []A, f Kleisli[R, A, B]) ReaderResult[R,
 //
 //go:inline
 func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderResult[R, B]) Kleisli[R, []A, []B] {
-	return array.TraverseWithIndex[[]A](
-		Of[R, []B],
-		Map[R, []B, func(B) []B],
-		Ap[[]B, R, B],
-
-		f,
-	)
+	return func(as []A) ReaderResult[R, []B] {
+		return sequenceArray(traverseBuildWithIndex(as, f))
+	}
 }
 
 // SequenceArray converts an array of ReaderResult values into a single ReaderResult of an array.
@@ -98,5 +81,60 @@ func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderResult[R, B]) Klei
 //
 //go:inline
 func SequenceArray[R, A any](ma []ReaderResult[R, A]) ReaderResult[R, []A] {
-	return MonadTraverseArray(ma, F.Identity[ReaderResult[R, A]])
+	return sequenceArray(copyArray(ma))
+}
+
+// traverseBuild applies f to every element when the traversal is built, like
+// the Ap fold it replaces; nil for an empty input.
+func traverseBuild[R, A, B any](as []A, f Kleisli[R, A, B]) []ReaderResult[R, B] {
+	if len(as) == 0 {
+		return nil
+	}
+	fs := make([]ReaderResult[R, B], len(as))
+	for i, a := range as {
+		fs[i] = f(a)
+	}
+	return fs
+}
+
+func traverseBuildWithIndex[R, A, B any](as []A, f func(int, A) ReaderResult[R, B]) []ReaderResult[R, B] {
+	if len(as) == 0 {
+		return nil
+	}
+	fs := make([]ReaderResult[R, B], len(as))
+	for i, a := range as {
+		fs[i] = f(i, a)
+	}
+	return fs
+}
+
+// copyArray snapshots the input when the sequence is built, like the Ap fold
+// it replaces, so that later changes to the input do not leak into it.
+func copyArray[R, A any](ma []ReaderResult[R, A]) []ReaderResult[R, A] {
+	if len(ma) == 0 {
+		return nil
+	}
+	fs := make([]ReaderResult[R, A], len(ma))
+	copy(fs, ma)
+	return fs
+}
+
+// sequenceArray runs the readers from left to right and stops at the first
+// error, like the sequential Ap fold it replaces; nil for an empty input.
+// fused: the Ap fold costs a Map and an Ap closure and append growth per element
+func sequenceArray[R, B any](fs []ReaderResult[R, B]) ReaderResult[R, []B] {
+	if len(fs) == 0 {
+		return func(R) ([]B, error) { return nil, nil }
+	}
+	return func(r R) ([]B, error) {
+		out := make([]B, len(fs))
+		for i, f := range fs {
+			b, err := f(r)
+			if err != nil {
+				return result.Left[[]B](err)
+			}
+			out[i] = b
+		}
+		return out, nil
+	}
 }
