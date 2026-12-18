@@ -24,7 +24,6 @@ func Bracket[A, B, ANY any](
 	use Kleisli[A, B],
 	release func(B, error) func(A) IOResult[ANY],
 ) IOResult[B] {
-	// direct closure: the MonadChain/foldK composition allocates per run
 	return func() (B, error) {
 		a, aerr := acquire()
 		if aerr != nil {

@@ -16,58 +16,33 @@
 package ioresult
 
 import (
-	"github.com/IBM/fp-go/v2/idiomatic/result"
+	"github.com/IBM/fp-go/v2/internal/apply"
 )
 
 // MonadApFirst combines two effectful actions, keeping only the result of the first.
 //
 //go:inline
 func MonadApFirst[A, B any](first IOResult[A], second IOResult[B]) IOResult[A] {
-	// fused: apply.MonadApFirst builds a Map closure and a curried Constant1 per run;
-	// like the parallel Ap, first runs on a new goroutine, second on the calling one, the error of first wins
-	return func() (A, error) {
-		a, aerr, _, berr := runPar(first, second)
-		if aerr != nil {
-			return result.Left[A](aerr)
-		}
-		if berr != nil {
-			return result.Left[A](berr)
-		}
-		return result.Of(a)
-	}
+	return apply.MonadApFirst(MonadAp[A, B], MonadMap[A, func(B) A], first, second)
 }
 
 // ApFirst combines two effectful actions, keeping only the result of the first.
 //
 //go:inline
 func ApFirst[A, B any](second IOResult[B]) Operator[A, A] {
-	return func(first IOResult[A]) IOResult[A] {
-		return MonadApFirst(first, second)
-	}
+	return apply.ApFirst(Ap[A, B], Map[A, func(B) A], second)
 }
 
 // MonadApSecond combines two effectful actions, keeping only the result of the second.
 //
 //go:inline
 func MonadApSecond[A, B any](first IOResult[A], second IOResult[B]) IOResult[B] {
-	// fused: see MonadApFirst
-	return func() (B, error) {
-		_, aerr, b, berr := runPar(first, second)
-		if aerr != nil {
-			return result.Left[B](aerr)
-		}
-		if berr != nil {
-			return result.Left[B](berr)
-		}
-		return result.Of(b)
-	}
+	return apply.MonadApSecond(MonadAp[B, B], MonadMap[A, func(B) B], first, second)
 }
 
 // ApSecond combines two effectful actions, keeping only the result of the second.
 //
 //go:inline
 func ApSecond[A, B any](second IOResult[B]) Operator[A, B] {
-	return func(first IOResult[A]) IOResult[B] {
-		return MonadApSecond(first, second)
-	}
+	return apply.ApSecond(Ap[B, B], Map[A, func(B) B], second)
 }

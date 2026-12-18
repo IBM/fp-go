@@ -22,6 +22,9 @@ import (
 	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/idiomatic/result"
+	"github.com/IBM/fp-go/v2/internal/chain"
+	"github.com/IBM/fp-go/v2/internal/fromio"
+	"github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/io"
 	RES "github.com/IBM/fp-go/v2/result"
 )
@@ -134,14 +137,7 @@ func ChainOptionK[A, B any](onNone Lazy[error]) func(func(A) (B, bool)) Operator
 // MonadChainIOK chains an IO kleisli function to an IOResult.
 // If the IOResult fails, the function is not executed. Otherwise, the IO is executed and wrapped.
 func MonadChainIOK[A, B any](ma IOResult[A], f io.Kleisli[A, B]) IOResult[B] {
-	// fused: fromio.MonadChainIOK composes f with FromIO per run
-	return func() (B, error) {
-		a, err := ma()
-		if err != nil {
-			return result.Left[B](err)
-		}
-		return result.Of(f(a)())
-	}
+	return fromio.MonadChainIOK(MonadChain[A, B], FromIO[B], ma, f)
 }
 
 // ChainIOK returns an operator that chains an IO kleisli function to an IOResult.
@@ -149,9 +145,7 @@ func MonadChainIOK[A, B any](ma IOResult[A], f io.Kleisli[A, B]) IOResult[B] {
 //
 //go:inline
 func ChainIOK[A, B any](f io.Kleisli[A, B]) Operator[A, B] {
-	return func(ma IOResult[A]) IOResult[B] {
-		return MonadChainIOK(ma, f)
-	}
+	return fromio.ChainIOK(Chain[A, B], FromIO[B], f)
 }
 
 // ChainLazyK returns an operator that chains a lazy computation to an IOResult.
@@ -203,14 +197,7 @@ func Map[A, B any](f func(A) B) Operator[A, B] {
 //
 //go:inline
 func MonadMapTo[A, B any](fa IOResult[A], b B) IOResult[B] {
-	// fused: MonadMap with function.Constant1 costs a second closure
-	return func() (B, error) {
-		_, err := fa()
-		if err != nil {
-			return result.Left[B](err)
-		}
-		return result.Of(b)
-	}
+	return MonadMap(fa, function.Constant1[A](b))
 }
 
 // MapTo returns an operator that replaces the value with a constant.
@@ -218,9 +205,7 @@ func MonadMapTo[A, B any](fa IOResult[A], b B) IOResult[B] {
 //
 //go:inline
 func MapTo[A, B any](b B) Operator[A, B] {
-	return func(fa IOResult[A]) IOResult[B] {
-		return MonadMapTo(fa, b)
-	}
+	return function.Bind2nd(MonadMapTo[A, B], b)
 }
 
 // MonadChain chains a kleisli function that depends on the current value.
@@ -262,9 +247,7 @@ func MonadChainEitherK[A, B any](ma IOResult[A], f either.Kleisli[error, A, B]) 
 //
 //go:inline
 func ChainEitherK[A, B any](f either.Kleisli[error, A, B]) Operator[A, B] {
-	return func(ma IOResult[A]) IOResult[B] {
-		return MonadChainEitherK(ma, f)
-	}
+	return function.Bind2nd(MonadChainEitherK[A, B], f)
 }
 
 // MonadChainResultK chains a function that returns a (value, error) tuple.
@@ -284,9 +267,7 @@ func MonadChainResultK[A, B any](ma IOResult[A], f result.Kleisli[A, B]) IOResul
 //
 //go:inline
 func ChainResultK[A, B any](f result.Kleisli[A, B]) Operator[A, B] {
-	return func(ma IOResult[A]) IOResult[B] {
-		return MonadChainResultK(ma, f)
-	}
+	return function.Bind2nd(MonadChainResultK[A, B], f)
 }
 
 // MonadAp applies a function wrapped in IOResult to a value wrapped in IOResult.
@@ -395,32 +376,25 @@ func ApSeq[B, A any](ma IOResult[A]) func(IOResult[func(A) B]) IOResult[B] {
 //
 //go:inline
 func Flatten[A any](mma IOResult[IOResult[A]]) IOResult[A] {
-	// fused: MonadChain with function.Identity costs an instantiated generic function value
-	return func() (A, error) {
-		ma, err := mma()
-		if err != nil {
-			return result.Left[A](err)
-		}
-		return ma()
-	}
-}
-
-// memoState is the shared state of a Memoize'd computation.
-type memoState[A any] struct {
-	once sync.Once
-	a    A
-	err  error
+	return MonadChain(mma, function.Identity[IOResult[A]])
 }
 
 // Memoize caches the result of an IOResult so it only executes once.
 // Subsequent calls return the cached result without re-executing the computation.
 func Memoize[A any](ma IOResult[A]) IOResult[A] {
 	// sync.Once instead of sync.OnceValues: OnceValues re-panics on every later call if ma panics
-	// fused: the once and the result in one heap object instead of three captured variables and a callback
-	s := new(memoState[A])
+	// synchronization primitives
+	var once sync.Once
+	var fa A
+	var faerr error
+	// callback
+	gen := func() {
+		fa, faerr = ma()
+	}
+	// returns our memoized wrapper
 	return func() (A, error) {
-		s.once.Do(func() { s.a, s.err = ma() })
-		return s.a, s.err
+		once.Do(gen)
+		return fa, faerr
 	}
 }
 
@@ -441,9 +415,7 @@ func MonadMapLeft[A any](fa IOResult[A], f Endomorphism[error]) IOResult[A] {
 //
 //go:inline
 func MapLeft[A any](f Endomorphism[error]) Operator[A, A] {
-	return func(fa IOResult[A]) IOResult[A] {
-		return MonadMapLeft(fa, f)
-	}
+	return function.Bind2nd(MonadMapLeft[A], f)
 }
 
 // MonadBiMap transforms both the error (left) and success (right) values.
@@ -462,9 +434,7 @@ func MonadBiMap[A, B any](fa IOResult[A], f Endomorphism[error], g func(A) B) IO
 //
 //go:inline
 func BiMap[A, B any](f Endomorphism[error], g func(A) B) Operator[A, B] {
-	return func(fa IOResult[A]) IOResult[B] {
-		return MonadBiMap(fa, f, g)
-	}
+	return function.Bind23of3(MonadBiMap[A, B])(f, g)
 }
 
 // Fold returns a function that handles both error and success cases, converting to IO.
@@ -472,9 +442,7 @@ func BiMap[A, B any](f Endomorphism[error], g func(A) B) Operator[A, B] {
 //
 //go:inline
 func Fold[A, B any](onLeft func(error) IO[B], onRight io.Kleisli[A, B]) func(IOResult[A]) IO[B] {
-	return func(ma IOResult[A]) IO[B] {
-		return MonadFold(ma, onLeft, onRight)
-	}
+	return function.Bind23of3(MonadFold[A, B])(onLeft, onRight)
 }
 
 // GetOrElse extracts the value from an IOResult, using a default IO for error cases.
@@ -496,14 +464,7 @@ func GetOrElse[A any](onLeft func(error) IO[A]) func(IOResult[A]) IO[A] {
 //
 //go:inline
 func MonadChainTo[A, B any](fa IOResult[A], fb IOResult[B]) IOResult[B] {
-	// fused: MonadChain with function.Constant1 costs a second closure
-	return func() (B, error) {
-		_, err := fa()
-		if err != nil {
-			return result.Left[B](err)
-		}
-		return fb()
-	}
+	return MonadChain(fa, function.Constant1[A](fb))
 }
 
 // ChainTo returns an operator that sequences two computations, keeping only the second result.
@@ -511,26 +472,13 @@ func MonadChainTo[A, B any](fa IOResult[A], fb IOResult[B]) IOResult[B] {
 //
 //go:inline
 func ChainTo[A, B any](fb IOResult[B]) Operator[A, B] {
-	return func(fa IOResult[A]) IOResult[B] {
-		return MonadChainTo(fa, fb)
-	}
+	return function.Bind2nd(MonadChainTo[A, B], fb)
 }
 
 // MonadChainFirst chains a computation but returns the original value if both succeed.
 // If either computation fails, the error is returned.
 func MonadChainFirst[A, B any](ma IOResult[A], f Kleisli[A, B]) IOResult[A] {
-	// fused: chain.MonadChainFirst builds a Map and a Constant1 closure per run
-	return func() (A, error) {
-		a, err := ma()
-		if err != nil {
-			return result.Left[A](err)
-		}
-		_, err = f(a)()
-		if err != nil {
-			return result.Left[A](err)
-		}
-		return result.Of(a)
-	}
+	return chain.MonadChainFirst(MonadChain[A, A], MonadMap[B, A], ma, f)
 }
 
 // MonadTap executes a side effect but returns the original value.
@@ -546,9 +494,7 @@ func MonadTap[A, B any](ma IOResult[A], f Kleisli[A, B]) IOResult[A] {
 //
 //go:inline
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return func(ma IOResult[A]) IOResult[A] {
-		return MonadChainFirst(ma, f)
-	}
+	return chain.ChainFirst(Chain[A, A], Map[B, A], f)
 }
 
 // Tap returns an operator that executes side effects while preserving the original value.
@@ -580,9 +526,7 @@ func MonadChainFirstEitherK[A, B any](ma IOResult[A], f either.Kleisli[error, A,
 //
 //go:inline
 func ChainFirstEitherK[A, B any](f either.Kleisli[error, A, B]) Operator[A, A] {
-	return func(ma IOResult[A]) IOResult[A] {
-		return MonadChainFirstEitherK(ma, f)
-	}
+	return function.Bind2nd(MonadChainFirstEitherK[A, B], f)
 }
 
 // MonadChainFirstResultK runs a Result computation for side effects but returns the original value.
@@ -606,23 +550,13 @@ func MonadChainFirstResultK[A, B any](ma IOResult[A], f result.Kleisli[A, B]) IO
 //
 //go:inline
 func ChainFirstResultK[A, B any](f result.Kleisli[A, B]) Operator[A, A] {
-	return func(ma IOResult[A]) IOResult[A] {
-		return MonadChainFirstResultK(ma, f)
-	}
+	return function.Bind2nd(MonadChainFirstResultK[A, B], f)
 }
 
 // MonadChainFirstIOK runs an IO computation for side effects but returns the original value.
 // The IO computation always succeeds, so errors from the original IOResult are preserved.
 func MonadChainFirstIOK[A, B any](ma IOResult[A], f io.Kleisli[A, B]) IOResult[A] {
-	// fused: fromio.MonadChainFirstIOK builds Flow2, Map and Constant1 closures per run
-	return func() (A, error) {
-		a, err := ma()
-		if err != nil {
-			return result.Left[A](err)
-		}
-		f(a)()
-		return result.Of(a)
-	}
+	return fromio.MonadChainFirstIOK(MonadChain[A, A], MonadMap[B, A], FromIO[B], ma, f)
 }
 
 // ChainFirstIOK returns an operator that runs an IO computation for side effects.
@@ -630,9 +564,7 @@ func MonadChainFirstIOK[A, B any](ma IOResult[A], f io.Kleisli[A, B]) IOResult[A
 //
 //go:inline
 func ChainFirstIOK[A, B any](f io.Kleisli[A, B]) Operator[A, A] {
-	return func(ma IOResult[A]) IOResult[A] {
-		return MonadChainFirstIOK(ma, f)
-	}
+	return fromio.ChainFirstIOK(Chain[A, A], Map[B, A], FromIO[B], f)
 }
 
 // MonadTapEitherK executes an Either computation for side effects.
@@ -703,7 +635,6 @@ func WithResource[A, R, ANY any](
 	onCreate IOResult[R],
 	onRelease Kleisli[R, ANY],
 ) Kleisli[Kleisli[R, A], A] {
-	// direct closure: Bind13of3(Bracket) allocates per run
 	return func(k Kleisli[R, A]) IOResult[A] {
 		return func() (A, error) {
 			r, rerr := onCreate()
@@ -726,11 +657,7 @@ func WithResource[A, R, ANY any](
 // FromImpure converts an impure side-effecting function into an IOResult.
 // The function is executed when the IOResult runs, and always succeeds with nil.
 func FromImpure(f func()) IOResult[Void] {
-	// fused: io.FromImpure plus FromIO costs two closures
-	return func() (Void, error) {
-		f()
-		return function.VOID, nil
-	}
+	return function.Pipe2(f, io.FromImpure, FromIO[Void])
 }
 
 // Defer defers the creation of an IOResult until it is executed.
@@ -756,9 +683,7 @@ func MonadAlt[A any](first IOResult[A], second Lazy[IOResult[A]]) IOResult[A] {
 // Alt returns an operator that provides a fallback for error recovery.
 // This identifies an associative operation on a type constructor for the Alternative instance.
 func Alt[A any](second Lazy[IOResult[A]]) Operator[A, A] {
-	return func(first IOResult[A]) IOResult[A] {
-		return MonadAlt(first, second)
-	}
+	return function.Bind2nd(MonadAlt[A], second)
 }
 
 // MonadFlap applies a fixed argument to a function inside an IOResult.
@@ -766,14 +691,7 @@ func Alt[A any](second Lazy[IOResult[A]]) Operator[A, A] {
 //
 //go:inline
 func MonadFlap[B, A any](fab IOResult[func(A) B], a A) IOResult[B] {
-	// fused: functor.MonadFlap builds a second closure
-	return func() (B, error) {
-		f, err := fab()
-		if err != nil {
-			return result.Left[B](err)
-		}
-		return result.Of(f(a))
-	}
+	return functor.MonadFlap(MonadMap[func(A) B, B], fab, a)
 }
 
 // Flap returns an operator that applies a fixed argument to a wrapped function.
@@ -781,9 +699,7 @@ func MonadFlap[B, A any](fab IOResult[func(A) B], a A) IOResult[B] {
 //
 //go:inline
 func Flap[B, A any](a A) Operator[func(A) B, B] {
-	return func(fab IOResult[func(A) B]) IOResult[B] {
-		return MonadFlap(fab, a)
-	}
+	return functor.Flap(Map[func(A) B, B], a)
 }
 
 // Delay creates an operator that delays execution by the specified duration.
@@ -829,9 +745,7 @@ func MonadChainLeft[A any](fa IOResult[A], f Kleisli[error, A]) IOResult[A] {
 //
 //go:inline
 func ChainLeft[A any](f Kleisli[error, A]) Operator[A, A] {
-	return func(fa IOResult[A]) IOResult[A] {
-		return MonadChainLeft(fa, f)
-	}
+	return function.Bind2nd(MonadChainLeft[A], f)
 }
 
 // MonadChainFirstLeft runs a computation on the error but always returns the original error.
@@ -858,9 +772,7 @@ func MonadTapLeft[A, B any](ma IOResult[A], f Kleisli[error, B]) IOResult[A] {
 // ChainFirstLeft returns an operator that runs a computation on errors for side effects.
 // The original error is always preserved.
 func ChainFirstLeft[A, B any](f Kleisli[error, B]) Operator[A, A] {
-	return func(ma IOResult[A]) IOResult[A] {
-		return MonadChainFirstLeft(ma, f)
-	}
+	return function.Bind2nd(MonadChainFirstLeft[A, B], f)
 }
 
 // TapLeft returns an operator that executes side effects on errors.

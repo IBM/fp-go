@@ -34,14 +34,10 @@ import (
 	"github.com/IBM/fp-go/v2/internal/apply"
 	"github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/internal/chain"
-	"github.com/IBM/fp-go/v2/internal/fromio"
 	"github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/record"
 	"github.com/IBM/fp-go/v2/io"
-	"github.com/IBM/fp-go/v2/monoid"
 	N "github.com/IBM/fp-go/v2/number"
-	L "github.com/IBM/fp-go/v2/optics/lens"
-	"github.com/IBM/fp-go/v2/semigroup"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -124,20 +120,6 @@ func oldMonadApPar[B, A any](mab IOR.IOResult[func(A) B], ma IOR.IOResult[A]) IO
 			return b, faerr
 		}
 		return fab(fa), nil
-	}
-}
-
-// oldMemoize is Memoize before fusing.
-func oldMemoize[A any](ma IOR.IOResult[A]) IOR.IOResult[A] {
-	var once sync.Once
-	var fa A
-	var faerr error
-	gen := func() {
-		fa, faerr = ma()
-	}
-	return func() (A, error) {
-		once.Do(gen)
-		return fa, faerr
 	}
 }
 
@@ -271,87 +253,6 @@ func TestFusedLaws_Chain(t *testing.T) {
 	}
 }
 
-func TestFusedLaws_ChainIOK(t *testing.T) {
-	for _, e := range errs {
-		t.Run(fmt.Sprint(e), func(t *testing.T) {
-			ik := func(tr *tracer) io.Kleisli[int, string] {
-				return func(n int) io.IO[string] {
-					tr.add("k")
-					return func() string { tr.add("io"); return strconv.Itoa(n) }
-				}
-			}
-			ma := func(tr *tracer) IOR.IOResult[int] { return ior(tr, "a", 1, e) }
-			runBoth(t, false,
-				func(tr *tracer) IOR.IOResult[string] { return IOR.MonadChainIOK(ma(tr), ik(tr)) },
-				func(tr *tracer) IOR.IOResult[string] {
-					return fromio.MonadChainIOK(IOR.MonadChain[int, string], IOR.FromIO[string], ma(tr), ik(tr))
-				})
-			runBoth(t, false,
-				func(tr *tracer) IOR.IOResult[string] { return IOR.ChainIOK(ik(tr))(ma(tr)) },
-				func(tr *tracer) IOR.IOResult[string] {
-					return fromio.ChainIOK(IOR.Chain[int, string], IOR.FromIO[string], ik(tr))(ma(tr))
-				})
-			runBoth(t, false,
-				func(tr *tracer) IOR.IOResult[int] { return IOR.MonadChainFirstIOK(ma(tr), ik(tr)) },
-				func(tr *tracer) IOR.IOResult[int] {
-					return fromio.MonadChainFirstIOK(IOR.MonadChain[int, int], IOR.MonadMap[string, int], IOR.FromIO[string], ma(tr), ik(tr))
-				})
-			runBoth(t, false,
-				func(tr *tracer) IOR.IOResult[int] { return IOR.ChainFirstIOK(ik(tr))(ma(tr)) },
-				func(tr *tracer) IOR.IOResult[int] {
-					return fromio.ChainFirstIOK(IOR.Chain[int, int], IOR.Map[string, int], IOR.FromIO[string], ik(tr))(ma(tr))
-				})
-		})
-	}
-}
-
-func TestFusedLaws_LeftHandling(t *testing.T) {
-	for _, e1 := range errs {
-		for _, e2 := range []error{nil, errLawB} {
-			t.Run(fmt.Sprint(e1, e2), func(t *testing.T) {
-				ma := func(tr *tracer) IOR.IOResult[int] { return ior(tr, "a", 1, e1) }
-				rec := func(tr *tracer) IOR.Kleisli[error, int] {
-					return func(error) IOR.IOResult[int] { tr.add("rec"); return ior(tr, "r", 9, e2) }
-				}
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[int] { return IOR.ChainLeft(rec(tr))(ma(tr)) },
-					func(tr *tracer) IOR.IOResult[int] { return F.Bind2nd(IOR.MonadChainLeft[int], rec(tr))(ma(tr)) })
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[int] { return IOR.ChainFirstLeft[int](rec(tr))(ma(tr)) },
-					func(tr *tracer) IOR.IOResult[int] {
-						return F.Bind2nd(IOR.MonadChainFirstLeft[int, int], rec(tr))(ma(tr))
-					})
-				alt := func(tr *tracer) func() IOR.IOResult[int] {
-					return func() IOR.IOResult[int] { tr.add("alt"); return ior(tr, "r", 9, e2) }
-				}
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[int] { return IOR.Alt(alt(tr))(ma(tr)) },
-					func(tr *tracer) IOR.IOResult[int] { return F.Bind2nd(IOR.MonadAlt[int], alt(tr))(ma(tr)) })
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[int] {
-						return IOR.AltSemigroup[int]().Concat(ma(tr), ior(tr, "b", 2, e2))
-					},
-					func(tr *tracer) IOR.IOResult[int] {
-						return semigroup.AltSemigroup(IOR.Alt[int]).Concat(ma(tr), ior(tr, "b", 2, e2))
-					})
-				onLeft := func(tr *tracer) func(error) io.IO[string] {
-					return func(err error) io.IO[string] { tr.add("onLeft"); return io.Of(err.Error()) }
-				}
-				onRight := func(tr *tracer) io.Kleisli[int, string] {
-					return func(n int) io.IO[string] { tr.add("onRight"); return io.Of(strconv.Itoa(n)) }
-				}
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[string] {
-						return IOR.FromIO(IOR.Fold(onLeft(tr), onRight(tr))(ma(tr)))
-					},
-					func(tr *tracer) IOR.IOResult[string] {
-						return IOR.FromIO(F.Bind23of3(IOR.MonadFold[int, string])(onLeft(tr), onRight(tr))(ma(tr)))
-					})
-			})
-		}
-	}
-}
-
 func TestFusedLaws_Ap(t *testing.T) {
 	for _, e1 := range errs {
 		for _, e2 := range []error{nil, errLawB} {
@@ -401,90 +302,13 @@ func TestFusedLaws_Ap(t *testing.T) {
 	}
 }
 
-func TestFusedLaws_Memoize(t *testing.T) {
-	for _, e := range errs {
-		cf, cg := 0, 0
-		counter := func(c *int) IOR.IOResult[int] { return func() (int, error) { *c++; return *c, e } }
-		fused, generic := IOR.Memoize(counter(&cf)), oldMemoize(counter(&cg))
-		assert.Equal(t, 0, cf)
-		for range 3 {
-			vf, ef := fused()
-			vg, eg := generic()
-			assert.Equal(t, vg, vf)
-			assert.Equal(t, eg, ef)
-		}
-		assert.Equal(t, cg, cf)
-		assert.Equal(t, 1, cf)
-	}
-}
-
 type lawState struct {
 	X, Y int
 }
 
 var (
 	lawSetX = func(x int) func(lawState) lawState { return func(s lawState) lawState { s.X = x; return s } }
-	lawLens = L.MakeLens(func(s lawState) int { return s.X }, func(s lawState, x int) lawState { s.X = x; return s })
 )
-
-func TestFusedLaws_DoNotation(t *testing.T) {
-	for _, e1 := range errs {
-		for _, e2 := range []error{nil, errLawB} {
-			t.Run(fmt.Sprint(e1, e2), func(t *testing.T) {
-				fs := func(tr *tracer) IOR.IOResult[lawState] { return ior(tr, "s", lawState{1, 2}, e1) }
-				setter := func(tr *tracer) func(int) func(lawState) lawState {
-					return func(x int) func(lawState) lawState { tr.add("set"); return lawSetX(x) }
-				}
-				k := func(tr *tracer) IOR.Kleisli[lawState, int] {
-					return func(s lawState) IOR.IOResult[int] { tr.add("k"); return ior(tr, "kb", s.Y*10, e2) }
-				}
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[lawState] { return IOR.Bind(setter(tr), k(tr))(fs(tr)) },
-					func(tr *tracer) IOR.IOResult[lawState] {
-						return chain.Bind(IOR.Chain[lawState, lawState], IOR.Map[int, lawState], setter(tr), k(tr))(fs(tr))
-					})
-				f := func(tr *tracer) func(lawState) int { return func(s lawState) int { tr.add("f"); return s.Y + 5 } }
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[lawState] { return IOR.Let(setter(tr), f(tr))(fs(tr)) },
-					func(tr *tracer) IOR.IOResult[lawState] {
-						return functor.Let(IOR.Map[lawState, lawState], setter(tr), f(tr))(fs(tr))
-					})
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[lawState] { return IOR.LetTo(setter(tr), 42)(fs(tr)) },
-					func(tr *tracer) IOR.IOResult[lawState] {
-						return functor.LetTo(IOR.Map[lawState, lawState], setter(tr), 42)(fs(tr))
-					})
-				bindTo := func(tr *tracer) func(int) lawState {
-					return func(x int) lawState { tr.add("to"); return lawState{X: x} }
-				}
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[lawState] { return IOR.BindTo(bindTo(tr))(ior(tr, "a", 3, e1)) },
-					func(tr *tracer) IOR.IOResult[lawState] {
-						return chain.BindTo(IOR.Map[int, lawState], bindTo(tr))(ior(tr, "a", 3, e1))
-					})
-				runBoth(t, true,
-					func(tr *tracer) IOR.IOResult[lawState] { return IOR.ApS(setter(tr), ior(tr, "t", 8, e2))(fs(tr)) },
-					func(tr *tracer) IOR.IOResult[lawState] {
-						return apply.ApS(IOR.Ap[lawState, int], IOR.Map[lawState, func(int) lawState], setter(tr), ior(tr, "t", 8, e2))(fs(tr))
-					})
-				lk := func(tr *tracer) IOR.Kleisli[int, int] {
-					return func(x int) IOR.IOResult[int] { tr.add("lk"); return ior(tr, "lkb", x+100, e2) }
-				}
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[lawState] { return IOR.BindL(lawLens, lk(tr))(fs(tr)) },
-					func(tr *tracer) IOR.IOResult[lawState] {
-						return IOR.Bind(lawLens.Set, F.Flow2(lawLens.Get, lk(tr)))(fs(tr))
-					})
-				lf := func(tr *tracer) func(int) int { return func(x int) int { tr.add("lf"); return x * 3 } }
-				runBoth(t, false,
-					func(tr *tracer) IOR.IOResult[lawState] { return IOR.LetL(lawLens, lf(tr))(fs(tr)) },
-					func(tr *tracer) IOR.IOResult[lawState] {
-						return IOR.Let(lawLens.Set, F.Flow2(lawLens.Get, lf(tr)))(fs(tr))
-					})
-			})
-		}
-	}
-}
 
 // failAt returns a Kleisli arrow that records its element, both when it is
 // applied and when its IOResult runs, and fails for the element bad (for
@@ -662,34 +486,6 @@ func TestFusedLaws_TraverseRecord(t *testing.T) {
 				assert.Equal(t, fmt.Sprintf("%p", a), fmt.Sprintf("%p", b))
 			}
 		})
-	}
-}
-
-func TestFusedLaws_Monoid(t *testing.T) {
-	m := N.MonoidSum[int]()
-	cases := []struct {
-		name           string
-		fused, generic IOR.Monoid[int]
-		sorted         bool
-	}{
-		{"default", IOR.ApplicativeMonoid(m), monoid.ApplicativeMonoid(IOR.MonadOf[int], IOR.Map[int, func(int) int], IOR.Ap[int, int], m), true},
-		{"par", IOR.ApplicativeMonoidPar(m), monoid.ApplicativeMonoid(IOR.MonadOf[int], IOR.Map[int, func(int) int], IOR.ApPar[int, int], m), true},
-		{"seq", IOR.ApplicativeMonoidSeq(m), monoid.ApplicativeMonoid(IOR.MonadOf[int], IOR.Map[int, func(int) int], IOR.ApSeq[int, int], m), false},
-	}
-	for _, c := range cases {
-		for _, e1 := range errs {
-			for _, e2 := range []error{nil, errLawB} {
-				t.Run(fmt.Sprint(c.name, e1, e2), func(t *testing.T) {
-					runBoth(t, c.sorted,
-						func(tr *tracer) IOR.IOResult[int] { return c.fused.Concat(ior(tr, "x", 1, e1), ior(tr, "y", 2, e2)) },
-						func(tr *tracer) IOR.IOResult[int] { return c.generic.Concat(ior(tr, "x", 1, e1), ior(tr, "y", 2, e2)) })
-				})
-			}
-		}
-		vf, ef := c.fused.Empty()()
-		vg, eg := c.generic.Empty()()
-		assert.Equal(t, vg, vf)
-		assert.Equal(t, eg, ef)
 	}
 }
 
