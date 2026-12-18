@@ -1,6 +1,7 @@
 package readerreaderioeither
 
 import (
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/internal/parallel"
 )
 
@@ -17,14 +18,7 @@ func TraverseArray[R, C, E, A, B any](f Kleisli[R, C, E, A, B]) Kleisli[R, C, E,
 // traverseBuild applies f to every element when the traversal is built, like
 // the Ap fold it replaces; nil for an empty input.
 func traverseBuild[R, C, E, A, B any](as []A, f Kleisli[R, C, E, A, B]) []ReaderReaderIOEither[R, C, E, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderReaderIOEither[R, C, E, B], len(as))
-	for i, a := range as {
-		fs[i] = f(a)
-	}
-	return fs
+	return INTA.MonadMap[[]A, []ReaderReaderIOEither[R, C, E, B]](as, f)
 }
 
 // sequenceArray reproduces the Ap fold of the traversal: the element readers get the

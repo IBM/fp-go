@@ -74,10 +74,7 @@ import (
 //	// Now provide InnerConfig first, then OuterConfig
 //	result := sequenced(InnerConfig{APIKey: "key"})(OuterConfig{DatabaseURL: "db"})(RequestContext{UserID: 1})()
 func Sequence[R1, R2, C, E, A any](ma ReaderReaderIOEither[R2, C, E, ReaderReaderIOEither[R1, C, E, A]]) Kleisli[R2, C, E, R1, A] {
-	return readert.Sequence(
-		readerioeither.Chain,
-		ma,
-	)
+	return readert.Sequence(readerioeither.Chain, ma)
 }
 
 // SequenceReader swaps the order of environment parameters when the inner computation is a pure Reader.
@@ -126,10 +123,7 @@ func Sequence[R1, R2, C, E, A any](ma ReaderReaderIOEither[R2, C, E, ReaderReade
 //	sequenced := SequenceReader(original)
 //	result := sequenced(Database{ConnectionString: "localhost"})(Config{Multiplier: 2})(Context{RequestID: "123"})()
 func SequenceReader[R1, R2, C, E, A any](ma ReaderReaderIOEither[R2, C, E, Reader[R1, A]]) Kleisli[R2, C, E, R1, A] {
-	return readert.SequenceReader(
-		readerioeither.Map,
-		ma,
-	)
+	return readert.SequenceReader(readerioeither.Map, ma)
 }
 
 // SequenceReaderIO swaps the order of environment parameters when the inner computation is a ReaderIO.
@@ -180,14 +174,10 @@ func SequenceReader[R1, R2, C, E, A any](ma ReaderReaderIOEither[R2, C, E, Reade
 //	sequenced := SequenceReaderIO(original)
 //	result := sequenced(Logger{Level: "INFO"})(Config{FilePath: "/data"})(Context{TraceID: "abc"})()
 func SequenceReaderIO[R1, R2, C, E, A any](ma ReaderReaderIOEither[R2, C, E, ReaderIO[R1, A]]) Kleisli[R2, C, E, R1, A] {
-	// direct closures: readert.SequenceReader with ChainIOK allocates more per run
 	return func(r1 R1) ReaderReaderIOEither[R2, C, E, A] {
 		rd := ioeither.ChainIOK[E](readerio.Read[A](r1))
 		return func(r2 R2) ReaderIOEither[C, E, A] {
-			return F.Pipe1(
-				ma(r2),
-				reader.Map[C](rd),
-			)
+			return F.Pipe1(ma(r2), reader.Map[C](rd))
 		}
 	}
 }
@@ -248,11 +238,7 @@ func SequenceReaderIO[R1, R2, C, E, A any](ma ReaderReaderIOEither[R2, C, E, Rea
 func Traverse[R2, R1, C, E, A, B any](
 	f Kleisli[R1, C, E, A, B],
 ) func(ReaderReaderIOEither[R2, C, E, A]) Kleisli[R2, C, E, R1, B] {
-	return readert.Traverse[ReaderReaderIOEither[R2, C, E, A]](
-		readerioeither.Map,
-		readerioeither.Chain,
-		f,
-	)
+	return readert.Traverse[ReaderReaderIOEither[R2, C, E, A]](readerioeither.Map, readerioeither.Chain, f)
 }
 
 // TraverseReader transforms a ReaderReaderIOEither computation by applying a Reader-based function,
