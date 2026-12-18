@@ -93,3 +93,20 @@ func TestCopying_Success(t *testing.T) {
 	assert.Equal(t, []int{3, 2, 1}, INTA.Reverse([]int{1, 2, 3}))
 	assert.Nil(t, INTA.Reverse([]int(nil)))
 }
+
+func TestClone_Success(t *testing.T) {
+	t.Run("copies the elements into a new array", func(t *testing.T) {
+		in := []int{1, 2, 3}
+		out := INTA.Clone(in)
+		assert.Equal(t, in, out)
+		out[0] = 9
+		assert.Equal(t, 1, in[0])
+	})
+}
+
+func TestClone_EdgeCases(t *testing.T) {
+	t.Run("nil and empty yield nil", func(t *testing.T) {
+		assert.Nil(t, INTA.Clone([]int(nil)))
+		assert.Nil(t, INTA.Clone([]int{}))
+	})
+}
