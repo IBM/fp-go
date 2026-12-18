@@ -13,56 +13,86 @@ import (
 func SequenceT1[T1 any](
 	t1 IOOption[T1],
 ) IOOption[tuple.Tuple1[T1]] {
-	return apply.SequenceT1(Map[T1, tuple.Tuple1[T1]], t1)
+	return apply.SequenceT1(
+		Map[T1, tuple.Tuple1[T1]],
+		t1,
+	)
 }
 
 // SequenceSeqT1 converts 1 [IOOption[T]] into a [IOOption[tuple.Tuple1[T1]]]
 func SequenceSeqT1[T1 any](
 	t1 IOOption[T1],
 ) IOOption[tuple.Tuple1[T1]] {
-	return apply.SequenceT1(Map[T1, tuple.Tuple1[T1]], t1)
+	return apply.SequenceT1(
+		Map[T1, tuple.Tuple1[T1]],
+		t1,
+	)
 }
 
 // SequenceParT1 converts 1 [IOOption[T]] into a [IOOption[tuple.Tuple1[T1]]]
 func SequenceParT1[T1 any](
 	t1 IOOption[T1],
 ) IOOption[tuple.Tuple1[T1]] {
-	return apply.SequenceT1(Map[T1, tuple.Tuple1[T1]], t1)
+	return apply.SequenceT1(
+		Map[T1, tuple.Tuple1[T1]],
+		t1,
+	)
 }
 
 // SequenceTuple1 converts a [tuple.Tuple1[IOOption[T]]] into a [IOOption[tuple.Tuple1[T1]]]
 func SequenceTuple1[T1 any](t tuple.Tuple1[IOOption[T1]]) IOOption[tuple.Tuple1[T1]] {
-	return apply.SequenceTuple1(Map[T1, tuple.Tuple1[T1]], t)
+	return apply.SequenceTuple1(
+		Map[T1, tuple.Tuple1[T1]],
+		t,
+	)
 }
 
 // SequenceSeqTuple1 converts a [tuple.Tuple1[IOOption[T]]] into a [IOOption[tuple.Tuple1[T1]]]
 func SequenceSeqTuple1[T1 any](t tuple.Tuple1[IOOption[T1]]) IOOption[tuple.Tuple1[T1]] {
-	return apply.SequenceTuple1(Map[T1, tuple.Tuple1[T1]], t)
+	return apply.SequenceTuple1(
+		Map[T1, tuple.Tuple1[T1]],
+		t,
+	)
 }
 
 // SequenceParTuple1 converts a [tuple.Tuple1[IOOption[T]]] into a [IOOption[tuple.Tuple1[T1]]]
 func SequenceParTuple1[T1 any](t tuple.Tuple1[IOOption[T1]]) IOOption[tuple.Tuple1[T1]] {
-	return apply.SequenceTuple1(Map[T1, tuple.Tuple1[T1]], t)
+	return apply.SequenceTuple1(
+		Map[T1, tuple.Tuple1[T1]],
+		t,
+	)
 }
 
 // TraverseTuple1 converts a [tuple.Tuple1[A1]] into a [IOOption[tuple.Tuple1[T1]]]
 func TraverseTuple1[F1 ~Kleisli[A1, T1], T1, A1 any](f1 F1) Kleisli[tuple.Tuple1[A1], tuple.Tuple1[T1]] {
 	return func(t tuple.Tuple1[A1]) IOOption[tuple.Tuple1[T1]] {
-		return apply.TraverseTuple1(Map[T1, tuple.Tuple1[T1]], f1, t)
+		return apply.TraverseTuple1(
+			Map[T1, tuple.Tuple1[T1]],
+			f1,
+			t,
+		)
 	}
 }
 
 // TraverseSeqTuple1 converts a [tuple.Tuple1[A1]] into a [IOOption[tuple.Tuple1[T1]]]
 func TraverseSeqTuple1[F1 ~Kleisli[A1, T1], T1, A1 any](f1 F1) Kleisli[tuple.Tuple1[A1], tuple.Tuple1[T1]] {
 	return func(t tuple.Tuple1[A1]) IOOption[tuple.Tuple1[T1]] {
-		return apply.TraverseTuple1(Map[T1, tuple.Tuple1[T1]], f1, t)
+		return apply.TraverseTuple1(
+			Map[T1, tuple.Tuple1[T1]],
+			f1,
+			t,
+		)
 	}
 }
 
 // TraverseParTuple1 converts a [tuple.Tuple1[A1]] into a [IOOption[tuple.Tuple1[T1]]]
 func TraverseParTuple1[F1 ~Kleisli[A1, T1], T1, A1 any](f1 F1) Kleisli[tuple.Tuple1[A1], tuple.Tuple1[T1]] {
 	return func(t tuple.Tuple1[A1]) IOOption[tuple.Tuple1[T1]] {
-		return apply.TraverseTuple1(Map[T1, tuple.Tuple1[T1]], f1, t)
+		return apply.TraverseTuple1(
+			Map[T1, tuple.Tuple1[T1]],
+			f1,
+			t,
+		)
 	}
 }
 
@@ -71,7 +101,12 @@ func SequenceT2[T1, T2 any](
 	t1 IOOption[T1],
 	t2 IOOption[T2],
 ) IOOption[tuple.Tuple2[T1, T2]] {
-	return apply.SequenceT2(Map[T1, func(T2) tuple.Tuple2[T1, T2]], Ap[tuple.Tuple2[T1, T2], T2], t1, t2)
+	return apply.SequenceT2(
+		Map[T1, func(T2) tuple.Tuple2[T1, T2]],
+		Ap[tuple.Tuple2[T1, T2], T2],
+		t1,
+		t2,
+	)
 }
 
 // SequenceSeqT2 converts 2 [IOOption[T]] into a [IOOption[tuple.Tuple2[T1, T2]]]
@@ -79,7 +114,12 @@ func SequenceSeqT2[T1, T2 any](
 	t1 IOOption[T1],
 	t2 IOOption[T2],
 ) IOOption[tuple.Tuple2[T1, T2]] {
-	return apply.SequenceT2(Map[T1, func(T2) tuple.Tuple2[T1, T2]], ApSeq[tuple.Tuple2[T1, T2], T2], t1, t2)
+	return apply.SequenceT2(
+		Map[T1, func(T2) tuple.Tuple2[T1, T2]],
+		ApSeq[tuple.Tuple2[T1, T2], T2],
+		t1,
+		t2,
+	)
 }
 
 // SequenceParT2 converts 2 [IOOption[T]] into a [IOOption[tuple.Tuple2[T1, T2]]]
@@ -87,22 +127,39 @@ func SequenceParT2[T1, T2 any](
 	t1 IOOption[T1],
 	t2 IOOption[T2],
 ) IOOption[tuple.Tuple2[T1, T2]] {
-	return apply.SequenceT2(Map[T1, func(T2) tuple.Tuple2[T1, T2]], ApPar[tuple.Tuple2[T1, T2], T2], t1, t2)
+	return apply.SequenceT2(
+		Map[T1, func(T2) tuple.Tuple2[T1, T2]],
+		ApPar[tuple.Tuple2[T1, T2], T2],
+		t1,
+		t2,
+	)
 }
 
 // SequenceTuple2 converts a [tuple.Tuple2[IOOption[T]]] into a [IOOption[tuple.Tuple2[T1, T2]]]
 func SequenceTuple2[T1, T2 any](t tuple.Tuple2[IOOption[T1], IOOption[T2]]) IOOption[tuple.Tuple2[T1, T2]] {
-	return apply.SequenceTuple2(Map[T1, func(T2) tuple.Tuple2[T1, T2]], Ap[tuple.Tuple2[T1, T2], T2], t)
+	return apply.SequenceTuple2(
+		Map[T1, func(T2) tuple.Tuple2[T1, T2]],
+		Ap[tuple.Tuple2[T1, T2], T2],
+		t,
+	)
 }
 
 // SequenceSeqTuple2 converts a [tuple.Tuple2[IOOption[T]]] into a [IOOption[tuple.Tuple2[T1, T2]]]
 func SequenceSeqTuple2[T1, T2 any](t tuple.Tuple2[IOOption[T1], IOOption[T2]]) IOOption[tuple.Tuple2[T1, T2]] {
-	return apply.SequenceTuple2(Map[T1, func(T2) tuple.Tuple2[T1, T2]], ApSeq[tuple.Tuple2[T1, T2], T2], t)
+	return apply.SequenceTuple2(
+		Map[T1, func(T2) tuple.Tuple2[T1, T2]],
+		ApSeq[tuple.Tuple2[T1, T2], T2],
+		t,
+	)
 }
 
 // SequenceParTuple2 converts a [tuple.Tuple2[IOOption[T]]] into a [IOOption[tuple.Tuple2[T1, T2]]]
 func SequenceParTuple2[T1, T2 any](t tuple.Tuple2[IOOption[T1], IOOption[T2]]) IOOption[tuple.Tuple2[T1, T2]] {
-	return apply.SequenceTuple2(Map[T1, func(T2) tuple.Tuple2[T1, T2]], ApPar[tuple.Tuple2[T1, T2], T2], t)
+	return apply.SequenceTuple2(
+		Map[T1, func(T2) tuple.Tuple2[T1, T2]],
+		ApPar[tuple.Tuple2[T1, T2], T2],
+		t,
+	)
 }
 
 // TraverseTuple2 converts a [tuple.Tuple2[A1, A2]] into a [IOOption[tuple.Tuple2[T1, T2]]]
