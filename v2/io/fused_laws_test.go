@@ -23,6 +23,7 @@ package io_test
 import (
 	"strconv"
 	"testing"
+	"time"
 
 	F "github.com/IBM/fp-go/v2/function"
 	INTA "github.com/IBM/fp-go/v2/internal/apply"
@@ -125,6 +126,26 @@ func TestFusedLaws_Apply(t *testing.T) {
 		assert.Equal(t,
 			INTA.ApSecond(io.Ap[int, int], io.Map[int, func(int) int], io.Of(2))(io.Of(1))(),
 			io.ApSecond[int](io.Of(2))(io.Of(1))())
+	})
+	// a sequential implementation would make each side wait for the other
+	// until the timeout, so true proves that both effects run concurrently
+	t.Run("ApPar runs both effects concurrently", func(t *testing.T) {
+		left, right := make(chan F.Void), make(chan F.Void)
+		meet := func(mine, other chan F.Void) bool {
+			close(mine)
+			select {
+			case <-other:
+				return true
+			case <-time.After(5 * time.Second):
+				return false
+			}
+		}
+		fab := func() func(bool) bool {
+			met := meet(left, right)
+			return func(o bool) bool { return met && o }
+		}
+		fa := func() bool { return meet(right, left) }
+		assert.True(t, io.MonadApPar(fab, fa)())
 	})
 }
 

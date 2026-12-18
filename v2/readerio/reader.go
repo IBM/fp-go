@@ -564,11 +564,7 @@ func MonadAp[B, R, A any](fab ReaderIO[R, func(A) B], fa ReaderIO[R, A]) ReaderI
 func MonadApSeq[B, R, A any](fab ReaderIO[R, func(A) B], fa ReaderIO[R, A]) ReaderIO[R, B] {
 	// fab and fa are applied to the environment eagerly (in this order), like readert.MonadAp
 	return func(r R) IO[B] {
-		fab, fa := fab(r), fa(r)
-		return func() B {
-			f := fab()
-			return f(fa())
-		}
+		return io.MonadApSeq(fab(r), fa(r))
 	}
 }
 

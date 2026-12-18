@@ -85,6 +85,11 @@ type (
 		// Set returns a function that updates the focused value in structure S.
 		// The returned function takes a structure S and returns a new structure S
 		// with the focused value updated to a. The original structure is never modified.
+		//
+		// Lenses are immutable values: Modify and composition use the setter the
+		// lens was constructed with, so assigning a different function to Set on
+		// a copy of a lens built by MakeLens is not seen by them. Construct a new
+		// lens instead.
 		Set func(a A) Endomorphism[S]
 
 		// set is the uncurried form of Set, set.set(s, a) == Set(a)(s). It is

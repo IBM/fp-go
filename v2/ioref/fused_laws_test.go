@@ -42,7 +42,7 @@ func TestFusedLaws_Modify(t *testing.T) {
 }
 
 func TestFusedLaws_ModifyWithResult(t *testing.T) {
-	swap := func(a int) pair.Pair[int, string] { return pair.MakePair(a+1, F.Pipe1(a, itoa)) }
+	swap := func(a int) pair.Pair[int, string] { return pair.MakePair(a+1, F.Pipe1(a, letter)) }
 	rf, rg := ioref.MakeIORef(3)(), ioref.MakeIORef(3)()
 	fused, generic := ioref.ModifyWithResult(swap)(rf), ioref.ModifyIOKWithResult(F.Flow2(swap, io.Of[pair.Pair[int, string]]))(rg)
 	for range 3 {
@@ -51,7 +51,7 @@ func TestFusedLaws_ModifyWithResult(t *testing.T) {
 	}
 }
 
-func itoa(a int) string { return string(rune('a' + a)) }
+func letter(a int) string { return string(rune('a' + a)) }
 
 func TestFusedLaws_ModifyIsAtomic(t *testing.T) {
 	const n = 100

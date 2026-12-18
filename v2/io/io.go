@@ -160,6 +160,7 @@ func MonadApSeq[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
 // MonadApPar implements the applicative on two threads, the main thread executes mab and the actuall
 // apply operation and the second thread computes ma. The result of ma is handed over through a field guarded by a sync.WaitGroup
 func MonadApPar[A, B any](mab IO[func(A) B], ma IO[A]) IO[B] {
+	// fused: one goroutine and one result slot (parallel.Run) instead of a channel per run
 	return func() B {
 		f, a := parallel.Run(mab, ma)
 		return f(a)
