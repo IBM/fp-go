@@ -15,7 +15,9 @@
 
 package iooption
 
-import "github.com/IBM/fp-go/v2/function"
+import (
+	"github.com/IBM/fp-go/v2/function"
+)
 
 // WithResource constructs a function that creates a resource, then operates on it and then releases the resource
 func WithResource[

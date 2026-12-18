@@ -16,6 +16,7 @@
 package iooption
 
 import (
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/internal/parallel"
 )
 
@@ -42,35 +43,16 @@ func TraverseArrayWithIndex[A, B any](f func(int, A) IOOption[B]) Kleisli[[]A, [
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArray[A any](ma []IOOption[A]) IOOption[[]A] {
 	// the copy snapshots ma, like the traversal with the identity did
-	var fs []IOOption[A]
-	if len(ma) > 0 {
-		fs = make([]IOOption[A], len(ma))
-		copy(fs, ma)
-	}
-	return sequenceArray(fs)
+	return sequenceArray(INTA.Clone(ma))
 }
 
 // traverseBuild applies f to every element when the traversal is built.
 func traverseBuild[A, B any](tas []A, f Kleisli[A, B]) []IOOption[B] {
-	if len(tas) == 0 {
-		return nil
-	}
-	fs := make([]IOOption[B], len(tas))
-	for i, a := range tas {
-		fs[i] = f(a)
-	}
-	return fs
+	return INTA.MonadMap[[]A, []IOOption[B]](tas, f)
 }
 
 func traverseBuildWithIndex[A, B any](tas []A, f func(int, A) IOOption[B]) []IOOption[B] {
-	if len(tas) == 0 {
-		return nil
-	}
-	fs := make([]IOOption[B], len(tas))
-	for i, a := range tas {
-		fs[i] = f(i, a)
-	}
-	return fs
+	return INTA.MonadMapWithIndex[[]A, []IOOption[B]](tas, f)
 }
 
 // sequenceArray runs every element on its own goroutine, all of them run even if one yields None.

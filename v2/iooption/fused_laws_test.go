@@ -29,14 +29,9 @@ import (
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
-	INTA "github.com/IBM/fp-go/v2/internal/apply"
-	INTC "github.com/IBM/fp-go/v2/internal/chain"
-	INTFIO "github.com/IBM/fp-go/v2/internal/fromio"
-	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	OT "github.com/IBM/fp-go/v2/internal/optiont"
 	"github.com/IBM/fp-go/v2/io"
 	iooption "github.com/IBM/fp-go/v2/iooption"
-	"github.com/IBM/fp-go/v2/lazy"
 	O "github.com/IBM/fp-go/v2/option"
 	"github.com/stretchr/testify/assert"
 )
@@ -79,13 +74,6 @@ func (t *tracer) opt(ok bool, name string, a int) PIO[int] {
 	return t.none(name)
 }
 
-func (t *tracer) io(name string, a int) io.IO[int] {
-	return func() int {
-		t.add(name)
-		return a
-	}
-}
-
 // runBoth runs the fused and the generic version against fresh tracers and
 // compares results and effect order.
 func runBoth[A any](t *testing.T, build func(tr *tracer) PIO[A], generic func(tr *tracer) PIO[A]) {
@@ -107,26 +95,10 @@ func runBothPar[A any](t *testing.T, build func(tr *tracer) PIO[A], generic func
 
 var bools = []bool{true, false}
 
-type pinState struct {
-	X int
-	Y int
-}
-
-func pinSetX(x int) func(pinState) pinState {
-	return func(s pinState) pinState { s.X = x; return s }
-}
-
-func pinSetY(y int) func(pinState) pinState {
-	return func(s pinState) pinState { s.Y = y; return s }
-}
-
 func TestFusedLaws_Constructors(t *testing.T) {
 	assert.Equal(t, OT.Of(io.Of[O.Option[int]], 1)(), iooption.Of(1)())
 	assert.Equal(t, OT.Of(io.Of[O.Option[int]], 1)(), iooption.Some(1)())
 	assert.Equal(t, OT.None(io.Of[O.Option[int]])(), iooption.None[int]()())
-	runBoth(t,
-		func(tr *tracer) PIO[int] { return iooption.FromIO(tr.io("io", 1)) },
-		func(tr *tracer) PIO[int] { return OT.OfF(io.MonadMap[int, O.Option[int]], tr.io("io", 1)) })
 }
 
 func TestFusedLaws_Functor(t *testing.T) {
@@ -148,11 +120,6 @@ func TestFusedLaws_Functor(t *testing.T) {
 func TestFusedLaws_Chain(t *testing.T) {
 	for _, okA := range bools {
 		for _, okB := range bools {
-			k := func(tr *tracer) iooption.Kleisli[int, string] {
-				return func(a int) PIO[string] {
-					return iooption.Map(strconv.Itoa)(tr.opt(okB, "k", a+1))
-				}
-			}
 			kInt := func(tr *tracer) iooption.Kleisli[int, int] {
 				return func(a int) PIO[int] { return tr.opt(okB, "k", a+1) }
 			}
@@ -166,79 +133,7 @@ func TestFusedLaws_Chain(t *testing.T) {
 				func(tr *tracer) PIO[int] {
 					return OT.MonadChain(io.MonadChain[O.Option[int], O.Option[int]], io.MonadOf[O.Option[int]], tr.opt(okA, "fa", 1), kInt(tr))
 				})
-			runBoth(t,
-				func(tr *tracer) PIO[int] { return iooption.ChainFirst(k(tr))(tr.opt(okA, "fa", 1)) },
-				func(tr *tracer) PIO[int] {
-					return INTC.ChainFirst(iooption.Chain[int, int], iooption.Map[string, int], k(tr))(tr.opt(okA, "fa", 1))
-				})
-			runBoth(t,
-				func(tr *tracer) PIO[int] { return iooption.MonadChainFirst(tr.opt(okA, "fa", 1), k(tr)) },
-				func(tr *tracer) PIO[int] {
-					return INTC.MonadChainFirst(iooption.MonadChain[int, int], iooption.MonadMap[string, int], tr.opt(okA, "fa", 1), k(tr))
-				})
-			optK := func(a int) O.Option[int] {
-				if okB {
-					return O.Some(a * 3)
-				}
-				return O.None[int]()
-			}
-			runBoth(t,
-				func(tr *tracer) PIO[int] { return iooption.ChainOptionK(optK)(tr.opt(okA, "fa", 1)) },
-				func(tr *tracer) PIO[int] {
-					return OT.ChainOptionK(io.Chain[O.Option[int], O.Option[int]], iooption.FromOption[int], optK)(tr.opt(okA, "fa", 1))
-				})
-			runBoth(t,
-				func(tr *tracer) PIO[int] { return iooption.Alt(tr.opt(okB, "second", 2))(tr.opt(okA, "first", 1)) },
-				func(tr *tracer) PIO[int] {
-					return OT.OrElse(io.Chain[O.Option[int], O.Option[int]], io.Of[O.Option[int]], lazy.Of(tr.opt(okB, "second", 2)))(tr.opt(okA, "first", 1))
-				})
-			runBoth(t,
-				func(tr *tracer) PIO[int] { return iooption.MonadAlt(tr.opt(okA, "first", 1), tr.opt(okB, "second", 2)) },
-				func(tr *tracer) PIO[int] {
-					return OT.MonadAlt(io.MonadOf[O.Option[int]], io.MonadChain[O.Option[int], O.Option[int]], tr.opt(okA, "first", 1), lazy.Of(tr.opt(okB, "second", 2)))
-				})
 		}
-		ioK := func(tr *tracer) io.Kleisli[int, string] {
-			return func(a int) io.IO[string] { return io.Map(strconv.Itoa)(tr.io("k", a+1)) }
-		}
-		runBoth(t,
-			func(tr *tracer) PIO[string] { return iooption.ChainIOK(ioK(tr))(tr.opt(okA, "fa", 1)) },
-			func(tr *tracer) PIO[string] {
-				return INTFIO.ChainIOK(iooption.Chain[int, string], iooption.FromIO[string], ioK(tr))(tr.opt(okA, "fa", 1))
-			})
-		runBoth(t,
-			func(tr *tracer) PIO[string] { return iooption.MonadChainIOK(tr.opt(okA, "fa", 1), ioK(tr)) },
-			func(tr *tracer) PIO[string] {
-				return INTFIO.MonadChainIOK(iooption.MonadChain[int, string], iooption.FromIO[string], tr.opt(okA, "fa", 1), ioK(tr))
-			})
-		runBoth(t,
-			func(tr *tracer) PIO[int] { return iooption.ChainFirstIOK(ioK(tr))(tr.opt(okA, "fa", 1)) },
-			func(tr *tracer) PIO[int] {
-				return INTFIO.ChainFirstIOK(iooption.Chain[int, int], iooption.Map[string, int], iooption.FromIO[string], ioK(tr))(tr.opt(okA, "fa", 1))
-			})
-		runBoth(t,
-			func(tr *tracer) PIO[int] { return iooption.MonadChainFirstIOK(tr.opt(okA, "fa", 1), ioK(tr)) },
-			func(tr *tracer) PIO[int] {
-				return INTFIO.MonadChainFirstIOK(iooption.MonadChain[int, int], iooption.MonadMap[string, int], iooption.FromIO[string], tr.opt(okA, "fa", 1), ioK(tr))
-			})
-		runBoth(t,
-			func(tr *tracer) PIO[int] { return iooption.TapIOK(ioK(tr))(tr.opt(okA, "fa", 1)) },
-			func(tr *tracer) PIO[int] {
-				return INTFIO.ChainFirstIOK(iooption.Chain[int, int], iooption.Map[string, int], iooption.FromIO[string], ioK(tr))(tr.opt(okA, "fa", 1))
-			})
-	}
-}
-
-func TestFusedLaws_Fold(t *testing.T) {
-	for _, ok := range bools {
-		tf, tg := &tracer{}, &tracer{}
-		onSome := func(tr *tracer) io.Kleisli[int, int] {
-			return func(a int) io.IO[int] { return tr.io("some", a*10) }
-		}
-		got := iooption.Fold(tf.io("none", -1), onSome(tf))(tf.opt(ok, "fa", 1))()
-		want := OT.MatchE(io.Chain[O.Option[int], int], F.Constant(tg.io("none", -1)), onSome(tg))(tg.opt(ok, "fa", 1))()
-		assert.Equal(t, want, got)
-		assert.Equal(t, tg.log, tf.log)
 	}
 }
 
@@ -271,50 +166,6 @@ func TestFusedLaws_Apply(t *testing.T) {
 				})
 		}
 	}
-}
-
-func TestFusedLaws_Bind(t *testing.T) {
-	for _, okA := range bools {
-		for _, okB := range bools {
-			start := func(tr *tracer) PIO[pinState] {
-				return iooption.Map(func(x int) pinState { return pinState{X: x} })(tr.opt(okA, "start", 1))
-			}
-			k := func(tr *tracer) iooption.Kleisli[pinState, int] {
-				return func(s pinState) PIO[int] { return tr.opt(okB, "k", s.X+10) }
-			}
-			runBoth(t,
-				func(tr *tracer) PIO[pinState] { return iooption.Bind(pinSetY, k(tr))(start(tr)) },
-				func(tr *tracer) PIO[pinState] {
-					return INTC.Bind(iooption.Chain[pinState, pinState], iooption.Map[int, pinState], pinSetY, k(tr))(start(tr))
-				})
-			runBothPar(t,
-				func(tr *tracer) PIO[pinState] { return iooption.ApS(pinSetY, tr.opt(okB, "fa", 7))(start(tr)) },
-				func(tr *tracer) PIO[pinState] {
-					return INTA.ApS(iooption.Ap[pinState, int], iooption.Map[pinState, func(int) pinState], pinSetY, tr.opt(okB, "fa", 7))(start(tr))
-				})
-		}
-		start := func(tr *tracer) PIO[pinState] {
-			return iooption.Map(func(x int) pinState { return pinState{X: x} })(tr.opt(okA, "start", 1))
-		}
-		double := func(s pinState) int { return s.X * 2 }
-		runBoth(t,
-			func(tr *tracer) PIO[pinState] { return iooption.Let(pinSetY, double)(start(tr)) },
-			func(tr *tracer) PIO[pinState] {
-				return INTF.Let(iooption.Map[pinState, pinState], pinSetY, double)(start(tr))
-			})
-		runBoth(t,
-			func(tr *tracer) PIO[pinState] { return iooption.LetTo(pinSetY, 5)(start(tr)) },
-			func(tr *tracer) PIO[pinState] {
-				return INTF.LetTo(iooption.Map[pinState, pinState], pinSetY, 5)(start(tr))
-			})
-		toState := func(x int) pinState { return pinState{X: x} }
-		runBoth(t,
-			func(tr *tracer) PIO[pinState] { return iooption.BindTo(toState)(tr.opt(okA, "fa", 3)) },
-			func(tr *tracer) PIO[pinState] {
-				return INTC.BindTo(iooption.Map[int, pinState], toState)(tr.opt(okA, "fa", 3))
-			})
-	}
-	assert.Equal(t, O.Some(pinState{X: 1}), iooption.Do(pinState{X: 1})())
 }
 
 func TestFusedLaws_Traverse(t *testing.T) {

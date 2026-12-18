@@ -73,18 +73,6 @@ func TestAllocs_Exec(t *testing.T) {
 		m := iooption.Chain(kStatic)(hotNone)
 		assertAllocs(t, 0, func() { hotUse(m()) })
 	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		m := iooption.ChainFirst(kStatic)(iooption.Of(1))
-		assertAllocs(t, 0, func() { hotUse(m()) })
-	})
-	t.Run("ChainIOK", func(t *testing.T) {
-		m := iooption.ChainIOK(kStaticIO)(iooption.Of(1))
-		assertAllocs(t, 0, func() { hotUse(m()) })
-	})
-	t.Run("ChainFirstIOK", func(t *testing.T) {
-		m := iooption.ChainFirstIOK(kStaticIO)(iooption.Of(1))
-		assertAllocs(t, 0, func() { hotUse(m()) })
-	})
 	t.Run("Alt", func(t *testing.T) {
 		m := iooption.Alt(hotTwo)(hotNone)
 		assertAllocs(t, 0, func() { hotUse(m()) })
@@ -97,15 +85,6 @@ func TestAllocs_Exec(t *testing.T) {
 		m := F.Pipe4(iooption.Of(1), iooption.Map(hotInc), iooption.Chain(kStatic), iooption.Map(hotInc), iooption.Chain(kStatic))
 		assertAllocs(t, 0, func() { hotUse(m()) })
 	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		m := F.Pipe2(
-			iooption.Do(hotState{}),
-			iooption.Bind(hotSetX, func(hotState) iooption.IOOption[int] { return hotTwo }),
-			iooption.Let(hotSetY, func(s hotState) int { return s.X * 2 }),
-		)
-		// class 2 at most: hotSetX and hotSetY return closures capturing their argument
-		assertAllocsAtMost(t, 2, func() { hotUse(m()) })
-	})
 	t.Run("ApSeq", func(t *testing.T) {
 		m := iooption.ApSeq[int](iooption.Of(1))(iooption.Of(hotInc))
 		assertAllocs(t, 0, func() { hotUse(m()) })
@@ -114,11 +93,6 @@ func TestAllocs_Exec(t *testing.T) {
 		m := iooption.Ap[int](iooption.Of(1))(iooption.Of(hotInc))
 		// class 4: the shared result slot and the goroutine closure
 		assertAllocs(t, 2, func() { hotUse(m()) })
-	})
-	t.Run("ApS", func(t *testing.T) {
-		m := iooption.ApS(hotSetX, hotTwo)(iooption.Of(hotState{}))
-		// class 4: the shared result slot and the goroutine closure, class 2 at most: hotSetX
-		assertAllocsAtMost(t, 3, func() { hotUse(m()) })
 	})
 	t.Run("TraverseArray", func(t *testing.T) {
 		m := iooption.TraverseArray(kStatic)(hotInput)
@@ -146,9 +120,6 @@ func TestAllocs_Build(t *testing.T) {
 	})
 	t.Run("Chain", func(t *testing.T) {
 		assertAllocs(t, 0, func() { hotUse(iooption.Chain(kStatic)(iooption.Of(1))()) })
-	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(iooption.ChainFirst(kStatic)(iooption.Of(1))()) })
 	})
 	t.Run("Pipeline", func(t *testing.T) {
 		assertAllocs(t, 0, func() {
