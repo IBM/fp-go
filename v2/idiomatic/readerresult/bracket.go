@@ -26,7 +26,6 @@ func Bracket[
 	use Kleisli[R, A, B],
 	release func(A, B, error) ReaderResult[R, ANY],
 ) ReaderResult[R, B] {
-	// direct closure: the result.Chain/ChainTo form allocates per call
 	return func(r R) (B, error) {
 		// acquire the resource
 		a, aerr := acquire()(r)
@@ -35,7 +34,6 @@ func Bracket[
 		}
 		b, berr := use(a)(r)
 		_, xerr := release(a, b, berr)(r)
-		// the error of use takes precedence over the error of release
 		if berr != nil {
 			return result.Left[B](berr)
 		}
@@ -52,7 +50,6 @@ func WithResource[B, R, A, ANY any](
 	onCreate Lazy[ReaderResult[R, A]],
 	onRelease Kleisli[R, A, ANY],
 ) Kleisli[R, Kleisli[R, A, B], B] {
-	// direct closure: the F.Bind13of3(Bracket) form allocates per call
 	return func(k Kleisli[R, A, B]) ReaderResult[R, B] {
 		return func(r R) (B, error) {
 			a, aerr := onCreate()(r)

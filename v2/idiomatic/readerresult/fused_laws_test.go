@@ -29,20 +29,13 @@ import (
 	RR "github.com/IBM/fp-go/v2/idiomatic/readerresult"
 	AP "github.com/IBM/fp-go/v2/internal/apply"
 	"github.com/IBM/fp-go/v2/internal/array"
-	C "github.com/IBM/fp-go/v2/internal/chain"
-	FE "github.com/IBM/fp-go/v2/internal/fromeither"
-	FR "github.com/IBM/fp-go/v2/internal/fromreader"
-	FC "github.com/IBM/fp-go/v2/internal/functor"
-	"github.com/IBM/fp-go/v2/reader"
-	RES "github.com/IBM/fp-go/v2/result"
 	T "github.com/IBM/fp-go/v2/tuple"
 	"github.com/stretchr/testify/assert"
 )
 
 var (
-	fzErr  = errors.New("fz")
-	fzErr2 = errors.New("fz2")
-	fzOks  = []bool{true, false}
+	fzErr = errors.New("fz")
+	fzOks = []bool{true, false}
 )
 
 type fzRR[A any] = RR.ReaderResult[int, A]
@@ -75,14 +68,6 @@ func (e *fzLog) failAt(n int) RR.Kleisli[int, int, int] {
 	return func(a int) fzRR[int] {
 		e.add(fmt.Sprintf("f.k%d", a))
 		return fzSrc(e, fmt.Sprintf("f%d", a), a != n, a*10)
-	}
-}
-
-func (e *fzLog) setter(t int) func(int) [2]int {
-	e.add(fmt.Sprintf("set%d", t))
-	return func(s int) [2]int {
-		e.add(fmt.Sprintf("set%d.%d", t, s))
-		return [2]int{s, t}
 	}
 }
 
@@ -127,45 +112,11 @@ func oldAp[B, A any](fa fzRR[A]) RR.Operator[int, func(A) B, B] {
 	return F.Bind2nd(RR.MonadAp[B, int, A], fa)
 }
 
-func oldFromEither[A any](e RES.Result[A]) fzRR[A] {
-	return func(_ int) (A, error) {
-		return RES.Unwrap(e)
-	}
-}
-
-func oldBindTo[S1, T any](setter func(T) S1) RR.Operator[int, T, S1] {
-	return C.BindTo(RR.Map[int, T, S1], setter)
-}
-
-func oldApS[S1, S2, T any](setter func(T) func(S1) S2, fa fzRR[T]) RR.Operator[int, S1, S2] {
-	return AP.ApS(oldAp[S2, T], RR.Map[int, S1, func(T) S2], setter, fa)
-}
-
-func fzResult(ok bool, a int) RES.Result[int] {
-	if ok {
-		return RES.Of(a)
-	}
-	return RES.Left[int](fzErr2)
-}
-
 func TestFusedLaws_Operators(t *testing.T) {
-	wrap := func(err error) error { return fmt.Errorf("w: %w", err) }
 	inc := func(a int) int { return a + 1 }
 	for _, ok1 := range fzOks {
 		for _, ok2 := range fzOks {
 			name := fmt.Sprint(ok1, ok2)
-			eitherK := func(e *fzLog) RES.Kleisli[int, int] {
-				return func(a int) RES.Result[int] { e.add(fmt.Sprintf("ek%d", a)); return fzResult(ok2, a*2) }
-			}
-			resultK := func(e *fzLog) func(int) (int, error) {
-				return func(a int) (int, error) { e.add(fmt.Sprintf("rk%d", a)); return RES.Unwrap(fzResult(ok2, a*2)) }
-			}
-			errK := func(e *fzLog) RR.Kleisli[int, error, int] {
-				return func(err error) fzRR[int] { e.add(fmt.Sprintf("ek%v", err)); return fzSrc(e, "h", ok2, 7) }
-			}
-			second := func(e *fzLog) func() fzRR[int] {
-				return func() fzRR[int] { e.add("second"); return fzSrc(e, "b", ok2, 2) }
-			}
 			pairs := map[string]fzLaw{
 				"Chain": {
 					func(e *fzLog) fzRR[int] { return RR.Chain(e.kleisli("f", ok2))(fzSrc(e, "a", ok1, 1)) },
@@ -174,78 +125,6 @@ func TestFusedLaws_Operators(t *testing.T) {
 				"Ap": {
 					func(e *fzLog) fzRR[int] { return RR.Ap[int](fzSrc(e, "a", ok2, 1))(fzSrc(e, "f", ok1, inc)) },
 					func(e *fzLog) fzRR[int] { return oldAp[int](fzSrc(e, "a", ok2, 1))(fzSrc(e, "f", ok1, inc)) },
-				},
-				"ChainEitherK": {
-					func(e *fzLog) fzRR[int] { return RR.ChainEitherK[int](eitherK(e))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[int] {
-						return F.Bind2nd(RR.MonadChainEitherK[int, int, int], eitherK(e))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"ChainReaderK": {
-					func(e *fzLog) fzRR[int] { return RR.ChainReaderK[int](resultK(e))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[int] {
-						return F.Bind2nd(RR.MonadChainReaderK[int, int, int], resultK(e))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"MapLeft": {
-					func(e *fzLog) fzRR[int] { return RR.MapLeft[int, int](wrap)(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[int] { return F.Bind2nd(RR.MonadMapLeft[int, int], wrap)(fzSrc(e, "a", ok1, 1)) },
-				},
-				"Alt": {
-					func(e *fzLog) fzRR[int] { return RR.Alt(second(e))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[int] { return F.Bind2nd(RR.MonadAlt[int, int], second(e))(fzSrc(e, "a", ok1, 1)) },
-				},
-				"ChainFirstLeft": {
-					func(e *fzLog) fzRR[int] { return RR.ChainFirstLeft[int](errK(e))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[int] {
-						return F.Bind2nd(RR.MonadChainFirstLeft[int, int, int], errK(e))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"GetOrElse": {
-					func(e *fzLog) fzRR[int] {
-						g := RR.GetOrElse(func(err error) reader.Reader[int, int] {
-							e.add("onLeft")
-							return func(r int) int { return -r }
-						})(fzSrc(e, "a", ok1, 1))
-						return func(r int) (int, error) { return g(r), nil }
-					},
-					func(e *fzLog) fzRR[int] {
-						g := RR.Fold(func(err error) reader.Reader[int, int] {
-							e.add("onLeft")
-							return func(r int) int { return -r }
-						}, reader.Of[int, int])(fzSrc(e, "a", ok1, 1))
-						return func(r int) (int, error) { return g(r), nil }
-					},
-				},
-				"Flatten": {
-					func(e *fzLog) fzRR[int] { return RR.Flatten(fzSrc(e, "a", ok1, fzSrc(e, "b", ok2, 2))) },
-					func(e *fzLog) fzRR[int] {
-						return RR.MonadChain(fzSrc(e, "a", ok1, fzSrc(e, "b", ok2, 2)), F.Identity[fzRR[int]])
-					},
-				},
-				"MonadFlap": {
-					func(e *fzLog) fzRR[int] { return RR.MonadFlap(fzSrc(e, "f", ok1, inc), 4) },
-					func(e *fzLog) fzRR[int] {
-						return FC.MonadFlap(RR.MonadMap[int, func(int) int, int], fzSrc(e, "f", ok1, inc), 4)
-					},
-				},
-				"Flap": {
-					func(e *fzLog) fzRR[int] { return RR.Flap[int, int](4)(fzSrc(e, "f", ok1, inc)) },
-					func(e *fzLog) fzRR[int] { return FC.Flap(RR.Map[int, func(int) int, int], 4)(fzSrc(e, "f", ok1, inc)) },
-				},
-				"FromEither": {
-					func(*fzLog) fzRR[int] { return RR.FromEither[int](fzResult(ok1, 5)) },
-					func(*fzLog) fzRR[int] { return oldFromEither(fzResult(ok1, 5)) },
-				},
-				"Ask": {
-					func(*fzLog) fzRR[int] { return RR.Ask[int]() },
-					func(*fzLog) fzRR[int] { return FR.Ask(RR.FromReader[int, int])() },
-				},
-				"Asks": {
-					func(e *fzLog) fzRR[int] { return RR.Asks(func(r int) int { e.add("asks"); return r * 2 }) },
-					func(e *fzLog) fzRR[int] {
-						return FR.Asks(RR.FromReader[int, int])(func(r int) int { e.add("asks"); return r * 2 })
-					},
 				},
 			}
 			for op, p := range pairs {
@@ -259,117 +138,7 @@ func TestFusedLaws_Bind(t *testing.T) {
 	for _, ok1 := range fzOks {
 		for _, ok2 := range fzOks {
 			name := fmt.Sprint(ok1, ok2)
-			readerK := func(e *fzLog) reader.Kleisli[int, int, int] {
-				return func(s int) reader.Reader[int, int] {
-					e.add(fmt.Sprintf("rk%d", s))
-					return func(r int) int { e.add(fmt.Sprintf("rk.r%d", r)); return s + r }
-				}
-			}
-			eitherK := func(e *fzLog) RES.Kleisli[int, int] {
-				return func(s int) RES.Result[int] { e.add(fmt.Sprintf("ek%d", s)); return fzResult(ok2, s*2) }
-			}
-			resultK := func(e *fzLog) func(int) (int, error) {
-				return func(s int) (int, error) { e.add(fmt.Sprintf("rk%d", s)); return RES.Unwrap(fzResult(ok2, s*2)) }
-			}
-			letF := func(e *fzLog) func(int) int {
-				return func(s int) int { e.add(fmt.Sprintf("let%d", s)); return s * 3 }
-			}
-			pairs := map[string]fzLawS{
-				"Bind": {
-					func(e *fzLog) fzRR[[2]int] { return RR.Bind(e.setter, e.kleisli("f", ok2))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[[2]int] {
-						return C.Bind(oldChain[int, [2]int], RR.Map[int, int, [2]int], e.setter, e.kleisli("f", ok2))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"Let": {
-					func(e *fzLog) fzRR[[2]int] { return RR.Let[int](e.setter, letF(e))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[[2]int] {
-						return FC.Let(RR.Map[int, int, [2]int], e.setter, letF(e))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"LetTo": {
-					func(e *fzLog) fzRR[[2]int] { return RR.LetTo[int](e.setter, 9)(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[[2]int] {
-						return FC.LetTo(RR.Map[int, int, [2]int], e.setter, 9)(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"BindTo": {
-					func(e *fzLog) fzRR[[2]int] { return RR.BindTo[int](e.setter(0))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[[2]int] { return oldBindTo(e.setter(0))(fzSrc(e, "a", ok1, 1)) },
-				},
-				"ApS": {
-					func(e *fzLog) fzRR[[2]int] { return RR.ApS(e.setter, fzSrc(e, "b", ok2, 2))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[[2]int] { return oldApS(e.setter, fzSrc(e, "b", ok2, 2))(fzSrc(e, "a", ok1, 1)) },
-				},
-				"BindReaderK": {
-					func(e *fzLog) fzRR[[2]int] { return RR.BindReaderK(e.setter, readerK(e))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[[2]int] {
-						return FR.BindReaderK(oldChain[int, [2]int], RR.Map[int, int, [2]int], RR.FromReader[int, int], e.setter, readerK(e))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"BindEitherK": {
-					func(e *fzLog) fzRR[[2]int] { return RR.BindEitherK[int](e.setter, eitherK(e))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[[2]int] {
-						return FE.BindEitherK(oldChain[int, [2]int], RR.Map[int, int, [2]int], oldFromEither[int], e.setter, eitherK(e))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"BindResultK": {
-					func(e *fzLog) fzRR[[2]int] { return RR.BindResultK[int](e.setter, resultK(e))(fzSrc(e, "a", ok1, 1)) },
-					func(e *fzLog) fzRR[[2]int] {
-						f := resultK(e)
-						return C.Bind(oldChain[int, [2]int], RR.Map[int, int, [2]int], e.setter, func(s1 int) fzRR[int] {
-							return RR.FromResult[int](f(s1))
-						})(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"BindToReader": {
-					func(e *fzLog) fzRR[[2]int] {
-						return RR.BindToReader[int](e.setter(0))(func(r int) int { e.add("rd"); return r })
-					},
-					func(e *fzLog) fzRR[[2]int] {
-						return F.Flow2(RR.FromReader[int, int], oldBindTo[[2]int](e.setter(0)))(func(r int) int { e.add("rd"); return r })
-					},
-				},
-				"BindToEither": {
-					func(e *fzLog) fzRR[[2]int] { return RR.BindToEither[int](e.setter(0))(fzResult(ok1, 5)) },
-					func(e *fzLog) fzRR[[2]int] {
-						return F.Flow2(oldFromEither[int], oldBindTo[[2]int](e.setter(0)))(fzResult(ok1, 5))
-					},
-				},
-				"BindToResult": {
-					func(e *fzLog) fzRR[[2]int] {
-						return RR.BindToResult[int](e.setter(0))(RES.Unwrap(fzResult(ok1, 5)))
-					},
-					func(e *fzLog) fzRR[[2]int] {
-						bt := oldBindTo[[2]int](e.setter(0))
-						return bt(RR.FromResult[int](RES.Unwrap(fzResult(ok1, 5))))
-					},
-				},
-				"ApReaderS": {
-					func(e *fzLog) fzRR[[2]int] {
-						return RR.ApReaderS(e.setter, func(r int) int { e.add("rd"); return r })(fzSrc(e, "a", ok1, 1))
-					},
-					func(e *fzLog) fzRR[[2]int] {
-						return oldApS(e.setter, RR.FromReader(func(r int) int { e.add("rd"); return r }))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"ApResultS": {
-					func(e *fzLog) fzRR[[2]int] {
-						return RR.ApResultS[int](e.setter)(RES.Unwrap(fzResult(ok2, 5)))(fzSrc(e, "a", ok1, 1))
-					},
-					func(e *fzLog) fzRR[[2]int] {
-						return oldApS(e.setter, RR.FromResult[int](RES.Unwrap(fzResult(ok2, 5))))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-				"ApEitherS": {
-					func(e *fzLog) fzRR[[2]int] {
-						return RR.ApEitherS[int](e.setter, fzResult(ok2, 5))(fzSrc(e, "a", ok1, 1))
-					},
-					func(e *fzLog) fzRR[[2]int] {
-						return oldApS(e.setter, oldFromEither(fzResult(ok2, 5)))(fzSrc(e, "a", ok1, 1))
-					},
-				},
-			}
+			pairs := map[string]fzLawS{}
 			for op, p := range pairs {
 				fzAssert(t, op+" "+name, p[0], p[1])
 			}

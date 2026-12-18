@@ -43,14 +43,10 @@ import "github.com/IBM/fp-go/v2/idiomatic/result"
 //
 //go:inline
 func ProMap[E, A, D, B any](f func(D) E, g func(A) B) Kleisli[D, ReaderResult[E, A], B] {
-	// direct closure: delegating to result.Map allocates per call
+	mp := result.Map(g)
 	return func(rr ReaderResult[E, A]) ReaderResult[D, B] {
 		return func(d D) (B, error) {
-			a, err := rr(f(d))
-			if err != nil {
-				return result.Left[B](err)
-			}
-			return result.Of(g(a))
+			return mp(rr(f(d)))
 		}
 	}
 }

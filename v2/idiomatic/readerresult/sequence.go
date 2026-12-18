@@ -16,7 +16,7 @@
 package readerresult
 
 import (
-	"github.com/IBM/fp-go/v2/idiomatic/result"
+	"github.com/IBM/fp-go/v2/internal/apply"
 	T "github.com/IBM/fp-go/v2/tuple"
 )
 
@@ -35,14 +35,10 @@ import (
 //
 //go:inline
 func SequenceT1[R, A any](a ReaderResult[R, A]) ReaderResult[R, T.Tuple1[A]] {
-	// fused: apply.SequenceT1 passes Map and the tuple constructor as function values
-	return func(r R) (T.Tuple1[A], error) {
-		va, err := a(r)
-		if err != nil {
-			return result.Left[T.Tuple1[A]](err)
-		}
-		return T.Of(va), nil
-	}
+	return apply.SequenceT1(
+		Map[R, A, T.Tuple1[A]],
+
+		a)
 }
 
 // SequenceT2 combines two independent ReaderResult computations into a tuple.
@@ -60,19 +56,10 @@ func SequenceT2[R, A, B any](
 	a ReaderResult[R, A],
 	b ReaderResult[R, B],
 ) ReaderResult[R, T.Tuple2[A, B]] {
-	// fused: apply.SequenceT2 builds curried Map and Ap closures; the readers run
-	// from left to right and stop at the first error, like the Ap chain it replaces
-	return func(r R) (T.Tuple2[A, B], error) {
-		va, err := a(r)
-		if err != nil {
-			return result.Left[T.Tuple2[A, B]](err)
-		}
-		vb, err := b(r)
-		if err != nil {
-			return result.Left[T.Tuple2[A, B]](err)
-		}
-		return T.MakeTuple2(va, vb), nil
-	}
+	return apply.SequenceT2(
+		Map[R, A, func(B) T.Tuple2[A, B]],
+		Ap[T.Tuple2[A, B], R, B],
+		a, b)
 }
 
 // SequenceT3 combines three independent ReaderResult computations into a tuple.
@@ -91,23 +78,13 @@ func SequenceT3[R, A, B, C any](
 	b ReaderResult[R, B],
 	c ReaderResult[R, C],
 ) ReaderResult[R, T.Tuple3[A, B, C]] {
-	// fused: apply.SequenceT3 builds curried Map and Ap closures; the readers run
-	// from left to right and stop at the first error, like the Ap chain it replaces
-	return func(r R) (T.Tuple3[A, B, C], error) {
-		va, err := a(r)
-		if err != nil {
-			return result.Left[T.Tuple3[A, B, C]](err)
-		}
-		vb, err := b(r)
-		if err != nil {
-			return result.Left[T.Tuple3[A, B, C]](err)
-		}
-		vc, err := c(r)
-		if err != nil {
-			return result.Left[T.Tuple3[A, B, C]](err)
-		}
-		return T.MakeTuple3(va, vb, vc), nil
-	}
+	return apply.SequenceT3(
+		Map[R, A, func(B) func(C) T.Tuple3[A, B, C]],
+		Ap[func(C) T.Tuple3[A, B, C], R, B],
+		Ap[T.Tuple3[A, B, C], R, C],
+
+		a, b, c,
+	)
 }
 
 // SequenceT4 combines four independent ReaderResult computations into a tuple.
@@ -124,25 +101,12 @@ func SequenceT4[R, A, B, C, D any](
 	c ReaderResult[R, C],
 	d ReaderResult[R, D],
 ) ReaderResult[R, T.Tuple4[A, B, C, D]] {
-	// fused: apply.SequenceT4 builds curried Map and Ap closures; the readers run
-	// from left to right and stop at the first error, like the Ap chain it replaces
-	return func(r R) (T.Tuple4[A, B, C, D], error) {
-		va, err := a(r)
-		if err != nil {
-			return result.Left[T.Tuple4[A, B, C, D]](err)
-		}
-		vb, err := b(r)
-		if err != nil {
-			return result.Left[T.Tuple4[A, B, C, D]](err)
-		}
-		vc, err := c(r)
-		if err != nil {
-			return result.Left[T.Tuple4[A, B, C, D]](err)
-		}
-		vd, err := d(r)
-		if err != nil {
-			return result.Left[T.Tuple4[A, B, C, D]](err)
-		}
-		return T.MakeTuple4(va, vb, vc, vd), nil
-	}
+	return apply.SequenceT4(
+		Map[R, A, func(B) func(C) func(D) T.Tuple4[A, B, C, D]],
+		Ap[func(C) func(D) T.Tuple4[A, B, C, D], R, B],
+		Ap[func(D) T.Tuple4[A, B, C, D], R, C],
+		Ap[T.Tuple4[A, B, C, D], R, D],
+
+		a, b, c, d,
+	)
 }

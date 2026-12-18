@@ -18,7 +18,12 @@ package readerresult
 import (
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/idiomatic/result"
+	AP "github.com/IBM/fp-go/v2/internal/apply"
+	C "github.com/IBM/fp-go/v2/internal/chain"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	FE "github.com/IBM/fp-go/v2/internal/fromeither"
+	FR "github.com/IBM/fp-go/v2/internal/fromreader"
+	FC "github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/reader"
 	RES "github.com/IBM/fp-go/v2/result"
 )
@@ -93,20 +98,7 @@ func Bind[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	// fused: chain.Bind builds Flip, Flow2 and Map closures per run
-	return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-		return func(r R) (S2, error) {
-			s1, err := ma(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			t, err := f(s1)(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			return setter(t)(s1), nil
-		}
-	}
+	return C.Bind(Chain[R, S1, S2], Map[R, T, S2], setter, f)
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
@@ -116,16 +108,7 @@ func Let[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[R, S1, S2] {
-	// fused: functor.Let passes Map as a function value and adds a closure layer
-	return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-		return func(r R) (S2, error) {
-			s1, err := ma(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			return setter(f(s1))(s1), nil
-		}
-	}
+	return FC.Let(Map[R, S1, S2], setter, f)
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -135,8 +118,7 @@ func LetTo[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) func(ReaderResult[R, S1]) ReaderResult[R, S2] {
-	// setter is applied to b when the operator is built, like functor.LetTo
-	return Map[R](setter(b))
+	return FC.LetTo(Map[R, S1, S2], setter, b)
 }
 
 // BindTo initializes a new state [S1] from a value [T]
@@ -145,7 +127,7 @@ func LetTo[R, S1, S2, T any](
 func BindTo[R, S1, T any](
 	setter func(T) S1,
 ) Operator[R, T, S1] {
-	return Map[R](setter)
+	return C.BindTo(Map[R, T, S1], setter)
 }
 
 // ApS attaches a value to a context [S1] to produce a context [S2] by considering
@@ -195,21 +177,7 @@ func ApS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderResult[R, T],
 ) Operator[R, S1, S2] {
-	// fused: apply.ApS builds Flip, Flow2, Map and Ap closures; ma runs first and
-	// fa only if ma succeeds, like the Ap it replaces
-	return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-		return func(r R) (S2, error) {
-			s1, err := ma(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			t, err := fa(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			return setter(t)(s1), nil
-		}
-	}
+	return AP.ApS(Ap[S2, R, T], Map[R, S1, func(T) S2], setter, fa)
 }
 
 // ApSL attaches a value to a context using a lens-based setter.
@@ -399,16 +367,7 @@ func BindReaderK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f reader.Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	// fused: fromreader.BindReaderK composes f with FromReader and goes through chain.Bind
-	return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-		return func(r R) (S2, error) {
-			s1, err := ma(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			return setter(f(s1)(r))(s1), nil
-		}
-	}
+	return FR.BindReaderK(Chain[R, S1, S2], Map[R, T, S2], FromReader[R, T], setter, f)
 }
 
 //go:inline
@@ -416,20 +375,7 @@ func BindEitherK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f RES.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	// fused: fromeither.BindEitherK composes f with FromEither and goes through chain.Bind
-	return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-		return func(r R) (S2, error) {
-			s1, err := ma(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			t, err := RES.Unwrap(f(s1))
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			return setter(t)(s1), nil
-		}
-	}
+	return FE.BindEitherK(Chain[R, S1, S2], Map[R, T, S2], FromEither[R, T], setter, f)
 }
 
 // BindResultK lifts a Result Kleisli arrow into a ReaderResult context and binds it to the state.
@@ -470,20 +416,14 @@ func BindResultK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f result.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	// fused: chain.Bind builds Flip, Flow2 and Map closures and a FromResult closure per run
-	return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-		return func(r R) (S2, error) {
-			s1, err := ma(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			t, err := f(s1)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			return setter(t)(s1), nil
-		}
-	}
+	return C.Bind(
+		Chain[R, S1, S2],
+		Map[R, T, S2],
+		setter,
+		func(s1 S1) ReaderResult[R, T] {
+			return FromResult[R](f(s1))
+		},
+	)
 }
 
 // BindToReader initializes a new state S1 from a Reader[R, T] computation.
@@ -519,12 +459,7 @@ func BindToReader[
 	R, S1, T any](
 	setter func(T) S1,
 ) func(Reader[R, T]) ReaderResult[R, S1] {
-	// fused: function.Flow2 of FromReader and BindTo costs a FromReader and a Map closure per call
-	return func(rdr Reader[R, T]) ReaderResult[R, S1] {
-		return func(r R) (S1, error) {
-			return setter(rdr(r)), nil
-		}
-	}
+	return function.Flow2(FromReader[R], BindTo[R](setter))
 }
 
 //go:inline
@@ -532,16 +467,7 @@ func BindToEither[
 	R, S1, T any](
 	setter func(T) S1,
 ) func(Result[T]) ReaderResult[R, S1] {
-	// fused: function.Flow2 of FromEither and BindTo costs a FromEither and a Map closure per call
-	return func(e Result[T]) ReaderResult[R, S1] {
-		t, err := RES.Unwrap(e)
-		return func(R) (S1, error) {
-			if err != nil {
-				return result.Left[S1](err)
-			}
-			return setter(t), nil
-		}
-	}
+	return function.Flow2(FromEither[R], BindTo[R](setter))
 }
 
 // BindToResult initializes a new state S1 from a Result[T] value.
@@ -576,14 +502,9 @@ func BindToResult[
 	R, S1, T any](
 	setter func(T) S1,
 ) func(T, error) ReaderResult[R, S1] {
-	// fused: BindTo over FromResult costs a FromResult and a Map closure per call
+	bt := BindTo[R](setter)
 	return func(t T, err error) ReaderResult[R, S1] {
-		return func(R) (S1, error) {
-			if err != nil {
-				return result.Left[S1](err)
-			}
-			return setter(t), nil
-		}
+		return bt(FromResult[R](t, err))
 	}
 }
 
@@ -633,16 +554,7 @@ func ApReaderS[
 	setter func(T) func(S1) S2,
 	fa Reader[R, T],
 ) Operator[R, S1, S2] {
-	// fused: ApS over FromReader costs an extra FromReader closure
-	return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-		return func(r R) (S2, error) {
-			s1, err := ma(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			return setter(fa(r))(s1), nil
-		}
-	}
+	return ApS(setter, FromReader(fa))
 }
 
 //go:inline
@@ -650,20 +562,8 @@ func ApResultS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 ) func(T, error) Operator[R, S1, S2] {
-	// fused: ApS over FromResult costs an extra FromResult closure per call
 	return func(t T, err error) Operator[R, S1, S2] {
-		return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-			return func(r R) (S2, error) {
-				s1, serr := ma(r)
-				if serr != nil {
-					return result.Left[S2](serr)
-				}
-				if err != nil {
-					return result.Left[S2](err)
-				}
-				return setter(t)(s1), nil
-			}
-		}
+		return ApS(setter, FromResult[R](t, err))
 	}
 }
 
@@ -711,18 +611,5 @@ func ApEitherS[
 	setter func(T) func(S1) S2,
 	fa Result[T],
 ) Operator[R, S1, S2] {
-	// fused: ApS over FromEither costs an extra FromEither closure
-	t, terr := RES.Unwrap(fa)
-	return func(ma ReaderResult[R, S1]) ReaderResult[R, S2] {
-		return func(r R) (S2, error) {
-			s1, err := ma(r)
-			if err != nil {
-				return result.Left[S2](err)
-			}
-			if terr != nil {
-				return result.Left[S2](terr)
-			}
-			return setter(t)(s1), nil
-		}
-	}
+	return ApS(setter, FromEither[R](fa))
 }

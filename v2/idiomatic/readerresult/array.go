@@ -15,7 +15,10 @@
 
 package readerresult
 
-import "github.com/IBM/fp-go/v2/idiomatic/result"
+import (
+	"github.com/IBM/fp-go/v2/idiomatic/result"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
+)
 
 // TraverseArray applies a ReaderResult-returning function to each element of an array,
 // collecting the results. If any element fails, the entire operation fails with the first error.
@@ -40,7 +43,7 @@ func TraverseArray[R, A, B any](f Kleisli[R, A, B]) Kleisli[R, []A, []B] {
 //
 //go:inline
 func MonadTraverseArray[R, A, B any](as []A, f Kleisli[R, A, B]) ReaderResult[R, []B] {
-	return sequenceArray(traverseBuild(as, f))
+	return sequenceArray(INTA.MonadMap[[]A, []ReaderResult[R, B]](as, f))
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the function also receives the element's index.
@@ -59,7 +62,7 @@ func MonadTraverseArray[R, A, B any](as []A, f Kleisli[R, A, B]) ReaderResult[R,
 //go:inline
 func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderResult[R, B]) Kleisli[R, []A, []B] {
 	return func(as []A) ReaderResult[R, []B] {
-		return sequenceArray(traverseBuildWithIndex(as, f))
+		return sequenceArray(INTA.MonadMapWithIndex[[]A, []ReaderResult[R, B]](as, f))
 	}
 }
 
@@ -81,42 +84,7 @@ func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderResult[R, B]) Klei
 //
 //go:inline
 func SequenceArray[R, A any](ma []ReaderResult[R, A]) ReaderResult[R, []A] {
-	return sequenceArray(copyArray(ma))
-}
-
-// traverseBuild applies f to every element when the traversal is built, like
-// the Ap fold it replaces; nil for an empty input.
-func traverseBuild[R, A, B any](as []A, f Kleisli[R, A, B]) []ReaderResult[R, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderResult[R, B], len(as))
-	for i, a := range as {
-		fs[i] = f(a)
-	}
-	return fs
-}
-
-func traverseBuildWithIndex[R, A, B any](as []A, f func(int, A) ReaderResult[R, B]) []ReaderResult[R, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderResult[R, B], len(as))
-	for i, a := range as {
-		fs[i] = f(i, a)
-	}
-	return fs
-}
-
-// copyArray snapshots the input when the sequence is built, like the Ap fold
-// it replaces, so that later changes to the input do not leak into it.
-func copyArray[R, A any](ma []ReaderResult[R, A]) []ReaderResult[R, A] {
-	if len(ma) == 0 {
-		return nil
-	}
-	fs := make([]ReaderResult[R, A], len(ma))
-	copy(fs, ma)
-	return fs
+	return sequenceArray(INTA.Clone(ma))
 }
 
 // sequenceArray runs the readers from left to right and stops at the first
