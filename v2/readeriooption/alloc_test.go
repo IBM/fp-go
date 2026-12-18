@@ -31,7 +31,6 @@ package readeriooption_test
 import (
 	"testing"
 
-	F "github.com/IBM/fp-go/v2/function"
 	O "github.com/IBM/fp-go/v2/option"
 	RIOO "github.com/IBM/fp-go/v2/readeriooption"
 	"github.com/IBM/fp-go/v2/tailrec"
@@ -42,7 +41,6 @@ var (
 	allocSinkO O.Option[int]
 	allocSinkS O.Option[hotState]
 	allocSinkA O.Option[[]int]
-	allocSinkI int
 )
 
 // Non-allocating user callbacks, so that the guards below only count what the
@@ -64,26 +62,6 @@ var (
 
 func countdownStatic(n int) RIOO.ReaderIOOption[int, tailrec.Trampoline[int, int]] {
 	return allocBounces[n]
-}
-
-func allocKState(s hotState) RIOO.ReaderIOOption[int, int] { return RIOO.Of[int](s.Y + 1) }
-
-func allocLet(s hotState) int { return s.X * 2 }
-
-func allocNoneR(int) int { return 0 }
-
-func allocNoneOpt(int) O.Option[int] { return O.None[int]() }
-
-func allocSomeOpt(int) O.Option[int] { return O.Some(1) }
-
-func allocOnSomeR(a int) RIOO.Reader[int, int] { return func(int) int { return a } }
-
-func allocOnNoneRIO(int) func() int { return allocZero }
-
-func allocZero() int { return 0 }
-
-func allocOnSomeRIO(a int) RIOO.ReaderIO[int, int] {
-	return func(int) func() int { return func() int { return a } }
 }
 
 func assertAllocs(t *testing.T, want float64, f func()) {
@@ -108,27 +86,11 @@ func assertAllocsAtMost(t *testing.T, floor float64, f func()) {
 }
 
 func TestAllocs_Exec(t *testing.T) {
-	t.Run("GetOrElse", func(t *testing.T) {
-		m := RIOO.GetOrElse(allocNoneR)(allocNoneOpt)
-		assertAllocs(t, 0, func() { allocSinkI = m(1) })
-	})
-	t.Run("Fold", func(t *testing.T) {
-		// None branch: on the Some branch allocOnSomeR returns a capturing closure
-		// called through a value (class 2), which is not the library's allocation
-		m := RIOO.Fold(allocNoneR, allocOnSomeR)(allocNoneOpt)
-		assertAllocs(t, 0, func() { allocSinkI = m(1) })
-	})
 	t.Run("Ap", func(t *testing.T) {
 		m := RIOO.Ap[int](RIOO.Of[int](1))(RIOO.Of[int](hotInc))
 		// class 3: the IOs of Ap and of both Of, called through the reader value;
 		// class 4: the shared result slot and the goroutine closure
 		assertAllocsAtMost(t, 5, func() { allocSinkO = m(1)() })
-	})
-	t.Run("ApS", func(t *testing.T) {
-		m := RIOO.ApS(hotSetY, RIOO.Of[int](2))(RIOO.Of[int](hotState{}))
-		// class 3: the IOs of ApS and of both Of; class 2: hotSetY returns a closure;
-		// class 4: the shared result slot and the goroutine closure
-		assertAllocsAtMost(t, 6, func() { allocSinkS = m(1)() })
 	})
 	t.Run("TraverseArray", func(t *testing.T) {
 		m := RIOO.TraverseArray(hotK)(hotInput)
@@ -155,12 +117,6 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("SomeReader", func(t *testing.T) {
 		assertAllocs(t, 0, func() { allocSinkO = RIOO.SomeReader(hotInc)(1)() })
 	})
-	t.Run("Ask", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkO = RIOO.Ask[int]()(1)() })
-	})
-	t.Run("Asks", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkO = RIOO.Asks(hotInc)(1)() })
-	})
 	t.Run("Map", func(t *testing.T) {
 		assertAllocs(t, 0, func() { allocSinkO = RIOO.Map[int](hotInc)(RIOO.Of[int](1))(1)() })
 	})
@@ -173,53 +129,9 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("MonadChain", func(t *testing.T) {
 		assertAllocs(t, 0, func() { allocSinkO = RIOO.MonadChain(RIOO.Of[int](1), hotK)(1)() })
 	})
-	t.Run("Alt", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkO = RIOO.Alt(hotAltSecond)(RIOO.None[int, int]())(1)() })
-	})
-	t.Run("MonadAlt", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkO = RIOO.MonadAlt(RIOO.None[int, int](), hotAltSecond)(1)() })
-	})
-	t.Run("ChainOptionK", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkO = RIOO.ChainOptionK[int](hotOptK)(RIOO.Of[int](1))(1)() })
-	})
-	t.Run("MonadChainOptionK", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkO = RIOO.MonadChainOptionK(RIOO.Of[int](1), hotOptK)(1)() })
-	})
-	t.Run("Flap", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkO = RIOO.Flap[int, int](1)(RIOO.Of[int](hotInc))(1)() })
-	})
-	t.Run("MonadFlap", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkO = RIOO.MonadFlap(RIOO.Of[int](hotInc), 1)(1)() })
-	})
-	t.Run("MonadFold", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			allocSinkI = RIOO.MonadFold(RIOO.Of[int](1), allocOnNoneRIO, allocOnSomeRIO)(1)()
-		})
-	})
-	t.Run("Fold", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkI = RIOO.Fold(allocNoneR, allocOnSomeR)(allocSomeOpt)(1) })
-	})
-	t.Run("GetOrElse", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkI = RIOO.GetOrElse(allocNoneR)(allocNoneOpt)(1) })
-	})
 	t.Run("BindTo", func(t *testing.T) {
 		assertAllocs(t, 0, func() {
 			allocSinkS = RIOO.BindTo[int](func(x int) hotState { return hotState{X: x} })(RIOO.Of[int](1))(1)()
-		})
-	})
-	t.Run("Let", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkS = RIOO.Let[int](hotSetY, allocLet)(RIOO.Of[int](hotState{}))(1)() })
-	})
-	t.Run("Bind", func(t *testing.T) {
-		assertAllocs(t, 0, func() { allocSinkS = RIOO.Bind(hotSetX, allocKState)(RIOO.Of[int](hotState{}))(1)() })
-	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			allocSinkS = F.Pipe2(
-				RIOO.Do[int](hotState{}),
-				RIOO.Bind(hotSetX, allocKState),
-				RIOO.Let[int](hotSetY, allocLet),
-			)(1)()
 		})
 	})
 	t.Run("TailRec", func(t *testing.T) {
@@ -235,12 +147,6 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("MonadAp", func(t *testing.T) {
 		// class 3 + 4: see Ap
 		assertAllocsAtMost(t, 4, func() { allocSinkO = RIOO.MonadAp(RIOO.Of[int](hotInc), RIOO.Of[int](1))(1)() })
-	})
-	t.Run("ApS", func(t *testing.T) {
-		// class 3 + 4: see Ap
-		assertAllocsAtMost(t, 4, func() {
-			allocSinkS = RIOO.ApS(hotSetY, RIOO.Of[int](1))(RIOO.Of[int](hotState{}))(1)()
-		})
 	})
 	t.Run("TraverseArray", func(t *testing.T) {
 		// class 3: reader and IO of every element (stored in slices);

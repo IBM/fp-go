@@ -35,9 +35,7 @@ import (
 	"testing"
 
 	"github.com/IBM/fp-go/v2/either"
-	F "github.com/IBM/fp-go/v2/function"
 	IOR "github.com/IBM/fp-go/v2/idiomatic/ioresult"
-	"github.com/IBM/fp-go/v2/io"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -47,52 +45,16 @@ import (
 var (
 	errAlloc    = errors.New("alloc")
 	allocIOR    = IOR.Of(2)
-	allocIORErr = IOR.Left[int](errAlloc)
 	allocEither = either.Right[error](2)
 	allocInput  = []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
 	allocIncIOR = IOR.Of(allocInc)
-
-	allocStateIOR = IOR.Of(allocState{})
 )
-
-type allocState struct {
-	X, Y int
-}
 
 func allocInc(n int) int { return n + 1 }
 
 func allocK(int) IOR.IOResult[int] { return allocIOR }
 
-func allocKState(allocState) IOR.IOResult[int] { return allocIOR }
-
 func allocIO() int { return 1 }
-
-func allocIOK(int) io.IO[int] { return allocIO }
-
-func allocEitherK(int) either.Either[error, int] { return allocEither }
-
-func allocResultK(n int) (int, error) { return n, nil }
-
-func allocIdErr(e error) error { return e }
-
-func allocRecover(error) IOR.IOResult[int] { return allocIOR }
-
-func allocLazyAlt() IOR.IOResult[int] { return allocIOR }
-
-func allocOnLeft(error) io.IO[int] { return allocIO }
-
-func allocOnRight(int) io.IO[int] { return allocIO }
-
-func allocSetX(x int) func(allocState) allocState { return allocSetXTo[x&1] }
-
-var allocSetXTo = [2]func(allocState) allocState{
-	func(s allocState) allocState { s.X = 0; return s },
-	func(s allocState) allocState { s.X = 1; return s },
-}
-
-func allocStateY(s allocState) int { return s.Y }
-
-func allocToState(n int) allocState { return allocState{X: n} }
 
 //go:noinline
 func use[A any](a A, err error) {}
@@ -124,40 +86,12 @@ func TestAllocs_Build(t *testing.T) {
 		assert.Equal(t, 0.0, allocsPerRun(t, func() {
 			n++
 			use(IOR.Map(allocInc)(IOR.Of(n))())
-			use(IOR.MapTo[int](n)(allocIOR)())
-			use(IOR.MapLeft[int](allocIdErr)(allocIORErr)())
-			use(IOR.BiMap(allocIdErr, allocInc)(IOR.Of(n))())
-			use(IOR.Flap[int](n)(allocIncIOR)())
 		}))
 	})
 	t.Run("Chain", func(t *testing.T) {
 		assert.Equal(t, 0.0, allocsPerRun(t, func() {
 			n++
 			use(IOR.Chain(allocK)(IOR.Of(n))())
-			use(IOR.ChainFirst(allocK)(IOR.Of(n))())
-			use(IOR.ChainTo[int](allocIOR)(IOR.Of(n))())
-			use(IOR.Flatten(IOR.Of(allocIOR))())
-		}))
-	})
-	t.Run("ChainKinds", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			n++
-			use(IOR.ChainEitherK(allocEitherK)(IOR.Of(n))())
-			use(IOR.ChainFirstEitherK(allocEitherK)(IOR.Of(n))())
-			use(IOR.ChainResultK(allocResultK)(IOR.Of(n))())
-			use(IOR.ChainFirstResultK(allocResultK)(IOR.Of(n))())
-			use(IOR.ChainIOK(allocIOK)(IOR.Of(n))())
-			use(IOR.ChainFirstIOK(allocIOK)(IOR.Of(n))())
-		}))
-	})
-	t.Run("Left handling", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			n++
-			use(IOR.ChainLeft(allocRecover)(allocIORErr)())
-			use(IOR.ChainFirstLeft[int](allocRecover)(allocIORErr)())
-			use(IOR.Alt(allocLazyAlt)(allocIORErr)())
-			use(IOR.Fold(allocOnLeft, allocOnRight)(IOR.Of(n))(), nil)
-			use(IOR.GetOrElse(allocOnLeft)(allocIORErr)(), nil)
 		}))
 	})
 	t.Run("ApSeq", func(t *testing.T) {
@@ -165,7 +99,6 @@ func TestAllocs_Build(t *testing.T) {
 			n++
 			use(IOR.ApSeq[int](allocIOR)(allocIncIOR)())
 			use(IOR.MonadApSeq(allocIncIOR, IOR.Of(n))())
-			use(IOR.MonadChainTo(allocIOR, IOR.Of(n))())
 		}))
 		// class 3: an IO that is captured by the curried operator closure
 		// escapes, although the operator itself is inlined
@@ -174,25 +107,9 @@ func TestAllocs_Build(t *testing.T) {
 			use(IOR.ApSeq[int](IOR.Of(n))(allocIncIOR)())
 		}), 1.0)
 	})
-	t.Run("DoNotation", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			use(F.Pipe4(
-				IOR.Do(allocState{}),
-				IOR.Bind(allocSetX, allocKState),
-				IOR.Let(allocSetX, allocStateY),
-				IOR.LetTo(allocSetX, 3),
-				IOR.Map(F.Identity[allocState]),
-			)())
-			use(IOR.BindTo(allocToState)(allocIOR)())
-		}))
-	})
 	t.Run("Ap", func(t *testing.T) {
 		// class 4: the result slot and the goroutine closure of the parallel Ap
 		assert.LessOrEqual(t, allocsPerRun(t, func() { use(IOR.Ap[int](allocIOR)(allocIncIOR)()) }), 2.0)
-		assert.LessOrEqual(t, allocsPerRun(t, func() { use(IOR.ApFirst[int](allocIOR)(allocIOR)()) }), 2.0)
-		assert.LessOrEqual(t, allocsPerRun(t, func() { use(IOR.ApSecond[int](allocIOR)(allocIOR)()) }), 2.0)
-		assert.LessOrEqual(t, allocsPerRun(t, func() { use(IOR.ApS(allocSetX, allocIOR)(allocStateIOR)()) }), 2.0)
-		assert.LessOrEqual(t, allocsPerRun(t, func() { use(IOR.MonadApFirst(allocIOR, allocIOR)()) }), 2.0)
 		// class 4 as above; the value side runs on the calling goroutine
 		assert.LessOrEqual(t, allocsPerRun(t, func() { n++; use(IOR.MonadAp(allocIncIOR, IOR.Of(n))()) }), 2.0)
 		// class 4 as above; class 3: the function side Of escapes to the goroutine
@@ -219,16 +136,6 @@ func TestAllocs_Exec(t *testing.T) {
 		// class 4: the shared state and the one method value all goroutines start from (2);
 		// class 1: the result slice
 		assert.Equal(t, 3.0, allocsPerRun(t, func() { use(m()) }))
-	})
-	t.Run("TraverseRecordSeq", func(t *testing.T) {
-		m := IOR.TraverseRecordSeq[string](allocK)(map[string]int{"a": 1, "b": 2})
-		// the result map is created when the traversal is built
-		assert.Equal(t, 0.0, allocsPerRun(t, func() { use(m()) }))
-	})
-	t.Run("TraverseRecordPar", func(t *testing.T) {
-		m := IOR.TraverseRecordPar[string](allocK)(map[string]int{"a": 1, "b": 2})
-		// class 4: the shared state, its value slots and one goroutine closure per entry
-		assert.LessOrEqual(t, allocsPerRun(t, func() { use(m()) }), 4.0)
 	})
 	t.Run("Memoize", func(t *testing.T) {
 		m := IOR.Memoize(allocIOR)

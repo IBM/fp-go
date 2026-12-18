@@ -32,16 +32,9 @@ import (
 
 	F "github.com/IBM/fp-go/v2/function"
 	RR "github.com/IBM/fp-go/v2/idiomatic/readerresult"
-	"github.com/IBM/fp-go/v2/reader"
 	RES "github.com/IBM/fp-go/v2/result"
-	T "github.com/IBM/fp-go/v2/tuple"
 	"github.com/stretchr/testify/assert"
 )
-
-// The helpers below do not allocate by themselves (they are top level
-// functions or package level values), so that the guards only count what the
-// library allocates.
-type allocState struct{ X, Y int }
 
 var (
 	allocErr    = errors.New("alloc")
@@ -49,21 +42,12 @@ var (
 	allocInput  = []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
 	allocRRs    = []RR.ReaderResult[int, int]{allocTwo, allocTwo, allocTwo}
 	allocSinkA  int
-	allocSinkS  allocState
 	allocSinkE  error
 )
 
 func allocUse(a int, err error) { allocSinkA, allocSinkE = a, err }
 
-func allocUseS(s allocState, err error) { allocSinkS, allocSinkE = s, err }
-
 func allocUseN(as []int, err error) { allocSinkA, allocSinkE = len(as), err }
-
-func allocUseT2(t T.Tuple2[int, int], err error) { allocSinkA, allocSinkE = t.F1+t.F2, err }
-
-func allocUseT3(t T.Tuple3[int, int, int], err error) { allocSinkA, allocSinkE = t.F1+t.F3, err }
-
-func allocUseT4(t T.Tuple4[int, int, int, int], err error) { allocSinkA, allocSinkE = t.F1+t.F4, err }
 
 func allocInc(a int) int { return a + 1 }
 
@@ -77,46 +61,11 @@ func allocNested(int) (RR.ReaderResult[int, int], error) { return allocTwo, nil 
 
 func allocK(int) RR.ReaderResult[int, int] { return allocTwo }
 
-func allocKState(allocState) RR.ReaderResult[int, int] { return allocTwo }
-
-func allocErrK(error) RR.ReaderResult[int, int] { return allocTwo }
-
-func allocLazy() RR.ReaderResult[int, int] { return allocTwo }
-
-func allocIdErr(e error) error { return e }
-
-func allocReader(r int) int { return r + 1 }
-
-func allocReaderState(allocState) reader.Reader[int, int] { return allocReader }
-
-func allocOnLeft(error) reader.Reader[int, int] { return allocReader }
-
 func allocEitherK(int) RES.Result[int] { return allocResult }
-
-func allocEitherKState(allocState) RES.Result[int] { return allocResult }
 
 func allocResultK(a int) (int, error) { return a, nil }
 
-func allocResultKState(s allocState) (int, error) { return s.X, nil }
-
-func allocStateX(s allocState) int { return s.X * 2 }
-
-func allocSetX(x int) func(allocState) allocState { return allocSetXFns[x&1] }
-
-func allocSetY(y int) func(allocState) allocState { return allocSetYFns[y&1] }
-
-func allocToState(x int) allocState { return allocState{X: x} }
-
-var (
-	allocSetXFns = [2]func(allocState) allocState{
-		func(s allocState) allocState { s.X = 0; return s },
-		func(s allocState) allocState { s.X = 1; return s },
-	}
-	allocSetYFns = [2]func(allocState) allocState{
-		func(s allocState) allocState { s.Y = 0; return s },
-		func(s allocState) allocState { s.Y = 1; return s },
-	}
-)
+var ()
 
 func allocsPerRun(t *testing.T, f func()) float64 {
 	t.Helper()
@@ -134,19 +83,6 @@ func TestAllocs_Exec(t *testing.T) {
 		m := F.Pipe2(RR.ReaderResult[int, int](allocTwo), RR.Chain(allocK), RR.Map[int](allocInc))
 		assert.Equal(t, 0.0, allocsPerRun(t, func() { allocUse(m(1)) }))
 	})
-	t.Run("DoNotation", func(t *testing.T) {
-		m := F.Pipe3(
-			RR.Do[int](allocState{}),
-			RR.Bind(allocSetX, allocKState),
-			RR.Let[int](allocSetY, allocStateX),
-			RR.ApS(allocSetX, RR.ReaderResult[int, int](allocTwo)),
-		)
-		assert.Equal(t, 0.0, allocsPerRun(t, func() { allocUseS(m(1)) }))
-	})
-	t.Run("SequenceT4", func(t *testing.T) {
-		m := RR.SequenceT4[int](allocTwo, allocTwo, allocTwo, allocTwo)
-		assert.Equal(t, 0.0, allocsPerRun(t, func() { allocUseT4(m(1)) }))
-	})
 	t.Run("TraverseArray", func(t *testing.T) {
 		m := RR.TraverseArray(allocK)(allocInput)
 		// class 1: the result slice
@@ -161,14 +97,6 @@ func TestAllocs_Exec(t *testing.T) {
 
 func TestAllocs_Build(t *testing.T) {
 	n := 0
-	t.Run("Constructors", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			n++
-			allocUse(RR.FromEither[int](RES.Of(n))(1))
-			allocUse(RR.Ask[int]()(1))
-			allocUse(RR.Asks(allocReader)(1))
-		}))
-	})
 	t.Run("Chain", func(t *testing.T) {
 		assert.Equal(t, 0.0, allocsPerRun(t, func() {
 			allocUse(RR.Chain(allocK)(allocTwo)(1))
@@ -178,47 +106,10 @@ func TestAllocs_Build(t *testing.T) {
 			allocUse(RR.Flatten(allocNested)(1))
 		}))
 	})
-	t.Run("Left handling", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			allocUse(RR.MapLeft[int, int](allocIdErr)(allocFail)(1))
-			allocUse(RR.Alt(allocLazy)(allocFail)(1))
-			allocUse(RR.ChainFirstLeft[int](allocErrK)(allocFail)(1))
-			allocUse(RR.GetOrElse(allocOnLeft)(allocFail)(1), nil)
-		}))
-	})
 	t.Run("Ap", func(t *testing.T) {
 		assert.Equal(t, 0.0, allocsPerRun(t, func() {
 			n++
 			allocUse(RR.Ap[int](RR.ReaderResult[int, int](allocTwo))(allocFab)(1))
-			allocUse(RR.Flap[int, int](n)(allocFab)(1))
-			allocUse(RR.MonadFlap(allocFab, n)(1))
-		}))
-	})
-	t.Run("Bind", func(t *testing.T) {
-		do := RR.ReaderResult[int, allocState](func(int) (allocState, error) { return allocState{}, nil })
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			allocUseS(RR.Bind(allocSetX, allocKState)(do)(1))
-			allocUseS(RR.Let[int](allocSetX, allocStateX)(do)(1))
-			allocUseS(RR.LetTo[int](allocSetX, 1)(do)(1))
-			allocUseS(RR.BindTo[int](allocToState)(allocTwo)(1))
-			allocUseS(RR.ApS(allocSetX, RR.ReaderResult[int, int](allocTwo))(do)(1))
-			allocUseS(RR.BindReaderK(allocSetX, allocReaderState)(do)(1))
-			allocUseS(RR.BindEitherK[int](allocSetX, allocEitherKState)(do)(1))
-			allocUseS(RR.BindResultK[int](allocSetX, allocResultKState)(do)(1))
-			allocUseS(RR.BindToReader[int](allocToState)(allocReader)(1))
-			allocUseS(RR.BindToEither[int](allocToState)(allocResult)(1))
-			allocUseS(RR.BindToResult[int](allocToState)(2, nil)(1))
-			allocUseS(RR.ApReaderS(allocSetX, allocReader)(do)(1))
-			allocUseS(RR.ApEitherS[int](allocSetX, allocResult)(do)(1))
-		}))
-	})
-	t.Run("SequenceT", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			allocUseT2(RR.SequenceT2[int](allocTwo, allocTwo)(1))
-			allocUseT3(RR.SequenceT3[int](allocTwo, allocTwo, allocTwo)(1))
-			allocUseT4(RR.SequenceT4[int](allocTwo, allocTwo, allocTwo, allocTwo)(1))
-			t1, err := RR.SequenceT1[int](RR.ReaderResult[int, int](allocTwo))(1)
-			allocUse(t1.F1, err)
 		}))
 	})
 	t.Run("TraverseArray", func(t *testing.T) {

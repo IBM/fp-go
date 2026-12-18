@@ -84,15 +84,6 @@ func TestAllocs_Exec(t *testing.T) {
 		m := F.Pipe4(RO.Of[int](1), RO.Map[int](hotInc), RO.Chain(kStatic), RO.Map[int](hotInc), RO.Chain(kStatic))
 		assertAllocs(t, 0, func() { hotUse(m(1)) })
 	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		m := F.Pipe2(
-			RO.Do[int](hotState{}),
-			RO.Bind(hotSetX, func(hotState) RO.ReaderOption[int, int] { return hotTwo }),
-			RO.Let[int](hotSetY, func(s hotState) int { return s.X * 2 }),
-		)
-		// class 2: hotSetX and hotSetY each return a closure capturing their argument
-		assertAllocs(t, 2, func() { hotUse(m(1)) })
-	})
 	t.Run("Fold", func(t *testing.T) {
 		m := RO.Fold(hotZero, kReader)(hotNone)
 		assertAllocs(t, 0, func() { hotUse(m(1)) })

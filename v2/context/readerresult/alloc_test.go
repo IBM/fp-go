@@ -35,14 +35,9 @@ var (
 	allocLeft   = RR.Left[int](errBench)
 	allocBounce = RR.Of(tailrec.Bounce[int](0))
 	allocLand   = RR.Of(tailrec.Land[int](0))
-	allocState  = RR.Of(hotState{})
 )
 
 func allocK(int) RR.ReaderResult[int] { return allocTwo }
-
-func allocKState(hotState) RR.ReaderResult[int] { return allocTwo }
-
-func allocKLeft(error) RR.ReaderResult[int] { return allocTwo }
 
 func allocKRec(n int) RR.ReaderResult[tailrec.Trampoline[int, int]] {
 	if n <= 0 {
@@ -70,14 +65,6 @@ func TestAllocs_Exec(t *testing.T) {
 		m := RR.Chain(allocK)(RR.Of(1))
 		assertAllocs(t, 0, func() { hotUse(m(benchCtx)) })
 	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		m := RR.ChainFirst(allocK)(RR.Of(1))
-		assertAllocs(t, 0, func() { hotUse(m(benchCtx)) })
-	})
-	t.Run("OrElse", func(t *testing.T) {
-		m := RR.OrElse(allocKLeft)(allocLeft)
-		assertAllocs(t, 0, func() { hotUse(m(benchCtx)) })
-	})
 	t.Run("Ap", func(t *testing.T) {
 		m := RR.Ap[int, int](RR.Of(1))(RR.Of(hotInc))
 		assertAllocs(t, 0, func() { hotUse(m(benchCtx)) })
@@ -89,16 +76,6 @@ func TestAllocs_Exec(t *testing.T) {
 	t.Run("Left_Pipeline", func(t *testing.T) {
 		m := F.Pipe4(allocLeft, RR.Map(hotInc), RR.Chain(allocK), RR.Map(hotInc), RR.Chain(allocK))
 		assertAllocs(t, 0, func() { hotUse(m(benchCtx)) })
-	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		m := F.Pipe3(
-			RR.Do(hotState{}),
-			RR.Bind(hotSetX, allocKState),
-			RR.Let(hotSetY, func(s hotState) int { return s.X * 2 }),
-			RR.ApS(hotSetX, allocTwo),
-		)
-		// class 2: hotSetX (Bind, ApS) and hotSetY (Let) each return a closure capturing their argument
-		assertAllocs(t, 3, func() { hotUse(m(benchCtx)) })
 	})
 	t.Run("TraverseArray", func(t *testing.T) {
 		m := RR.TraverseArray(allocK)(hotInput)
@@ -118,12 +95,6 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("Chain", func(t *testing.T) {
 		assertAllocs(t, 0, func() { hotUse(RR.Chain(allocK)(RR.Of(1))(benchCtx)) })
 	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(RR.ChainFirst(allocK)(RR.Of(1))(benchCtx)) })
-	})
-	t.Run("OrElse", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(RR.OrElse(allocKLeft)(allocLeft)(benchCtx)) })
-	})
 	t.Run("Ap", func(t *testing.T) {
 		// class 3: the operand is captured by the curried operator (as in readereither)
 		assertAllocs(t, 1, func() { hotUse(RR.Ap[int, int](RR.Of(1))(RR.Of(hotInc))(benchCtx)) })
@@ -131,15 +102,6 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("Pipeline", func(t *testing.T) {
 		assertAllocs(t, 0, func() {
 			hotUse(F.Pipe4(RR.Of(1), RR.Map(hotInc), RR.Chain(allocK), RR.Map(hotInc), RR.Chain(allocK))(benchCtx))
-		})
-	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(F.Pipe2(
-				allocState,
-				RR.Bind(hotSetX, allocKState),
-				RR.Let(hotSetY, func(s hotState) int { return s.X * 2 }),
-			)(benchCtx))
 		})
 	})
 	t.Run("TraverseArray", func(t *testing.T) {

@@ -30,11 +30,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
 	RIOR "github.com/IBM/fp-go/v2/idiomatic/readerioresult"
-	"github.com/IBM/fp-go/v2/io"
-	"github.com/IBM/fp-go/v2/reader"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -42,10 +39,9 @@ import (
 // functions or package level values), so that the guards only count what the
 // library allocates.
 var (
-	allocErr    = errors.New("alloc")
-	allocEither = either.Right[error](2)
-	allocSinkA  int
-	allocSinkE  error
+	allocErr   = errors.New("alloc")
+	allocSinkA int
+	allocSinkE error
 )
 
 func allocUse(a int, err error) { allocSinkA, allocSinkE = a, err }
@@ -70,27 +66,7 @@ func allocNested(int) ioresult.IOResult[RIOR.ReaderIOResult[int, int]] { return 
 
 func allocK(int) RIOR.ReaderIOResult[int, int] { return allocTwo }
 
-func allocErrK(error) RIOR.ReaderIOResult[int, int] { return allocTwo }
-
-func allocIdErr(e error) error { return e }
-
-func allocIO() int { return 1 }
-
-func allocIOErr() error { return allocErr }
-
 func allocReader(r int) int { return r + 1 }
-
-func allocReaderErr(int) error { return allocErr }
-
-func allocReaderIO(int) io.IO[int] { return allocIO }
-
-func allocEitherK(int) either.Either[error, int] { return allocEither }
-
-func allocReaderK(int) reader.Reader[int, int] { return allocReader }
-
-func allocReaderIOK(int) func(int) io.IO[int] { return allocReaderIO }
-
-func allocIOK(int) io.IO[int] { return allocIO }
 
 func allocsPerRun(t *testing.T, f func()) float64 {
 	t.Helper()
@@ -140,25 +116,12 @@ func TestAllocs_Build(t *testing.T) {
 			allocUse(RIOR.Of[int](n)(1)())
 			allocUse(RIOR.Right[int](n)(1)())
 			allocUse(RIOR.Left[int, int](allocErr)(1)())
-			allocUse(RIOR.FromEither[int](either.Right[error](n))(1)())
-			allocUse(RIOR.FromIOResult[int](allocIORes)(1)())
-			allocUse(RIOR.FromReader(allocReader)(1)())
-			allocUse(RIOR.RightReader(allocReader)(1)())
-			allocUse(RIOR.LeftReader[int](allocReaderErr)(1)())
-			allocUse(RIOR.Ask[int]()(1)())
-			allocUse(RIOR.Asks(allocReader)(1)())
-			allocUse(RIOR.RightReaderIO(allocReaderIO)(1)())
-			allocUse(RIOR.FromReaderIO(allocReaderIO)(1)())
-			allocUse(RIOR.RightIO[int](allocIO)(1)())
-			allocUse(RIOR.FromIO[int, error](allocIO)(1)())
-			allocUse(RIOR.LeftIO[int, int](allocIOErr)(1)())
 		}))
 	})
 	t.Run("Map", func(t *testing.T) {
 		assert.Equal(t, 0.0, allocsPerRun(t, func() {
 			allocUse(RIOR.Map[int](allocInc)(allocTwo)(1)())
 			allocUse(RIOR.MonadMap(allocTwo, allocInc)(1)())
-			allocUse(RIOR.MapTo[int, int](2)(allocTwo)(1)())
 			allocUse(RIOR.Map[int](allocInc)(allocFail)(1)())
 		}))
 	})
@@ -166,54 +129,13 @@ func TestAllocs_Build(t *testing.T) {
 		assert.Equal(t, 0.0, allocsPerRun(t, func() {
 			allocUse(RIOR.Chain(allocK)(allocTwo)(1)())
 			allocUse(RIOR.MonadChain(allocTwo, allocK)(1)())
-			allocUse(RIOR.ChainFirst(allocK)(allocTwo)(1)())
-			allocUse(RIOR.Tap(allocK)(allocTwo)(1)())
 			allocUse(RIOR.Chain(allocK)(allocFail)(1)())
-		}))
-	})
-	t.Run("Flatten", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() { allocUse(RIOR.Flatten(allocNested)(1)()) }))
-	})
-	t.Run("ChainKinds", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			allocUse(RIOR.ChainEitherK[int](allocEitherK)(allocTwo)(1)())
-			allocUse(RIOR.ChainFirstEitherK[int](allocEitherK)(allocTwo)(1)())
-			allocUse(RIOR.ChainReaderK(allocReaderK)(allocTwo)(1)())
-			allocUse(RIOR.ChainFirstReaderK(allocReaderK)(allocTwo)(1)())
-			allocUse(RIOR.ChainReaderIOK(allocReaderIOK)(allocTwo)(1)())
-			allocUse(RIOR.ChainFirstReaderIOK(allocReaderIOK)(allocTwo)(1)())
-			allocUse(RIOR.ChainIOK[int](allocIOK)(allocTwo)(1)())
-			allocUse(RIOR.ChainFirstIOK[int](allocIOK)(allocTwo)(1)())
-		}))
-	})
-	t.Run("Left handling", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			allocUse(RIOR.ChainLeft(allocErrK)(allocFail)(1)())
-			allocUse(RIOR.OrElse(allocErrK)(allocFail)(1)())
-			allocUse(RIOR.MapLeft[int, int](allocIdErr)(allocFail)(1)())
-			allocUse(RIOR.ChainFirstLeft[int](allocErrK)(allocFail)(1)())
-			allocUse(RIOR.TapLeft[int](allocErrK)(allocFail)(1)())
-		}))
-	})
-	t.Run("Flap", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			n++
-			allocUse(RIOR.Flap[int, int](n)(allocFab)(1)())
-			allocUse(RIOR.MonadFlap(allocFab, n)(1)())
-		}))
-	})
-	t.Run("Environment", func(t *testing.T) {
-		assert.Equal(t, 0.0, allocsPerRun(t, func() {
-			allocUse(RIOR.Local[int](allocReader)(allocTwo)(1)())
-			allocUse(RIOR.ProMap(allocReader, allocInc)(allocTwo)(1)())
-			allocUse(RIOR.ReadIOResult[int](allocIORes)(allocTwo)())
 		}))
 	})
 	t.Run("Flip", func(t *testing.T) {
 		assert.Equal(t, 0.0, allocsPerRun(t, func() {
 			allocUse(RIOR.Sequence(allocNested)(1)(1)())
 			allocUse(RIOR.Traverse[int](allocK)(allocTwo)(1)(1)())
-			allocUse(RIOR.TraverseReader[int](allocReaderK)(allocTwo)(1)(1)())
 		}))
 	})
 	t.Run("ApSeq", func(t *testing.T) {

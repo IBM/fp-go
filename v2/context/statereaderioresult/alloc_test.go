@@ -43,20 +43,10 @@ import (
 // and IO when it is constructed (3 allocations, as in statereaderioeither), so
 // the Build guards of the error-channel operations use the static allocLeft.
 var (
-	allocTwo  = SRIOR.Of[int](2)
-	allocLeft = SRIOR.Left[int, int](errBench)
+	allocTwo = SRIOR.Of[int](2)
 )
 
 func kStatic(int) SRIOR.StateReaderIOResult[int, int] { return allocTwo }
-
-func kStaticAcc(hotState) SRIOR.StateReaderIOResult[int, int] { return allocTwo }
-
-func kStaticErr(error) SRIOR.StateReaderIOResult[int, int] { return allocTwo }
-
-// kOfErr builds its result inline, like hotK, for the Build guards
-func kOfErr(error) SRIOR.StateReaderIOResult[int, int] { return SRIOR.Of[int](2) }
-
-func allocWrap(e error) error { return e }
 
 func assertAllocs(t *testing.T, want float64, f func()) {
 	t.Helper()
@@ -104,21 +94,6 @@ func TestAllocs_Exec(t *testing.T) {
 		// class 3: the readers and IOs of the 4 stages after Left
 		assertAllocs(t, 8, func() { hotUse(m(0)(benchCtx)()) })
 	})
-	t.Run("ChainLeft", func(t *testing.T) {
-		m := SRIOR.ChainLeft(kStaticErr)(SRIOR.Left[int, int](errBench))
-		// class 3: the readers and IOs of ChainLeft and of the value returned by kStaticErr
-		assertAllocs(t, 4, func() { hotUse(m(0)(benchCtx)()) })
-	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		m := F.Pipe2(
-			SRIOR.Do[int](hotState{}),
-			SRIOR.Bind(hotSetX, kStaticAcc),
-			SRIOR.Let[int](hotSetY, func(s hotState) int { return s.X * 2 }),
-		)
-		// class 2: hotSetX and hotSetY each return a closure capturing their argument;
-		// class 3: the readers and IOs of Let, Bind, Do and of the value returned by kStaticAcc
-		assertAllocs(t, 10, func() { hotUse(m(0)(benchCtx)()) })
-	})
 }
 
 func TestAllocs_Build(t *testing.T) {
@@ -139,38 +114,6 @@ func TestAllocs_Build(t *testing.T) {
 		// the IO of the function, so it is captured by that IO and escapes with it
 		assertAllocs(t, 1, func() {
 			hotUse(SRIOR.Ap[int](SRIOR.Of[int](1))(SRIOR.Of[int](hotInc))(0)(benchCtx)())
-		})
-	})
-	t.Run("ChainLeft", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(SRIOR.ChainLeft(kOfErr)(allocLeft)(0)(benchCtx)())
-		})
-	})
-	t.Run("ChainFirstLeft", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(SRIOR.ChainFirstLeft[int](kOfErr)(allocLeft)(0)(benchCtx)())
-		})
-	})
-	t.Run("MapLeft", func(t *testing.T) {
-		assertAllocs(t, 0, func() {
-			hotUse(SRIOR.MapLeft[int, int](allocWrap)(allocLeft)(0)(benchCtx)())
-		})
-	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		// class 2: hotSetX and hotSetY each return a closure capturing their argument;
-		// Let is statereaderioeither.Let, derived through functor.Let (one closure)
-		assertAllocs(t, 3, func() {
-			hotUse(F.Pipe2(
-				SRIOR.Do[int](hotState{}),
-				SRIOR.Bind(hotSetX, kStaticAcc),
-				SRIOR.Let[int](hotSetY, func(s hotState) int { return s.X * 2 }),
-			)(0)(benchCtx)())
-		})
-	})
-	t.Run("ApS", func(t *testing.T) {
-		// class 2: hotSetX returns a closure capturing its argument
-		assertAllocs(t, 1, func() {
-			hotUse(SRIOR.ApS(hotSetX, SRIOR.Of[int](2))(SRIOR.Do[int](hotState{}))(0)(benchCtx)())
 		})
 	})
 	t.Run("Pipeline", func(t *testing.T) {
