@@ -3,7 +3,6 @@ package circuitbreaker
 
 import (
 	"crypto/x509"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -183,14 +182,13 @@ var AnyError = option.FromPredicate(E.IsNonNil)
 //	    // Open circuit breaker
 //	}
 func shouldOpenCircuit(err error) bool {
-	// direct errors.As chain: a point-free classifier list allocates dozens of closures per error
+	// direct asType chain: a point-free classifier list allocates dozens of closures per error
 	if err == nil {
 		return false
 	}
 
 	// Check for HTTP errors with server status codes (5xx)
-	var httpErr *FH.HttpError
-	if errors.As(err, &httpErr) {
+	if httpErr, ok := asType[*FH.HttpError](err); ok {
 		statusCode := httpErr.StatusCode()
 		// Only 5xx errors should open the circuit
 		// 4xx errors are client errors and shouldn't affect circuit state
@@ -198,8 +196,7 @@ func shouldOpenCircuit(err error) bool {
 	}
 
 	// Check for network operation errors
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
+	if opErr, ok := asType[*net.OpError](err); ok {
 		// Network timeouts should open the circuit
 		if opErr.Timeout() {
 			return true
@@ -212,14 +209,12 @@ func shouldOpenCircuit(err error) bool {
 	}
 
 	// Check for DNS errors
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
+	if _, ok := asType[*net.DNSError](err); ok {
 		return true
 	}
 
 	// Check for URL errors (often wrap network errors)
-	var urlErr *url.Error
-	if errors.As(err, &urlErr) {
+	if urlErr, ok := asType[*url.Error](err); ok {
 		if urlErr.Timeout() {
 			return true
 		}
@@ -256,11 +251,8 @@ func shouldOpenCircuit(err error) bool {
 func isInfrastructureError(err error) bool {
 
 	// syscall.Errno is a value type (it implements error with a value receiver), so the
-	// target of errors.As has to be a *syscall.Errno. Using a **syscall.Errno here would
-	// never match anything.
-	var syscallErr syscall.Errno
-
-	if errors.As(err, &syscallErr) {
+	// type to match is syscall.Errno itself, not *syscall.Errno.
+	if syscallErr, ok := asType[syscall.Errno](err); ok {
 		switch syscallErr {
 		case syscall.ECONNREFUSED,
 			syscall.ECONNRESET,
@@ -295,14 +287,12 @@ func isInfrastructureError(err error) bool {
 // Thread Safety: This function is pure and safe for concurrent use.
 func isTLSError(err error) bool {
 	// Certificate verification failed
-	var certErr *x509.CertificateInvalidError
-	if errors.As(err, &certErr) {
+	if _, ok := asType[*x509.CertificateInvalidError](err); ok {
 		return true
 	}
 
 	// Unknown authority
-	var unknownAuthErr *x509.UnknownAuthorityError
-	if errors.As(err, &unknownAuthErr) {
+	if _, ok := asType[*x509.UnknownAuthorityError](err); ok {
 		return true
 	}
 
