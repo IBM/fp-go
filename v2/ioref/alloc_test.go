@@ -76,11 +76,13 @@ func TestAllocs_Build(t *testing.T) {
 	t.Run("Write", func(t *testing.T) {
 		assertAllocs(t, 0, func() { hotUse(ioref.Write(1)(ref)()) })
 	})
+	// Modify and ModifyIOK are derived from ModifyWithResult (Tier 2): building one allocates the
+	// adapter closure that turns f into a pair-producing transformation. main allocated 3.
 	t.Run("Modify", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(ioref.Modify(hotInc)(ref)()) })
+		assertAllocs(t, 1, func() { hotUse(ioref.Modify(hotInc)(ref)()) })
 	})
 	t.Run("ModifyIOK", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(ioref.ModifyIOK(kStatic)(ref)()) })
+		assertAllocs(t, 1, func() { hotUse(ioref.ModifyIOK(kStatic)(ref)()) })
 	})
 	t.Run("ModifyWithResult", func(t *testing.T) {
 		assertAllocs(t, 0, func() { hotUse(ioref.ModifyWithResult(hotIncWithResult)(ref)()) })
