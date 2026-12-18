@@ -88,22 +88,7 @@ func Bind[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) ReaderEither[R, E, T],
 ) func(ReaderEither[R, E, S1]) ReaderEither[R, E, S2] {
-	// fused: chain.Bind composes Chain, Map and a setter closure per run
-	return func(fa ReaderEither[R, E, S1]) ReaderEither[R, E, S2] {
-		return func(r R) Either[E, S2] {
-			es1 := fa(r)
-			s1, e := ET.Unwrap(es1)
-			if ET.IsLeft(es1) {
-				return ET.Left[S2](e)
-			}
-			et := f(s1)(r)
-			t, e := ET.Unwrap(et)
-			if ET.IsLeft(et) {
-				return ET.Left[S2](e)
-			}
-			return ET.Right[E](setter(t)(s1))
-		}
-	}
+	return G.Bind[ReaderEither[R, E, S1], ReaderEither[R, E, S2]](setter, f)
 }
 
 func BindReaderK[R, E, S1, S2, T any](
@@ -155,17 +140,7 @@ func Let[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) func(ReaderEither[R, E, S1]) ReaderEither[R, E, S2] {
-	// fused: functor.Let composes Map with a setter closure
-	return func(fa ReaderEither[R, E, S1]) ReaderEither[R, E, S2] {
-		return func(r R) Either[E, S2] {
-			es1 := fa(r)
-			s1, e := ET.Unwrap(es1)
-			if ET.IsLeft(es1) {
-				return ET.Left[S2](e)
-			}
-			return ET.Right[E](setter(f(s1))(s1))
-		}
-	}
+	return G.Let[ReaderEither[R, E, S1], ReaderEither[R, E, S2]](setter, f)
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -173,14 +148,14 @@ func LetTo[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) func(ReaderEither[R, E, S1]) ReaderEither[R, E, S2] {
-	return Map[R, E](setter(b))
+	return G.LetTo[ReaderEither[R, E, S1], ReaderEither[R, E, S2]](setter, b)
 }
 
 // BindTo initializes a new state [S1] from a value [T]
 func BindTo[R, E, S1, T any](
 	setter func(T) S1,
 ) func(ReaderEither[R, E, T]) ReaderEither[R, E, S1] {
-	return Map[R, E](setter)
+	return G.BindTo[ReaderEither[R, E, S1], ReaderEither[R, E, T]](setter)
 }
 
 // ApS attaches a value to a context [S1] to produce a context [S2] by considering
@@ -228,23 +203,7 @@ func ApS[R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderEither[R, E, T],
 ) func(ReaderEither[R, E, S1]) ReaderEither[R, E, S2] {
-	// fused: apply.ApS composes Ap and Map with a flipped setter closure;
-	// same order and same Left as MonadAp(MonadMap(fs, flip(setter)), fa)
-	return func(fs ReaderEither[R, E, S1]) ReaderEither[R, E, S2] {
-		return func(r R) Either[E, S2] {
-			es1 := fs(r)
-			et := fa(r)
-			s1, e := ET.Unwrap(es1)
-			if ET.IsLeft(es1) {
-				return ET.Left[S2](e)
-			}
-			t, e := ET.Unwrap(et)
-			if ET.IsLeft(et) {
-				return ET.Left[S2](e)
-			}
-			return ET.Right[E](setter(t)(s1))
-		}
-	}
+	return G.ApS[ReaderEither[R, E, S1], ReaderEither[R, E, S2]](setter, fa)
 }
 
 // ApSL attaches a value to a context using a lens-based setter.

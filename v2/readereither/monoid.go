@@ -46,12 +46,7 @@ import (
 //	failed := reMonoid.Concat(re1, re3)
 //	// Result: Left("error")
 func ApplicativeMonoid[R, E, A any](m monoid.Monoid[A]) monoid.Monoid[ReaderEither[R, E, A]] {
-	return monoid.ApplicativeMonoid(
-		Of[R, E, A],
-		Map[R, E, A, func(A) A],
-		Ap[A, R, E, A],
-		m,
-	)
+	return monoid.ApplicativeMonoid(Of[R, E, A], Map[R, E, A, func(A) A], Ap[A, R, E, A], m)
 }
 
 // AlternativeMonoid is the alternative [Monoid] for [ReaderEither].
@@ -83,13 +78,7 @@ func ApplicativeMonoid[R, E, A any](m monoid.Monoid[A]) monoid.Monoid[ReaderEith
 //	both := reMonoid.Concat(re3, re4)
 //	// Result: Right(8) - combines both successes
 func AlternativeMonoid[R, E, A any](m monoid.Monoid[A]) monoid.Monoid[ReaderEither[R, E, A]] {
-	return monoid.AlternativeMonoid(
-		Of[R, E, A],
-		Map[R, E, A, func(A) A],
-		Ap[A, R, E, A],
-		Alt[R, E, A],
-		m,
-	)
+	return monoid.AlternativeMonoid(Of[R, E, A], Map[R, E, A, func(A) A], Ap[A, R, E, A], Alt[R, E, A], m)
 }
 
 // AltMonoid is the alternative [Monoid] for a [ReaderEither].
@@ -122,8 +111,5 @@ func AlternativeMonoid[R, E, A any](m monoid.Monoid[A]) monoid.Monoid[ReaderEith
 //	first := reMonoid.Concat(re3, re4)
 //	// Result: Right(100) - uses first success, doesn't combine
 func AltMonoid[R, E, A any](zero lazy.Lazy[ReaderEither[R, E, A]]) monoid.Monoid[ReaderEither[R, E, A]] {
-	return monoid.AltMonoid(
-		zero,
-		Alt[R, E, A],
-	)
+	return monoid.AltMonoid(zero, Alt[R, E, A])
 }

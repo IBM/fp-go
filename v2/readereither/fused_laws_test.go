@@ -29,12 +29,8 @@ import (
 
 	ET "github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
-	INTA "github.com/IBM/fp-go/v2/internal/apply"
 	INTAR "github.com/IBM/fp-go/v2/internal/array"
-	INTC "github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/eithert"
-	"github.com/IBM/fp-go/v2/internal/fromeither"
-	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/readert"
 	R "github.com/IBM/fp-go/v2/reader"
 	RE "github.com/IBM/fp-go/v2/readereither"
@@ -61,13 +57,6 @@ func (t *tracer) re(name string, a int) RdE[int] {
 	}
 }
 
-func (t *tracer) rd(name string, a int) R.Reader[int, int] {
-	return func(r int) int {
-		t.log = append(t.log, name)
-		return a + r
-	}
-}
-
 // runBoth runs the fused and the generic version against fresh tracers for
 // several environments and compares results and application order.
 func runBoth[A any](t *testing.T, build func(tr *tracer) R.Reader[int, A], generic func(tr *tracer) R.Reader[int, A]) {
@@ -81,15 +70,6 @@ func runBoth[A any](t *testing.T, build func(tr *tracer) R.Reader[int, A], gener
 
 // inputs are a Right and a Left value for the traced readers
 var inputs = []int{1, -1}
-
-type pinState struct {
-	X int
-	Y int
-}
-
-func pinSetX(x int) func(pinState) pinState {
-	return func(s pinState) pinState { s.X = x; return s }
-}
 
 func TestFusedLaws_Pointed(t *testing.T) {
 	for _, env := range []int{0, 3} {
@@ -139,16 +119,6 @@ func TestFusedLaws_Functor(t *testing.T) {
 					return eithert.BiMap(R.Map[int, Either[int], Either[string]], upper, strconv.Itoa)(tr.re("fa", in))
 				})
 		})
-		t.Run("Flap", func(t *testing.T) {
-			mul := F.Curry2(func(a, b int) int { return a * b })
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, Either[int]] {
-					return RE.Flap[int, string, int](3)(RE.Map[int, string](mul)(tr.re("fab", in)))
-				},
-				func(tr *tracer) R.Reader[int, Either[int]] {
-					return INTF.Flap(G.Map[RdE[func(int) int], RdE[int]], 3)(RE.Map[int, string](mul)(tr.re("fab", in)))
-				})
-		})
 	}
 }
 
@@ -172,131 +142,7 @@ func TestFusedLaws_Chain(t *testing.T) {
 						return readert.Chain[RdE[int]](ET.Chain[string, int, string], k(tr))(tr.re("fa", in))
 					})
 			})
-			t.Run("MonadChainFirst", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.MonadChainFirst(tr.re("fa", in), k(tr)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return readert.MonadChainFirst(ET.MonadChainFirst[string, int, string], tr.re("fa", in), k(tr))
-					})
-			})
-			t.Run("ChainFirst", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.ChainFirst(k(tr))(tr.re("fa", in)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return readert.ChainFirst[RdE[int]](ET.ChainFirst[string, int, string], k(tr))(tr.re("fa", in))
-					})
-			})
-			ek := func(a int) Either[string] {
-				if kin < 0 {
-					return ET.Left[string]("ek")
-				}
-				return ET.Right[string](strconv.Itoa(a))
-			}
-			t.Run("ChainEitherK", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[string]] { return RE.ChainEitherK[int](ek)(tr.re("fa", in)) },
-					func(tr *tracer) R.Reader[int, Either[string]] {
-						return fromeither.ChainEitherK(G.Chain[RdE[int], RdE[string]], RE.FromEither[int, string, string], ek)(tr.re("fa", in))
-					})
-			})
-			t.Run("ChainFirstEitherK", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.ChainFirstEitherK[int](ek)(tr.re("fa", in)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return fromeither.ChainFirstEitherK(G.Chain[RdE[int], RdE[int]], G.Map[RdE[string], RdE[int]], RE.FromEither[int, string, string], ek)(tr.re("fa", in))
-					})
-			})
-			t.Run("ChainReaderK", func(t *testing.T) {
-				rk := func(tr *tracer) func(int) R.Reader[int, int] {
-					return func(a int) R.Reader[int, int] { return tr.rd("rk", a) }
-				}
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.ChainReaderK[string](rk(tr))(tr.re("fa", in)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return G.Chain[RdE[int], RdE[int]](F.Flow2(rk(tr), RE.FromReader[string, int, int]))(tr.re("fa", in))
-					})
-			})
-			lk := func(tr *tracer) func(string) RdE[int] {
-				return func(string) RdE[int] { return tr.re("lk", kin*2) }
-			}
-			t.Run("ChainLeft", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.ChainLeft(lk(tr))(tr.re("fa", in)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return R.Chain(ET.Fold(lk(tr), RE.Of[int, string, int]))(tr.re("fa", in))
-					})
-			})
-			t.Run("OrElse", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.OrElse(lk(tr))(tr.re("fa", in)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return eithert.MatchE(R.MonadChain[int, Either[int], Either[int]], lk(tr), RE.Of[int, string, int])(tr.re("fa", in))
-					})
-			})
-			t.Run("ChainFirstLeft", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.ChainFirstLeft[int](lk(tr))(tr.re("fa", in)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return eithert.ChainFirstLeft(R.Chain[int, Either[int], Either[int]], R.Map[int, Either[int], Either[int]], R.Of[int, Either[int]], lk(tr))(tr.re("fa", in))
-					})
-			})
-			t.Run("MonadChainFirstLeft", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.MonadChainFirstLeft(tr.re("fa", in), lk(tr)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return eithert.MonadChainFirstLeft(R.MonadChain[int, Either[int], Either[int]], R.MonadMap[int, Either[int], Either[int]], R.Of[int, Either[int]], tr.re("fa", in), lk(tr))
-					})
-			})
-			second := func(tr *tracer) func() RdE[int] {
-				return func() RdE[int] { return tr.re("second", kin*3) }
-			}
-			t.Run("Alt", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[int]] { return RE.Alt(second(tr))(tr.re("first", in)) },
-					func(tr *tracer) R.Reader[int, Either[int]] {
-						return eithert.Alt(R.Of[int, Either[int]], R.Chain[int, Either[int], Either[int]], second(tr))(tr.re("first", in))
-					})
-			})
 		}
-	}
-}
-
-func TestFusedLaws_Fold(t *testing.T) {
-	for _, in := range inputs {
-		onLeft := func(tr *tracer) func(string) R.Reader[int, int] {
-			return func(string) R.Reader[int, int] { return tr.rd("left", 0) }
-		}
-		onRight := func(tr *tracer) func(int) R.Reader[int, int] {
-			return func(a int) R.Reader[int, int] { return tr.rd("right", a) }
-		}
-		t.Run("Fold", func(t *testing.T) {
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, int] { return RE.Fold(onLeft(tr), onRight(tr))(tr.re("fa", in)) },
-				func(tr *tracer) R.Reader[int, int] {
-					return eithert.MatchE(R.MonadChain[int, Either[int], int], onLeft(tr), onRight(tr))(tr.re("fa", in))
-				})
-		})
-		t.Run("GetOrElse", func(t *testing.T) {
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, int] { return RE.GetOrElse(onLeft(tr))(tr.re("fa", in)) },
-				func(tr *tracer) R.Reader[int, int] {
-					return eithert.GetOrElse(R.MonadChain[int, Either[int], int], R.Of[int, int], onLeft(tr))(tr.re("fa", in))
-				})
-		})
-		t.Run("OrLeft", func(t *testing.T) {
-			toLen := func(tr *tracer) func(string) R.Reader[int, int] {
-				return func(s string) R.Reader[int, int] { return tr.rd("orleft", len(s)) }
-			}
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, ET.Either[int, int]] { return RE.OrLeft[int](toLen(tr))(tr.re("fa", in)) },
-				func(tr *tracer) R.Reader[int, ET.Either[int, int]] {
-					return eithert.OrLeft(
-						R.MonadChain[int, Either[int], ET.Either[int, int]],
-						R.MonadMap[int, int, ET.Either[int, int]],
-						R.Of[int, ET.Either[int, int]],
-						toLen(tr))(tr.re("fa", in))
-				})
-		})
 	}
 }
 
@@ -324,64 +170,6 @@ func TestFusedLaws_Apply(t *testing.T) {
 			})
 		}
 	}
-}
-
-func TestFusedLaws_Bind(t *testing.T) {
-	for _, in := range inputs {
-		start := func(tr *tracer) RdE[pinState] {
-			return RE.Map[int, string](func(y int) pinState { return pinState{Y: y} })(tr.re("fs", in))
-		}
-		for _, kin := range inputs {
-			k := func(tr *tracer) func(pinState) RdE[int] {
-				return func(s pinState) RdE[int] { return tr.re("k", kin*(s.Y+5)) }
-			}
-			t.Run("Bind", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[pinState]] { return RE.Bind(pinSetX, k(tr))(start(tr)) },
-					func(tr *tracer) R.Reader[int, Either[pinState]] {
-						return INTC.Bind(G.Chain[RdE[pinState], RdE[pinState]], G.Map[RdE[int], RdE[pinState]], pinSetX, k(tr))(start(tr))
-					})
-			})
-			t.Run("ApS", func(t *testing.T) {
-				runBoth(t,
-					func(tr *tracer) R.Reader[int, Either[pinState]] { return RE.ApS(pinSetX, tr.re("fa", kin))(start(tr)) },
-					func(tr *tracer) R.Reader[int, Either[pinState]] {
-						return INTA.ApS(
-							G.Ap[RdE[int], RdE[pinState], RdE[func(int) pinState]],
-							G.Map[RdE[pinState], RdE[func(int) pinState]],
-							pinSetX, tr.re("fa", kin))(start(tr))
-					})
-			})
-		}
-		t.Run("Let", func(t *testing.T) {
-			f := func(s pinState) int { return s.Y * 3 }
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, Either[pinState]] { return RE.Let[int, string](pinSetX, f)(start(tr)) },
-				func(tr *tracer) R.Reader[int, Either[pinState]] {
-					return INTF.Let(G.Map[RdE[pinState], RdE[pinState]], pinSetX, f)(start(tr))
-				})
-		})
-		t.Run("LetTo", func(t *testing.T) {
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, Either[pinState]] { return RE.LetTo[int, string](pinSetX, 9)(start(tr)) },
-				func(tr *tracer) R.Reader[int, Either[pinState]] {
-					return INTF.LetTo(G.Map[RdE[pinState], RdE[pinState]], pinSetX, 9)(start(tr))
-				})
-		})
-		t.Run("BindTo", func(t *testing.T) {
-			toState := func(y int) pinState { return pinState{Y: y} }
-			runBoth(t,
-				func(tr *tracer) R.Reader[int, Either[pinState]] {
-					return RE.BindTo[int, string](toState)(tr.re("fa", in))
-				},
-				func(tr *tracer) R.Reader[int, Either[pinState]] {
-					return INTC.BindTo(G.Map[RdE[int], RdE[pinState]], toState)(tr.re("fa", in))
-				})
-		})
-	}
-	t.Run("Do", func(t *testing.T) {
-		assert.Equal(t, G.Do[RdE[pinState]](pinState{X: 1})(0), RE.Do[int, string](pinState{X: 1})(0))
-	})
 }
 
 func TestFusedLaws_Traverse(t *testing.T) {

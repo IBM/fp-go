@@ -18,6 +18,7 @@ package readereither
 import (
 	ET "github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 )
 
 // TraverseArray transforms each element of an array using a function that returns a ReaderEither,
@@ -119,25 +120,11 @@ func SequenceArray[E, L, A any](ma []ReaderEither[E, L, A]) ReaderEither[E, L, [
 // traverseBuild applies f to every element when the traversal is built, like
 // the Ap fold it replaces; nil for an empty input.
 func traverseBuild[E, L, A, B any](as []A, f func(A) ReaderEither[E, L, B]) []ReaderEither[E, L, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderEither[E, L, B], len(as))
-	for i, a := range as {
-		fs[i] = f(a)
-	}
-	return fs
+	return INTA.MonadMap[[]A, []ReaderEither[E, L, B]](as, f)
 }
 
 func traverseBuildWithIndex[E, L, A, B any](as []A, f func(int, A) ReaderEither[E, L, B]) []ReaderEither[E, L, B] {
-	if len(as) == 0 {
-		return nil
-	}
-	fs := make([]ReaderEither[E, L, B], len(as))
-	for i, a := range as {
-		fs[i] = f(i, a)
-	}
-	return fs
+	return INTA.MonadMapWithIndex[[]A, []ReaderEither[E, L, B]](as, f)
 }
 
 // sequenceArray applies every reader from left to right to the environment,

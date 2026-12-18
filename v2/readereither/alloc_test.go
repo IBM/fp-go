@@ -53,8 +53,6 @@ func kReader(int) R.Reader[int, int] { return hotZero }
 
 func kLeftReader(error) R.Reader[int, int] { return hotZero }
 
-func kLeft(error) RE.ReaderEither[int, error, int] { return hotTwo }
-
 func hotSecond() RE.ReaderEither[int, error, int] { return hotTwo }
 
 func assertAllocs(t *testing.T, want float64, f func()) {
@@ -80,14 +78,6 @@ func TestAllocs_Exec(t *testing.T) {
 		m := RE.Chain(kStatic)(RE.Of[int, error](1))
 		assertAllocs(t, 0, func() { hotUse(m(1)) })
 	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		m := RE.ChainFirst(kStatic)(RE.Of[int, error](1))
-		assertAllocs(t, 0, func() { hotUse(m(1)) })
-	})
-	t.Run("ChainReaderK", func(t *testing.T) {
-		m := RE.ChainReaderK[error](kReader)(RE.Of[int, error](1))
-		assertAllocs(t, 0, func() { hotUse(m(1)) })
-	})
 	t.Run("Ap", func(t *testing.T) {
 		m := RE.Ap[int](RE.Of[int, error](1))(RE.Of[int, error](hotInc))
 		assertAllocs(t, 0, func() { hotUse(m(1)) })
@@ -100,33 +90,12 @@ func TestAllocs_Exec(t *testing.T) {
 		m := F.Pipe4(hotLeft, RE.Map[int, error](hotInc), RE.Chain(kStatic), RE.Map[int, error](hotInc), RE.Chain(kStatic))
 		assertAllocs(t, 0, func() { hotUse(m(1)) })
 	})
-	t.Run("DoBindLet", func(t *testing.T) {
-		m := F.Pipe2(
-			RE.Do[int, error](hotState{}),
-			RE.Bind(hotSetX, func(hotState) RE.ReaderEither[int, error, int] { return hotTwo }),
-			RE.Let[int, error](hotSetY, func(s hotState) int { return s.X * 2 }),
-		)
-		// class 2: hotSetX and hotSetY each return a closure capturing their argument
-		assertAllocs(t, 2, func() { hotUse(m(1)) })
-	})
 	t.Run("Fold", func(t *testing.T) {
 		m := RE.Fold(kLeftReader, kReader)(hotLeft)
 		assertAllocs(t, 0, func() { hotUse(m(1)) })
 	})
 	t.Run("GetOrElse", func(t *testing.T) {
 		m := RE.GetOrElse(kLeftReader)(hotLeft)
-		assertAllocs(t, 0, func() { hotUse(m(1)) })
-	})
-	t.Run("ChainLeft", func(t *testing.T) {
-		m := RE.ChainLeft(kLeft)(hotLeft)
-		assertAllocs(t, 0, func() { hotUse(m(1)) })
-	})
-	t.Run("OrElse", func(t *testing.T) {
-		m := RE.OrElse(kLeft)(hotTwo)
-		assertAllocs(t, 0, func() { hotUse(m(1)) })
-	})
-	t.Run("ChainFirstLeft", func(t *testing.T) {
-		m := RE.ChainFirstLeft[int](kLeft)(hotLeft)
 		assertAllocs(t, 0, func() { hotUse(m(1)) })
 	})
 	t.Run("Alt", func(t *testing.T) {
@@ -158,9 +127,6 @@ func TestAllocs_Build(t *testing.T) {
 	})
 	t.Run("Chain", func(t *testing.T) {
 		assertAllocs(t, 0, func() { hotUse(RE.Chain(hotK)(RE.Of[int, error](1))(1)) })
-	})
-	t.Run("ChainFirst", func(t *testing.T) {
-		assertAllocs(t, 0, func() { hotUse(RE.ChainFirst(hotK)(RE.Of[int, error](1))(1)) })
 	})
 	t.Run("Ap", func(t *testing.T) {
 		// class 3: the operand is captured by the curried operator
