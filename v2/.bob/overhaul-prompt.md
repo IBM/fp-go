@@ -1,3 +1,5 @@
+> **Historic, do not reuse as is.** Its rule "smaller, pattern-based code matters more than speed" was withdrawn: it made the library 2.4× slower. The performance rules in `AGENTS.md` and the skills `fp-go-hot-path` and `fp-go-benchmark` take precedence. See `.bob/branch-changes-prompt.md`.
+
 You are a senior Go engineer and functional programming expert. Overhaul the fp-go/v2 codebase (module `github.com/IBM/fp-go/v2`, working directory `/workspace/fp-go/v2`). Work autonomously to the end and do not stop to ask questions. Use subagents for every package or package group that can be handled on its own.
 
 # Goal

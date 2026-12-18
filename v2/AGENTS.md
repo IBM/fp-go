@@ -13,6 +13,8 @@ This document provides guidelines for AI agents working on the fp-go/v2 project.
   - [Test Structure](#test-structure)
   - [Test Coverage](#test-coverage)
   - [Example Test Pattern](#example-test-pattern)
+  - [Concurrency in Tests](#concurrency-in-tests)
+- [Performance](#performance)
 - [Code Style](#code-style)
   - [Functional Patterns](#functional-patterns)
   - [Error Handling](#error-handling)
@@ -278,9 +280,32 @@ func TestFromReaderResult_Success(t *testing.T) {
 }
 ```
 
+### Concurrency in Tests
+
+`Ap`, `MonadAp`, `ApPar`, the IO-stack `TraverseArray`/`TraverseRecord`, `iter.Chain` and the `Eq` of the reader-IO stacks run their effects **in parallel**. That is documented library behaviour. Never make the library sequential to make a test pass.
+
+- Fixtures that record effects (logs, counters, maps), including the exported law helpers in `*/testing`, must be race-safe. Use a mutex-guarded helper or `sync/atomic`, never a plain `append` or `++`.
+- Tests that assert an order of effects must use the sequential variants (`ApSeq`, `MonadApSeq`, `TraverseArraySeq`).
+- CI runs `go test -race`. Run `go test -race ./...` before every commit.
+
+## Performance
+
+fp-go sits on the hot path of many projects, so every allocation and every indirect call in `Map`/`Chain`/`Of` is paid by all of them. **Performance on hot paths wins over code reuse.** Keep reuse where it is free. A point-free rewrite of `main` once made the library 2.4× slower and added allocations to 451 benchmarks (see `.bob/branch-changes-prompt.md`). The procedures are in the skills `.bob/skills/fp-go-hot-path` and `.bob/skills/fp-go-benchmark`.
+
+1. **Primitives direct, the rest statically derived.** `MonadMap`, `MonadChain`, `MonadAp`, `MonadFold`, `Of`, `TailRec` and the traverse core are written against the representation. The curried `X` is one closure that calls `MonadX`, never the other way round. Derived operations are one fused closure that calls the primitives statically, marked `// fused: <cost of the generic derivation>`.
+2. **No run-time combinator plumbing in library hot paths.** `F.Bind*`, `F.Flow*`, `F.Pipe*`, `F.Constant*`, function values passed into generic type-class helpers, `X` via `Fold`, and delegation chains in constructors all build closures and block inlining. In user code, examples and tests they are fine.
+3. **Pin fused code.** Every fused body has a law test in `fused_laws_test.go` (constructors in `ctor_laws_test.go`) that compares it with the generic `internal/` derivation it replaces: results and effect order. Do not "simplify" a `// fused:` body back into a point-free derivation.
+4. **Guard allocations.** Every 0-alloc hot path has a `testing.AllocsPerRun` test in `alloc_test.go` (external test package, `//go:build !race`). The only allowed allocations are: the requested result (one pre-sized slice or map), user callbacks, at most one escaping closure per operator, and real concurrency.
+5. **Benchmark hot paths.** Use `BenchmarkHot_*` in `hot_bench_test.go` (`_Exec` and `_Build`, the `hotUse` sink) with a plain-Go `BenchmarkNative_*` twin in `hot_native_bench_test.go`. Never edit existing benchmarks to improve their numbers.
+6. **No regressions against the reference.** allocs/op and B/op must not exceed `.bob/bench/reference.txt`. Check with `go run .bob/bench/allocgate/main.go .bob/bench/reference.txt new.txt`. Timings are compared with `benchstat` against a local run of the reference commit, never across machines.
+7. **Inlining is a budget, not a directive.** `//go:inline` is ignored by the compiler. Check hot constructors with `go build -gcflags='-m=2'` and keep them under the cost of 80.
+8. **Not allowed:** `unsafe`, `reflect`, `linkname`, assembly, global caches, PGO or custom build flags, eager evaluation to save a closure, sequential `Ap`, and Go features newer than the `go.mod` directive without a build-tagged fallback.
+
 ## Code Style
 
 ### Functional Patterns
+
+These patterns apply to user-facing code, examples and tests. For library hot paths, [Performance](#performance) takes precedence.
 
 1. **Prefer Composition**
    ```go
@@ -364,7 +389,11 @@ func TestFromReaderResult_Success(t *testing.T) {
 - [ ] Example functions include `// Output:` comments
 - [ ] Tests cover success, failure, edge cases, and integration
 - [ ] Tests use direct assertions where possible
-- [ ] Benchmarks included for performance-critical code
+- [ ] Benchmarks included for performance-critical code (`BenchmarkHot_*` with a `BenchmarkNative_*` twin)
+- [ ] Hot paths: direct primitives, fused derived ops with `// fused:` comments, pinned by `fused_laws_test.go`
+- [ ] 0-alloc hot paths have `AllocsPerRun` guards in `alloc_test.go`
+- [ ] No allocs/op or B/op regression against `.bob/bench/reference.txt` (`allocgate`)
+- [ ] Effect-recording test fixtures are race-safe; `go test -race ./...` passes
 - [ ] All tests pass
 - [ ] Code uses functional composition patterns
 - [ ] Error handling preserves context and causes

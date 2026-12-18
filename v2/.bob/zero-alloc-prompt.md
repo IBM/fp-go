@@ -1,3 +1,5 @@
+> **Historic, completed.** Its findings are folded into `AGENTS.md` ("Performance") and the skills `fp-go-hot-path` and `fp-go-benchmark`. The benchmark reference for new work is `.bob/bench/reference.txt`, not the files this prompt names. See `.bob/branch-changes-prompt.md`.
+
 You are a senior Go performance engineer and functional programming expert. Make the hot paths of fp-go/v2 allocation-free and at least 100× faster, without giving up the functional patterns and code reuse the library is built on. The module is `github.com/IBM/fp-go/v2`, the working directory is `/workspace/fp-go/v2`, and the branch is `refactor/patterns-changes` (PR #314). Work on your own until you finish and do not stop to ask questions. Be thorough and measure everything. fp-go is a library that many projects use, and each of them pays for every allocation and every nanosecond on a hot path, often millions of times per second.
 
 # How this relates to the earlier prompts

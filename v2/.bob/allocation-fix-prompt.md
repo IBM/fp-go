@@ -1,3 +1,5 @@
+> **Historic, completed.** Its findings are folded into `AGENTS.md` ("Performance") and the skills `fp-go-hot-path` and `fp-go-benchmark`. The benchmark reference for new work is `.bob/bench/reference.txt`, not the files this prompt names. See `.bob/branch-changes-prompt.md`.
+
 You are a senior Go engineer and functional programming expert. Fix the allocation regressions and data races in the fp-go/v2 overhaul on branch `refactor/patterns-changes` (PR #314; module `github.com/IBM/fp-go/v2`, working directory `/workspace/fp-go/v2`). Work autonomously to the end and do not stop to ask questions. Be thorough: fp-go is a library reused by many projects, and every allocation in a hot path is paid by all of them.
 
 # Correction to the overhaul prompt
