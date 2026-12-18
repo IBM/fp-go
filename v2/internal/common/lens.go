@@ -949,9 +949,10 @@ func lensComposeLens[S, A, B any](sa Lens[S, A], ab Lens[A, B]) Lens[S, B] {
 	c := &lensComposed[S, A, B]{saget: sa.Get, saset: saset, abget: ab.Get, abset: abset, tags: [2]lensTag{sa.lensTag, ab.lensTag}}
 	return Lens[S, B]{
 		lensTag: lensTag{n: "LensCompose", parts: &c.tags},
-		Get:     c.get,
-		Set:     c.setCurried,
-		set:     c,
+		// a closure instead of the method value c.get saves the method value wrapper frame per Get
+		Get: func(s S) B { return c.abget(c.saget(s)) },
+		Set: c.setCurried,
+		set: c,
 	}
 }
 
@@ -976,10 +977,6 @@ type lensComposed[S, A, B any] struct {
 	abget func(A) B
 	abset uncurriedSetter[A, B]
 	tags  [2]lensTag
-}
-
-func (c *lensComposed[S, A, B]) get(s S) B {
-	return c.abget(c.saget(s))
 }
 
 func (c *lensComposed[S, A, B]) set(s S, b B) S {
