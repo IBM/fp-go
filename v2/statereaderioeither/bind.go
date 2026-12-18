@@ -16,10 +16,9 @@
 package statereaderioeither
 
 import (
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
-	A "github.com/IBM/fp-go/v2/internal/apply"
-	C "github.com/IBM/fp-go/v2/internal/chain"
-	F "github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/pair"
 )
 
 // Do starts a do-notation chain for building computations in a fluent style.
@@ -67,12 +66,29 @@ func Bind[ST, R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[ST, R, E, S1, T],
 ) Operator[ST, R, E, S1, S2] {
-	return C.Bind(
-		Chain[ST, R, E, S1, S2],
-		Map[ST, R, E, T, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind composes Chain, Map and a setter closure per run
+	return func(ma StateReaderIOEither[ST, R, E, S1]) StateReaderIOEither[ST, R, E, S2] {
+		return func(s ST) ReaderIOEither[R, E, Pair[ST, S2]] {
+			m := ma(s)
+			return func(r R) IOEither[E, Pair[ST, S2]] {
+				ioe := m(r)
+				return func() Either[E, Pair[ST, S2]] {
+					ep := ioe()
+					p, e := either.Unwrap(ep)
+					if either.IsLeft(ep) {
+						return either.Left[Pair[ST, S2]](e)
+					}
+					s1 := pair.Tail(p)
+					et := f(s1)(pair.Head(p))(r)()
+					t, e := either.Unwrap(et)
+					if either.IsLeft(et) {
+						return either.Left[Pair[ST, S2]](e)
+					}
+					return either.Right[E](pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1)))
+				}
+			}
+		}
+	}
 }
 
 // Let computes a derived value and binds it to a field in the accumulator state.
@@ -95,11 +111,24 @@ func Let[ST, R, E, S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[ST, R, E, S1, S2] {
-	return F.Let(
-		Map[ST, R, E, S1, S2],
-		key,
-		f,
-	)
+	// fused: functor.Let composes Map with a setter closure
+	return func(ma StateReaderIOEither[ST, R, E, S1]) StateReaderIOEither[ST, R, E, S2] {
+		return func(s ST) ReaderIOEither[R, E, Pair[ST, S2]] {
+			m := ma(s)
+			return func(r R) IOEither[E, Pair[ST, S2]] {
+				ioe := m(r)
+				return func() Either[E, Pair[ST, S2]] {
+					ep := ioe()
+					p, e := either.Unwrap(ep)
+					if either.IsLeft(ep) {
+						return either.Left[Pair[ST, S2]](e)
+					}
+					s1 := pair.Tail(p)
+					return either.Right[E](pair.MakePair(pair.Head(p), key(f(s1))(s1)))
+				}
+			}
+		}
+	}
 }
 
 // LetTo binds a constant value to a field in the accumulator state.
@@ -121,11 +150,7 @@ func LetTo[ST, R, E, S1, S2, T any](
 	key func(T) func(S1) S2,
 	b T,
 ) Operator[ST, R, E, S1, S2] {
-	return F.LetTo(
-		Map[ST, R, E, S1, S2],
-		key,
-		b,
-	)
+	return Map[ST, R, E](key(b))
 }
 
 // BindTo wraps a value in a simple constructor, typically used to start a do-notation chain
@@ -142,10 +167,7 @@ func LetTo[ST, R, E, S1, S2, T any](
 func BindTo[ST, R, E, S1, T any](
 	setter func(T) S1,
 ) Operator[ST, R, E, T, S1] {
-	return C.BindTo(
-		Map[ST, R, E, T, S1],
-		setter,
-	)
+	return Map[ST, R, E](setter)
 }
 
 // ApS applies a computation in sequence and binds the result to a field.
@@ -156,12 +178,30 @@ func ApS[ST, R, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa StateReaderIOEither[ST, R, E, T],
 ) Operator[ST, R, E, S1, S2] {
-	return A.ApS(
-		Ap[S2, ST, R, E, T],
-		Map[ST, R, E, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// fused: apply.ApS composes Ap and Map with a flipped setter closure;
+	// same order as MonadAp(MonadMap(ma, flip(setter)), fa)
+	return func(ma StateReaderIOEither[ST, R, E, S1]) StateReaderIOEither[ST, R, E, S2] {
+		return func(s ST) ReaderIOEither[R, E, Pair[ST, S2]] {
+			m := ma(s)
+			return func(r R) IOEither[E, Pair[ST, S2]] {
+				ioe := m(r)
+				return func() Either[E, Pair[ST, S2]] {
+					ep := ioe()
+					p, e := either.Unwrap(ep)
+					if either.IsLeft(ep) {
+						return either.Left[Pair[ST, S2]](e)
+					}
+					s1 := pair.Tail(p)
+					et := fa(pair.Head(p))(r)()
+					t, e := either.Unwrap(et)
+					if either.IsLeft(et) {
+						return either.Left[Pair[ST, S2]](e)
+					}
+					return either.Right[E](pair.MakePair(pair.Head(t), setter(pair.Tail(t))(s1)))
+				}
+			}
+		}
+	}
 }
 
 // ApSL is a lens-based variant of ApS for working with nested structures.

@@ -16,14 +16,9 @@
 package readeriooption
 
 import (
-	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/fromoption"
-	"github.com/IBM/fp-go/v2/internal/fromreader"
-	"github.com/IBM/fp-go/v2/internal/functor"
-	"github.com/IBM/fp-go/v2/internal/optiont"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/iooption"
-	"github.com/IBM/fp-go/v2/lazy"
 	O "github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readerio"
@@ -34,9 +29,10 @@ import (
 //
 //go:inline
 func FromOption[R, A any](t Option[A]) ReaderIOOption[R, A] {
-	// direct closures: small enough to inline, so Some/None/Of inline as well
-	ioa := func() Option[A] { return t }
-	return func(R) IOOption[A] { return ioa }
+	// fused: nested literal closures inline at the call site, so Some/None/Of do not escape
+	return func(R) IOOption[A] {
+		return func() Option[A] { return t }
+	}
 }
 
 // Some wraps a value in a ReaderIOOption, representing a successful computation.
@@ -44,7 +40,11 @@ func FromOption[R, A any](t Option[A]) ReaderIOOption[R, A] {
 //
 //go:inline
 func Some[R, A any](r A) ReaderIOOption[R, A] {
-	return FromOption[R](O.Some(r))
+	// fused: FromOption(O.Some(r)) with the option built inside the IO, which
+	// keeps the inline cost low enough for user Kleisli arrows that call Of to inline
+	return func(R) IOOption[A] {
+		return func() Option[A] { return O.Some(r) }
+	}
 }
 
 // FromReader lifts a Reader[R, A] into a ReaderIOOption[R, A].
@@ -60,7 +60,10 @@ func FromReader[R, A any](r Reader[R, A]) ReaderIOOption[R, A] {
 //
 //go:inline
 func SomeReader[R, A any](r Reader[R, A]) ReaderIOOption[R, A] {
-	return function.Flow2(r, iooption.Some[A])
+	// fused: function.Flow2 calls iooption.Some through a function value; r is applied with the environment
+	return func(e R) IOOption[A] {
+		return iooption.Some(r(e))
+	}
 }
 
 // MonadMap applies a function to the value inside a ReaderIOOption.
@@ -149,7 +152,10 @@ func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
 //
 //go:inline
 func Of[R, A any](a A) ReaderIOOption[R, A] {
-	return Some[R](a)
+	// fused: same body as Some, one inline level less
+	return func(R) IOOption[A] {
+		return func() Option[A] { return O.Some(a) }
+	}
 }
 
 // None creates a ReaderIOOption representing a failed computation.
@@ -171,17 +177,10 @@ func None[R, A any]() ReaderIOOption[R, A] {
 //
 //go:inline
 func MonadAp[R, A, B any](fab ReaderIOOption[R, func(A) B], fa ReaderIOOption[R, A]) ReaderIOOption[R, B] {
-	// direct closure: the transformer form (optiont + readerio) allocates more per call;
-	// io.MonadAp keeps the (parallel by default) IO semantics, fab gets the environment first
+	// fused: io.MonadAp over a mapped fab costs an extra closure per run; fab gets the
+	// environment first, iooption.MonadAp runs fab on the calling goroutine and fa on a new one
 	return func(r R) IOOption[B] {
-		iofab := fab(r)
-		ioa := fa(r)
-		return io.MonadAp(func() func(Option[A]) Option[B] {
-			ofab := iofab()
-			return func(oa Option[A]) Option[B] {
-				return O.MonadAp(ofab, oa)
-			}
-		}, ioa)
+		return iooption.MonadAp(fab(r), fa(r))
 	}
 }
 
@@ -224,7 +223,16 @@ func FromPredicate[R, A any](pred Predicate[A]) Kleisli[R, A, A] {
 //
 //go:inline
 func Fold[R, A, B any](onNone Reader[R, B], onRight reader.Kleisli[R, A, B]) reader.Operator[R, Option[A], B] {
-	return optiont.MatchE(reader.Chain[R, Option[A], B], lazy.Of(onNone), onRight)
+	// fused: optiont.MatchE builds an option.Fold and a lazy closure on top of reader.Chain
+	return func(fa Reader[R, Option[A]]) Reader[R, B] {
+		return func(r R) B {
+			a, ok := O.Unwrap(fa(r))
+			if !ok {
+				return onNone(r)
+			}
+			return onRight(a)(r)
+		}
+	}
 }
 
 // MonadFold extracts the value from a ReaderIOOption by providing handlers for both cases.
@@ -242,7 +250,17 @@ func Fold[R, A, B any](onNone Reader[R, B], onRight reader.Kleisli[R, A, B]) rea
 //
 //go:inline
 func MonadFold[R, A, B any](fa ReaderIOOption[R, A], onNone ReaderIO[R, B], onRight readerio.Kleisli[R, A, B]) ReaderIO[R, B] {
-	return optiont.MonadMatchE(fa, readerio.MonadChain[R, Option[A], B], lazy.Of(onNone), onRight)
+	// fused: optiont.MonadMatchE builds an option.Fold and a lazy closure on top of readerio.MonadChain
+	return func(r R) io.IO[B] {
+		ioa := fa(r)
+		return func() B {
+			a, ok := O.Unwrap(ioa())
+			if !ok {
+				return onNone(r)()
+			}
+			return onRight(a)(r)()
+		}
+	}
 }
 
 // GetOrElse returns the value from a ReaderIOOption, or a default value if it's None.
@@ -255,7 +273,16 @@ func MonadFold[R, A, B any](fa ReaderIOOption[R, A], onNone ReaderIO[R, B], onRi
 //
 //go:inline
 func GetOrElse[R, A any](onNone Reader[R, A]) reader.Operator[R, Option[A], A] {
-	return optiont.GetOrElse(reader.Chain[R, Option[A], A], lazy.Of(onNone), reader.Of[R, A])
+	// fused: optiont.GetOrElse builds an option.Fold, a lazy and a reader.Of closure per run
+	return func(fa Reader[R, Option[A]]) Reader[R, A] {
+		return func(r R) A {
+			a, ok := O.Unwrap(fa(r))
+			if !ok {
+				return onNone(r)
+			}
+			return a
+		}
+	}
 }
 
 // Ask retrieves the current environment as a ReaderIOOption.
@@ -268,7 +295,10 @@ func GetOrElse[R, A any](onNone Reader[R, A]) reader.Operator[R, Option[A], A] {
 //
 //go:inline
 func Ask[R any]() ReaderIOOption[R, R] {
-	return fromreader.Ask(FromReader[R, R])()
+	// fused: fromreader.Ask goes through FromReader with function.Identity
+	return func(r R) IOOption[R] {
+		return iooption.Of(r)
+	}
 }
 
 // Asks creates a ReaderIOOption that applies a function to the environment.
@@ -281,7 +311,7 @@ func Ask[R any]() ReaderIOOption[R, R] {
 //
 //go:inline
 func Asks[R, A any](r Reader[R, A]) ReaderIOOption[R, A] {
-	return fromreader.Asks(FromReader[R, A])(r)
+	return FromReader(r)
 }
 
 // MonadChainOptionK chains a ReaderIOOption with a function that returns an Option.
@@ -337,7 +367,16 @@ func ChainOptionK[R, A, B any](f O.Kleisli[A, B]) Operator[R, A, B] {
 //
 //go:inline
 func Flatten[R, A any](mma ReaderIOOption[R, ReaderIOOption[R, A]]) ReaderIOOption[R, A] {
-	return MonadChain(mma, function.Identity[ReaderIOOption[R, A]])
+	// fused: MonadChain with function.Identity calls the identity through a function value
+	return func(r R) IOOption[A] {
+		ioa := mma(r)
+		return func() Option[A] {
+			if ma, ok := O.Unwrap(ioa()); ok {
+				return ma(r)()
+			}
+			return O.None[A]()
+		}
+	}
 }
 
 // Local changes the value of the local context during the execution of the action `ma` (similar to `Contravariant`'s
@@ -381,7 +420,13 @@ func Read[A, R any](e R) func(ReaderIOOption[R, A]) IOOption[A] {
 //
 //go:inline
 func MonadFlap[R, A, B any](fab ReaderIOOption[R, func(A) B], a A) ReaderIOOption[R, B] {
-	return functor.MonadFlap(MonadMap[R, func(A) B, B], fab, a)
+	// fused: functor.MonadFlap builds a second closure on top of MonadMap
+	return func(r R) IOOption[B] {
+		iofab := fab(r)
+		return func() Option[B] {
+			return O.MonadFlap(iofab(), a)
+		}
+	}
 }
 
 // Flap returns a function that applies a value to a function wrapped in a ReaderIOOption.
@@ -389,7 +434,9 @@ func MonadFlap[R, A, B any](fab ReaderIOOption[R, func(A) B], a A) ReaderIOOptio
 //
 //go:inline
 func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
-	return functor.Flap(Map[R, func(A) B, B], a)
+	return func(fab ReaderIOOption[R, func(A) B]) ReaderIOOption[R, B] {
+		return MonadFlap(fab, a)
+	}
 }
 
 // MonadAlt provides an alternative ReaderIOOption if the first one returns None.

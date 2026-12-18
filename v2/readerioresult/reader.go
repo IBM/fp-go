@@ -18,7 +18,6 @@ package readerioresult
 import (
 	"time"
 
-	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/ioresult"
 	"github.com/IBM/fp-go/v2/reader"
@@ -1056,14 +1055,14 @@ func TapLeftIOK[A, R, B any](f io.Kleisli[error, B]) Operator[R, A, A] {
 //
 //go:inline
 func Delay[R, A any](delay time.Duration) Operator[R, A, A] {
-	return function.Bind2nd(function.Flow2[ReaderIOResult[R, A]], io.Delay[Result[A]](delay))
+	return RIOE.Delay[R, error, A](delay)
 }
 
 // After creates an operation that passes after the given [time.Time]
 //
 //go:inline
 func After[R, A any](timestamp time.Time) Operator[R, A, A] {
-	return function.Bind2nd(function.Flow2[ReaderIOResult[R, A]], io.After[Result[A]](timestamp))
+	return RIOE.After[R, error, A](timestamp)
 }
 
 // ReadIOEither executes a ReaderIOResult computation by providing an environment

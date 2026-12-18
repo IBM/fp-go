@@ -17,10 +17,9 @@ package readeriooption
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/apply"
-	"github.com/IBM/fp-go/v2/internal/chain"
 	L "github.com/IBM/fp-go/v2/internal/common"
-	"github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/internal/parallel"
+	O "github.com/IBM/fp-go/v2/option"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -89,12 +88,24 @@ func Bind[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return chain.Bind(
-		Chain,
-		Map,
-		setter,
-		f,
-	)
+	// fused: chain.Bind composes Chain, Map and a setter closure per run;
+	// f(s1) is applied to the environment when the IO runs, like Chain
+	return func(fa ReaderIOOption[R, S1]) ReaderIOOption[R, S2] {
+		return func(r R) IOOption[S2] {
+			ios1 := fa(r)
+			return func() Option[S2] {
+				s1, ok := O.Unwrap(ios1())
+				if !ok {
+					return O.None[S2]()
+				}
+				t, ok := O.Unwrap(f(s1)(r)())
+				if !ok {
+					return O.None[S2]()
+				}
+				return O.Some(setter(t)(s1))
+			}
+		}
+	}
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
@@ -102,11 +113,19 @@ func Let[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[R, S1, S2] {
-	return functor.Let(
-		Map[R, S1, S2],
-		setter,
-		f,
-	)
+	// fused: functor.Let composes Map with a setter closure
+	return func(fa ReaderIOOption[R, S1]) ReaderIOOption[R, S2] {
+		return func(r R) IOOption[S2] {
+			ios1 := fa(r)
+			return func() Option[S2] {
+				s1, ok := O.Unwrap(ios1())
+				if !ok {
+					return O.None[S2]()
+				}
+				return O.Some(setter(f(s1))(s1))
+			}
+		}
+	}
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -114,21 +133,14 @@ func LetTo[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[R, S1, S2] {
-	return functor.LetTo(
-		Map[R, S1, S2],
-		setter,
-		b,
-	)
+	return Map[R](setter(b))
 }
 
 // BindTo initializes a new state [S1] from a value [T]
 func BindTo[R, S1, T any](
 	setter func(T) S1,
 ) Operator[R, T, S1] {
-	return chain.BindTo(
-		Map[R, T, S1],
-		setter,
-	)
+	return Map[R](setter)
 }
 
 // ApS attaches a value to a context [S1] to produce a context [S2] by considering
@@ -176,12 +188,25 @@ func ApS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderIOOption[R, T],
 ) Operator[R, S1, S2] {
-	return apply.ApS(
-		Ap[S2],
-		Map,
-		setter,
-		fa,
-	)
+	// fused: apply.ApS composes Ap and Map with a flipped setter closure; fs gets the
+	// environment before fa, fs runs on the calling goroutine and fa on a new one, like MonadAp
+	return func(fs ReaderIOOption[R, S1]) ReaderIOOption[R, S2] {
+		return func(r R) IOOption[S2] {
+			ios1, iot := fs(r), fa(r)
+			return func() Option[S2] {
+				os1, ot := parallel.Run(ios1, iot)
+				s1, ok := O.Unwrap(os1)
+				if !ok {
+					return O.None[S2]()
+				}
+				t, ok := O.Unwrap(ot)
+				if !ok {
+					return O.None[S2]()
+				}
+				return O.Some(setter(t)(s1))
+			}
+		}
+	}
 }
 
 // ApSL attaches a value to a context using a lens-based setter.

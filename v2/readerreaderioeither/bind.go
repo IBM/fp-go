@@ -18,9 +18,7 @@ package readerreaderioeither
 import (
 	"github.com/IBM/fp-go/v2/either"
 	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/apply"
-	"github.com/IBM/fp-go/v2/internal/chain"
-	"github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/internal/parallel"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/ioeither"
 	"github.com/IBM/fp-go/v2/reader"
@@ -106,12 +104,29 @@ func Bind[R, C, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) ReaderReaderIOEither[R, C, E, T],
 ) Operator[R, C, E, S1, S2] {
-	return chain.Bind(
-		Chain[R, C, E, S1, S2],
-		Map[R, C, E, T, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind composes Chain, Map and a setter closure per run;
+	// f(s1) is applied to both environments when the IO runs, like Chain
+	return func(fa ReaderReaderIOEither[R, C, E, S1]) ReaderReaderIOEither[R, C, E, S2] {
+		return func(r R) ReaderIOEither[C, E, S2] {
+			rios1 := fa(r)
+			return func(c C) IOEither[E, S2] {
+				ios1 := rios1(c)
+				return func() Either[E, S2] {
+					es1 := ios1()
+					s1, e := either.Unwrap(es1)
+					if either.IsLeft(es1) {
+						return either.Left[S2](e)
+					}
+					et := f(s1)(r)(c)()
+					t, e := either.Unwrap(et)
+					if either.IsLeft(et) {
+						return either.Left[S2](e)
+					}
+					return either.Right[E](setter(t)(s1))
+				}
+			}
+		}
+	}
 }
 
 // Let attaches a pure computation result to a context [S1] to produce a context [S2].
@@ -133,11 +148,23 @@ func Let[R, C, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[R, C, E, S1, S2] {
-	return functor.Let(
-		Map[R, C, E, S1, S2],
-		setter,
-		f,
-	)
+	// fused: functor.Let composes Map with a setter closure
+	return func(fa ReaderReaderIOEither[R, C, E, S1]) ReaderReaderIOEither[R, C, E, S2] {
+		return func(r R) ReaderIOEither[C, E, S2] {
+			rios1 := fa(r)
+			return func(c C) IOEither[E, S2] {
+				ios1 := rios1(c)
+				return func() Either[E, S2] {
+					es1 := ios1()
+					s1, e := either.Unwrap(es1)
+					if either.IsLeft(es1) {
+						return either.Left[S2](e)
+					}
+					return either.Right[E](setter(f(s1))(s1))
+				}
+			}
+		}
+	}
 }
 
 // LetTo attaches a constant value to a context [S1] to produce a context [S2].
@@ -156,11 +183,7 @@ func LetTo[R, C, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[R, C, E, S1, S2] {
-	return functor.LetTo(
-		Map[R, C, E, S1, S2],
-		setter,
-		b,
-	)
+	return Map[R, C, E](setter(b))
 }
 
 // BindTo wraps a value of type T into a context S1 using the provided setter function.
@@ -177,10 +200,7 @@ func LetTo[R, C, E, S1, S2, T any](
 func BindTo[R, C, E, S1, T any](
 	setter func(T) S1,
 ) Operator[R, C, E, T, S1] {
-	return chain.BindTo(
-		Map[R, C, E, T, S1],
-		setter,
-	)
+	return Map[R, C, E](setter)
 }
 
 // ApS applies a computation in parallel (applicative style) and attaches its result to the context.
@@ -200,12 +220,30 @@ func ApS[R, C, E, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderReaderIOEither[R, C, E, T],
 ) Operator[R, C, E, S1, S2] {
-	return apply.ApS(
-		Ap[S2, R, C, E, T],
-		Map[R, C, E, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// fused: apply.ApS composes Ap and Map with a flipped setter closure; like Ap, fa gets the
+	// outer environment before fs, the inner environment is applied to fs first, fs runs on
+	// the calling goroutine and fa on a new one, and the Left of fs wins
+	return func(fs ReaderReaderIOEither[R, C, E, S1]) ReaderReaderIOEither[R, C, E, S2] {
+		return func(r R) ReaderIOEither[C, E, S2] {
+			riot := fa(r)
+			rios1 := fs(r)
+			return func(c C) IOEither[E, S2] {
+				ios1, iot := rios1(c), riot(c)
+				return func() Either[E, S2] {
+					es1, et := parallel.Run(ios1, iot)
+					s1, e := either.Unwrap(es1)
+					if either.IsLeft(es1) {
+						return either.Left[S2](e)
+					}
+					t, e := either.Unwrap(et)
+					if either.IsLeft(et) {
+						return either.Left[S2](e)
+					}
+					return either.Right[E](setter(t)(s1))
+				}
+			}
+		}
+	}
 }
 
 // ApSL is a lens-based version of [ApS] that uses a lens to focus on a specific field in the context.

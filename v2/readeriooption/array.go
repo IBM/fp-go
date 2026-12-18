@@ -16,7 +16,8 @@
 package readeriooption
 
 import (
-	RA "github.com/IBM/fp-go/v2/internal/array"
+	"github.com/IBM/fp-go/v2/internal/parallel"
+	O "github.com/IBM/fp-go/v2/option"
 )
 
 // TraverseArray transforms an array by applying a function that returns a ReaderIOOption to each element.
@@ -41,13 +42,9 @@ import (
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArray[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, []A, []B] {
-	return RA.Traverse[[]A, []B](
-		Of,
-		Map,
-		Ap,
-
-		f,
-	)
+	return func(as []A) ReaderIOOption[E, []B] {
+		return sequenceArray(traverseBuild(as, f))
+	}
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the function also receives the index of each element.
@@ -66,11 +63,55 @@ func TraverseArray[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, []A, []B] {
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArrayWithIndex[E, A, B any](f func(int, A) ReaderIOOption[E, B]) func([]A) ReaderIOOption[E, []B] {
-	return RA.TraverseWithIndex[[]A, []B](
-		Of,
-		Map,
-		Ap,
+	return func(as []A) ReaderIOOption[E, []B] {
+		return sequenceArray(traverseBuildWithIndex(as, f))
+	}
+}
 
-		f,
-	)
+// traverseBuild applies f to every element when the traversal is built, like
+// the Ap fold it replaces; nil for an empty input.
+func traverseBuild[R, A, B any](as []A, f Kleisli[R, A, B]) []ReaderIOOption[R, B] {
+	if len(as) == 0 {
+		return nil
+	}
+	fs := make([]ReaderIOOption[R, B], len(as))
+	for i, a := range as {
+		fs[i] = f(a)
+	}
+	return fs
+}
+
+func traverseBuildWithIndex[R, A, B any](as []A, f func(int, A) ReaderIOOption[R, B]) []ReaderIOOption[R, B] {
+	if len(as) == 0 {
+		return nil
+	}
+	fs := make([]ReaderIOOption[R, B], len(as))
+	for i, a := range as {
+		fs[i] = f(i, a)
+	}
+	return fs
+}
+
+// sequenceArray applies every element reader to the environment when the
+// environment is supplied (in input order, like the Ap fold) and runs the
+// resulting IOs on their own goroutines when the IO runs; any None yields None,
+// but all elements run; an empty input yields Some(nil).
+// fused: the Ap fold costs a Map and an Ap closure and a goroutine slot per element
+func sequenceArray[R, B any](fs []ReaderIOOption[R, B]) ReaderIOOption[R, []B] {
+	return func(r R) IOOption[[]B] {
+		if len(fs) == 0 {
+			return emptyArray[B]
+		}
+		ios := make([]IOOption[B], len(fs))
+		for i, f := range fs {
+			ios[i] = f(r)
+		}
+		return func() Option[[]B] {
+			return parallel.SequenceOption(ios)
+		}
+	}
+}
+
+func emptyArray[B any]() Option[[]B] {
+	return O.Some[[]B](nil)
 }

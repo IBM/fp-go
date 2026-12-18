@@ -17,7 +17,6 @@ package readerioeither
 
 import (
 	"github.com/IBM/fp-go/v2/either"
-	G "github.com/IBM/fp-go/v2/readerioeither/generic"
 )
 
 // Bracket makes sure that a resource is cleaned up in the event of an error. The release action is called regardless of
@@ -31,5 +30,23 @@ func Bracket[
 	use func(A) ReaderIOEither[R, E, B],
 	release func(A, either.Either[E, B]) ReaderIOEither[R, E, ANY],
 ) ReaderIOEither[R, E, B] {
-	return G.Bracket(acquire, use, release)
+	// fused: bracket.MonadBracket nests three MonadChain closures and a constant closure per run;
+	// acquire is applied to the environment eagerly, use and release inside the IO
+	return func(r R) IOEither[E, B] {
+		acq := acquire(r)
+		return func() Either[E, B] {
+			ea := acq()
+			a, e := either.Unwrap(ea)
+			if either.IsLeft(ea) {
+				return either.Left[B](e)
+			}
+			eb := use(a)(r)()
+			rel := release(a, eb)(r)()
+			_, re := either.Unwrap(rel)
+			if either.IsLeft(rel) {
+				return either.Left[B](re)
+			}
+			return eb
+		}
+	}
 }

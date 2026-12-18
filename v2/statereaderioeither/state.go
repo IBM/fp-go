@@ -18,8 +18,8 @@ package statereaderioeither
 import (
 	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/ioeither"
+	"github.com/IBM/fp-go/v2/pair"
 	"github.com/IBM/fp-go/v2/readerio"
 	"github.com/IBM/fp-go/v2/readerioeither"
 )
@@ -32,7 +32,11 @@ import (
 //	result := statereaderioeither.Left[AppState, Config, string](errors.New("validation failed"))
 //	// Returns a failed computation that ignores state and context
 func Left[S, R, A, E any](e E) StateReaderIOEither[S, R, E, A] {
-	return function.Constant1[S](readerioeither.Left[R, Pair[S, A]](e))
+	// fused: the Left is shared by every run, as readerioeither.Left built once
+	l := either.Left[Pair[S, A]](e)
+	ioe := func() Either[E, Pair[S, A]] { return l }
+	rioe := func(R) IOEither[E, Pair[S, A]] { return ioe }
+	return func(S) ReaderIOEither[R, E, Pair[S, A]] { return rioe }
 }
 
 // Right creates a StateReaderIOEither that represents a successful computation with the given value.
@@ -43,7 +47,14 @@ func Left[S, R, A, E any](e E) StateReaderIOEither[S, R, E, A] {
 //	result := statereaderioeither.Right[AppState, Config, error](42)
 //	// Returns a successful computation containing 42
 func Right[S, R, E, A any](a A) StateReaderIOEither[S, R, E, A] {
-	return statet.Of[StateReaderIOEither[S, R, E, A]](readerioeither.Of[R, E, Pair[S, A]], a)
+	// fused: statet.Of goes through Flow2, Bind2nd and readerioeither.Of
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(R) IOEither[E, Pair[S, A]] {
+			return func() Either[E, Pair[S, A]] {
+				return either.Right[E](pair.MakePair(s, a))
+			}
+		}
+	}
 }
 
 // Of creates a StateReaderIOEither that represents a successful computation with the given value.
@@ -70,11 +81,18 @@ func Of[S, R, E, A any](a A) StateReaderIOEither[S, R, E, A] {
 //	    N.Mul(2),
 //	) // Result contains 42
 func MonadMap[S, R, E, A, B any](fa StateReaderIOEither[S, R, E, A], f func(A) B) StateReaderIOEither[S, R, E, B] {
-	return statet.MonadMap[StateReaderIOEither[S, R, E, A], StateReaderIOEither[S, R, E, B]](
-		readerioeither.MonadMap[R, E, Pair[S, A], Pair[S, B]],
-		fa,
-		f,
-	)
+	// fused: statet.MonadMap goes through readerioeither.MonadMap and pair.Map closures
+	return func(s S) ReaderIOEither[R, E, Pair[S, B]] {
+		m := fa(s)
+		return func(r R) IOEither[E, Pair[S, B]] {
+			ioe := m(r)
+			return func() Either[E, Pair[S, B]] {
+				return either.MonadMap(ioe(), func(p Pair[S, A]) Pair[S, B] {
+					return pair.MakePair(pair.Head(p), f(pair.Tail(p)))
+				})
+			}
+		}
+	}
 }
 
 // Map is the curried version of [MonadMap].
@@ -85,10 +103,9 @@ func MonadMap[S, R, E, A, B any](fa StateReaderIOEither[S, R, E, A], f func(A) B
 //	double := statereaderioeither.Map[AppState, Config, error](N.Mul(2))
 //	result := function.Pipe1(statereaderioeither.Of[AppState, Config, error](21), double)
 func Map[S, R, E, A, B any](f func(A) B) Operator[S, R, E, A, B] {
-	return statet.Map[StateReaderIOEither[S, R, E, A], StateReaderIOEither[S, R, E, B]](
-		readerioeither.Map[R, E, Pair[S, A], Pair[S, B]],
-		f,
-	)
+	return func(fa StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
+		return MonadMap(fa, f)
+	}
 }
 
 // MonadChain sequences two computations, passing the result of the first to a function
@@ -104,11 +121,18 @@ func Map[S, R, E, A, B any](f func(A) B) Operator[S, R, E, A, B] {
 //	    },
 //	)
 func MonadChain[S, R, E, A, B any](fa StateReaderIOEither[S, R, E, A], f Kleisli[S, R, E, A, B]) StateReaderIOEither[S, R, E, B] {
-	return statet.MonadChain(
-		readerioeither.MonadChain[R, E, Pair[S, A], Pair[S, B]],
-		fa,
-		f,
-	)
+	// fused: statet.MonadChain goes through readerioeither.MonadChain and a continuation closure
+	return func(s S) ReaderIOEither[R, E, Pair[S, B]] {
+		m := fa(s)
+		return func(r R) IOEither[E, Pair[S, B]] {
+			ioe := m(r)
+			return func() Either[E, Pair[S, B]] {
+				return either.MonadChain(ioe(), func(p Pair[S, A]) Either[E, Pair[S, B]] {
+					return f(pair.Tail(p))(pair.Head(p))(r)()
+				})
+			}
+		}
+	}
 }
 
 // Chain is the curried version of [MonadChain].
@@ -121,10 +145,9 @@ func MonadChain[S, R, E, A, B any](fa StateReaderIOEither[S, R, E, A], f Kleisli
 //	})
 //	result := function.Pipe1(statereaderioeither.Of[AppState, Config, error](42), stringify)
 func Chain[S, R, E, A, B any](f Kleisli[S, R, E, A, B]) Operator[S, R, E, A, B] {
-	return statet.Chain[StateReaderIOEither[S, R, E, A]](
-		readerioeither.Chain[R, E, Pair[S, A], Pair[S, B]],
-		f,
-	)
+	return func(fa StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
+		return MonadChain(fa, f)
+	}
 }
 
 // Flatten removes one level of nesting from a StateReaderIOEither that produces
@@ -162,22 +185,35 @@ func Flatten[S, R, E, A any](mma StateReaderIOEither[S, R, E, StateReaderIOEithe
 //	fa := statereaderioeither.Of[AppState, Config, error](21)
 //	result := statereaderioeither.MonadAp(fab, fa) // Result contains 42
 func MonadAp[B, S, R, E, A any](fab StateReaderIOEither[S, R, E, func(A) B], fa StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
-	return statet.MonadAp[StateReaderIOEither[S, R, E, A], StateReaderIOEither[S, R, E, B]](
-		readerioeither.MonadMap[R, E, Pair[S, A], Pair[S, B]],
-		readerioeither.MonadChain[R, E, Pair[S, func(A) B], Pair[S, B]],
-		fab,
-		fa,
-	)
+	// fused: statet.MonadAp builds a readerioeither.MonadMap and a pair.Map closure per run;
+	// same order: fab runs on s, fa runs on the state produced by fab, both with r
+	return func(s S) ReaderIOEither[R, E, Pair[S, B]] {
+		mab := fab(s)
+		return func(r R) IOEither[E, Pair[S, B]] {
+			ioab := mab(r)
+			return func() Either[E, Pair[S, B]] {
+				eab := ioab()
+				ab, e := either.Unwrap(eab)
+				if either.IsLeft(eab) {
+					return either.Left[Pair[S, B]](e)
+				}
+				ea := fa(pair.Head(ab))(r)()
+				p, e := either.Unwrap(ea)
+				if either.IsLeft(ea) {
+					return either.Left[Pair[S, B]](e)
+				}
+				return either.Right[E](pair.MakePair(pair.Head(p), pair.Tail(ab)(pair.Tail(p))))
+			}
+		}
+	}
 }
 
 // Ap is the curried version of [MonadAp].
 // Returns a function that applies a wrapped function to the given wrapped value.
 func Ap[B, S, R, E, A any](fa StateReaderIOEither[S, R, E, A]) Operator[S, R, E, func(A) B, B] {
-	return statet.Ap[StateReaderIOEither[S, R, E, A], StateReaderIOEither[S, R, E, B], StateReaderIOEither[S, R, E, func(A) B]](
-		readerioeither.Map[R, E, Pair[S, A], Pair[S, B]],
-		readerioeither.Chain[R, E, Pair[S, func(A) B], Pair[S, B]],
-		fa,
-	)
+	return func(fab StateReaderIOEither[S, R, E, func(A) B]) StateReaderIOEither[S, R, E, B] {
+		return MonadAp(fab, fa)
+	}
 }
 
 // FromReaderIOEither lifts a ReaderIOEither into a StateReaderIOEither.
@@ -188,46 +224,100 @@ func Ap[B, S, R, E, A any](fa StateReaderIOEither[S, R, E, A]) Operator[S, R, E,
 //	rioe := readerioeither.Of[Config, error](42)
 //	result := statereaderioeither.FromReaderIOEither[AppState](rioe)
 func FromReaderIOEither[S, R, E, A any](fa ReaderIOEither[R, E, A]) StateReaderIOEither[S, R, E, A] {
-	return statet.FromF[StateReaderIOEither[S, R, E, A]](
-		readerioeither.MonadMap[R, E, A],
-		fa,
-	)
+	// fused: statet.FromF builds a readerioeither.MonadMap and a Bind1st closure per run
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(r R) IOEither[E, Pair[S, A]] {
+			ioe := fa(r)
+			return func() Either[E, Pair[S, A]] {
+				return withState(s, ioe())
+			}
+		}
+	}
 }
 
 // FromReaderEither lifts a ReaderEither into a StateReaderIOEither.
 // The state is passed through unchanged.
 func FromReaderEither[S, R, E, A any](fa ReaderEither[R, E, A]) StateReaderIOEither[S, R, E, A] {
-	return FromReaderIOEither[S](readerioeither.FromReaderEither(fa))
+	// fused: FromReaderIOEither of readerioeither.FromReaderEither adds a Flow2 and a map per run;
+	// fa runs when r is applied, as before
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(r R) IOEither[E, Pair[S, A]] {
+			ea := fa(r)
+			return func() Either[E, Pair[S, A]] {
+				return withState(s, ea)
+			}
+		}
+	}
 }
 
 // FromIOEither lifts an IOEither into a StateReaderIOEither.
 // The state is passed through unchanged and the context is ignored.
 func FromIOEither[S, R, E, A any](fa IOEither[E, A]) StateReaderIOEither[S, R, E, A] {
-	return FromReaderIOEither[S](readerioeither.FromIOEither[R](fa))
+	// fused: FromReaderIOEither of readerioeither.FromIOEither adds a map closure per run
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(R) IOEither[E, Pair[S, A]] {
+			return func() Either[E, Pair[S, A]] {
+				return withState(s, fa())
+			}
+		}
+	}
 }
 
 // FromState lifts a State computation into a StateReaderIOEither.
 // The computation cannot fail (uses the error type parameter).
 func FromState[R, E, S, A any](sa State[S, A]) StateReaderIOEither[S, R, E, A] {
-	return statet.FromState[StateReaderIOEither[S, R, E, A]](readerioeither.Of[R, E, Pair[S, A]], sa)
+	// fused: statet.FromState composes sa with readerioeither.Of; sa runs when s is applied, as before
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		ep := either.Right[E](sa(s))
+		return func(R) IOEither[E, Pair[S, A]] {
+			return func() Either[E, Pair[S, A]] {
+				return ep
+			}
+		}
+	}
 }
 
 // FromIO lifts an IO computation into a StateReaderIOEither.
 // The state is passed through unchanged and the context is ignored.
 func FromIO[S, R, E, A any](fa IO[A]) StateReaderIOEither[S, R, E, A] {
-	return FromReaderIOEither[S](readerioeither.FromIO[R, E](fa))
+	// fused: FromReaderIOEither of readerioeither.FromIO adds a map closure per run
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(R) IOEither[E, Pair[S, A]] {
+			return func() Either[E, Pair[S, A]] {
+				return either.Right[E](pair.MakePair(s, fa()))
+			}
+		}
+	}
 }
 
 // FromReader lifts a Reader into a StateReaderIOEither.
 // The state is passed through unchanged.
 func FromReader[S, E, R, A any](fa Reader[R, A]) StateReaderIOEither[S, R, E, A] {
-	return FromReaderIOEither[S](readerioeither.FromReader[E](fa))
+	// fused: FromReaderIOEither of readerioeither.FromReader adds a Flow2 and a map per run;
+	// fa runs when r is applied, as before
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(r R) IOEither[E, Pair[S, A]] {
+			a := fa(r)
+			return func() Either[E, Pair[S, A]] {
+				return either.Right[E](pair.MakePair(s, a))
+			}
+		}
+	}
 }
 
 // FromReaderIO lifts a ReaderIO into a StateReaderIOEither.
 // The computation cannot fail and the state is passed through unchanged.
 func FromReaderIO[S, E, R, A any](fa readerio.ReaderIO[R, A]) StateReaderIOEither[S, R, E, A] {
-	return FromReaderIOEither[S](readerioeither.FromReaderIO[E](fa))
+	// fused: FromReaderIOEither of readerioeither.FromReaderIO adds two map closures per run;
+	// fa is applied to r when r is applied, its IO runs with the result, as before
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(r R) IOEither[E, Pair[S, A]] {
+			ioa := fa(r)
+			return func() Either[E, Pair[S, A]] {
+				return either.Right[E](pair.MakePair(s, ioa()))
+			}
+		}
+	}
 }
 
 // FromEither lifts an Either into a StateReaderIOEither.
@@ -237,7 +327,23 @@ func FromReaderIO[S, E, R, A any](fa readerio.ReaderIO[R, A]) StateReaderIOEithe
 //
 //	result := statereaderioeither.FromEither[AppState, Config](either.Right[error](42))
 func FromEither[S, R, E, A any](ma Either[E, A]) StateReaderIOEither[S, R, E, A] {
-	return either.MonadFold(ma, Left[S, R, A, E], Right[S, R, E, A])
+	// fused: MonadFold into Left or Right is too large to inline, so its closures escape
+	return func(s S) ReaderIOEither[R, E, Pair[S, A]] {
+		return func(R) IOEither[E, Pair[S, A]] {
+			return func() Either[E, Pair[S, A]] {
+				return withState(s, ma)
+			}
+		}
+	}
+}
+
+// withState pairs the value of a successful Either with the state s.
+func withState[S, E, A any](s S, ea Either[E, A]) Either[E, Pair[S, A]] {
+	a, e := either.Unwrap(ea)
+	if either.IsLeft(ea) {
+		return either.Left[Pair[S, A]](e)
+	}
+	return either.Right[E](pair.MakePair(s, a))
 }
 
 // Combinators
@@ -253,9 +359,15 @@ func FromEither[S, R, E, A any](ma Either[E, A]) StateReaderIOEither[S, R, E, A]
 //	)
 //	result := withTimeout(computation)
 func Local[S, E, A, B, R1, R2 any](f func(R2) R1) func(StateReaderIOEither[S, R1, E, A]) StateReaderIOEither[S, R2, E, A] {
-	// direct closure: reader.Map(readerioeither.Local(f)) allocates more per call
+	// fused: Flow2 with readerioeither.Local builds two closures per run;
+	// ma is applied to s when s is applied, f to r2 when r2 is applied, as before
 	return func(ma StateReaderIOEither[S, R1, E, A]) StateReaderIOEither[S, R2, E, A] {
-		return function.Flow2(ma, readerioeither.Local[E, Pair[S, A]](f))
+		return func(s S) ReaderIOEither[R2, E, Pair[S, A]] {
+			m := ma(s)
+			return func(r2 R2) IOEither[E, Pair[S, A]] {
+				return m(f(r2))
+			}
+		}
 	}
 }
 
@@ -324,41 +436,105 @@ func FromReaderIOEitherK[S, R, E, A, B any](f readerioeither.Kleisli[R, E, A, B]
 
 // MonadChainReaderIOEitherK chains a StateReaderIOEither with a ReaderIOEither-returning function.
 func MonadChainReaderIOEitherK[S, R, E, A, B any](ma StateReaderIOEither[S, R, E, A], f readerioeither.Kleisli[R, E, A, B]) StateReaderIOEither[S, R, E, B] {
-	return MonadChain(ma, FromReaderIOEitherK[S](f))
+	// fused: MonadChain with FromReaderIOEitherK lifts the result of f per run
+	return func(s S) ReaderIOEither[R, E, Pair[S, B]] {
+		m := ma(s)
+		return func(r R) IOEither[E, Pair[S, B]] {
+			ioe := m(r)
+			return func() Either[E, Pair[S, B]] {
+				ep := ioe()
+				p, e := either.Unwrap(ep)
+				if either.IsLeft(ep) {
+					return either.Left[Pair[S, B]](e)
+				}
+				return withState(pair.Head(p), f(pair.Tail(p))(r)())
+			}
+		}
+	}
 }
 
 // ChainReaderIOEitherK is the curried version of [MonadChainReaderIOEitherK].
 func ChainReaderIOEitherK[S, R, E, A, B any](f readerioeither.Kleisli[R, E, A, B]) Operator[S, R, E, A, B] {
-	return Chain(FromReaderIOEitherK[S](f))
+	return func(ma StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
+		return MonadChainReaderIOEitherK(ma, f)
+	}
 }
 
 // MonadChainIOEitherK chains a StateReaderIOEither with an IOEither-returning function.
 func MonadChainIOEitherK[S, R, E, A, B any](ma StateReaderIOEither[S, R, E, A], f ioeither.Kleisli[E, A, B]) StateReaderIOEither[S, R, E, B] {
-	return MonadChain(ma, FromIOEitherK[S, R](f))
+	// fused: MonadChain with FromIOEitherK lifts the result of f per run
+	return func(s S) ReaderIOEither[R, E, Pair[S, B]] {
+		m := ma(s)
+		return func(r R) IOEither[E, Pair[S, B]] {
+			ioe := m(r)
+			return func() Either[E, Pair[S, B]] {
+				ep := ioe()
+				p, e := either.Unwrap(ep)
+				if either.IsLeft(ep) {
+					return either.Left[Pair[S, B]](e)
+				}
+				return withState(pair.Head(p), f(pair.Tail(p))())
+			}
+		}
+	}
 }
 
 // ChainIOEitherK is the curried version of [MonadChainIOEitherK].
 func ChainIOEitherK[S, R, E, A, B any](f ioeither.Kleisli[E, A, B]) Operator[S, R, E, A, B] {
-	return Chain(FromIOEitherK[S, R](f))
+	return func(ma StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
+		return MonadChainIOEitherK(ma, f)
+	}
 }
 
 // MonadChainIOK chains a StateReaderIOEither with an IO-returning function.
 // The IO cannot fail; the state is passed through unchanged.
 func MonadChainIOK[S, R, E, A, B any](ma StateReaderIOEither[S, R, E, A], f func(A) IO[B]) StateReaderIOEither[S, R, E, B] {
-	return MonadChain(ma, FromIOK[S, R, E](f))
+	// fused: MonadChain with FromIOK lifts the result of f per run
+	return func(s S) ReaderIOEither[R, E, Pair[S, B]] {
+		m := ma(s)
+		return func(r R) IOEither[E, Pair[S, B]] {
+			ioe := m(r)
+			return func() Either[E, Pair[S, B]] {
+				ep := ioe()
+				p, e := either.Unwrap(ep)
+				if either.IsLeft(ep) {
+					return either.Left[Pair[S, B]](e)
+				}
+				return either.Right[E](pair.MakePair(pair.Head(p), f(pair.Tail(p))()))
+			}
+		}
+	}
 }
 
 // ChainIOK is the curried version of [MonadChainIOK].
 func ChainIOK[S, R, E, A, B any](f func(A) IO[B]) Operator[S, R, E, A, B] {
-	return Chain(FromIOK[S, R, E](f))
+	return func(ma StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
+		return MonadChainIOK(ma, f)
+	}
 }
 
 // MonadChainEitherK chains a StateReaderIOEither with an Either-returning function.
 func MonadChainEitherK[S, R, E, A, B any](ma StateReaderIOEither[S, R, E, A], f either.Kleisli[E, A, B]) StateReaderIOEither[S, R, E, B] {
-	return MonadChain(ma, FromEitherK[S, R](f))
+	// fused: MonadChain with FromEitherK lifts the result of f per run
+	return func(s S) ReaderIOEither[R, E, Pair[S, B]] {
+		m := ma(s)
+		return func(r R) IOEither[E, Pair[S, B]] {
+			ioe := m(r)
+			return func() Either[E, Pair[S, B]] {
+				ep := ioe()
+				p, e := either.Unwrap(ep)
+				if either.IsLeft(ep) {
+					return either.Left[Pair[S, B]](e)
+				}
+				return withState(pair.Head(p), f(pair.Tail(p)))
+			}
+		}
+	}
 }
 
 // ChainEitherK is the curried version of [MonadChainEitherK].
 func ChainEitherK[S, R, E, A, B any](f either.Kleisli[E, A, B]) Operator[S, R, E, A, B] {
-	return Chain(FromEitherK[S, R](f))
+	return func(ma StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
+		return MonadChainEitherK(ma, f)
+	}
 }
