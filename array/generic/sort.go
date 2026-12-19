@@ -39,7 +39,7 @@ func SortByKey[GA ~[]T, K, T any](ord O.Ord[K], f func(T) K) func(ma GA) GA {
 		// copy
 		cpy := make(GA, l)
 		copy(cpy, ma)
-		sort.Slice(cpy, func(i, j int) bool {
+		sort.SliceStable(cpy, func(i, j int) bool {
 			return ord.Compare(f(cpy[i]), f(cpy[j])) < 0
 		})
 		return cpy
