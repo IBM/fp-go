@@ -107,8 +107,17 @@ func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
 //
 //go:inline
 func MonadChain[R, A, B any](ma ReaderIOOption[R, A], f Kleisli[R, A, B]) ReaderIOOption[R, B] {
+	// fused: delegating to iooption.MonadChain needs a Kleisli closure capturing r and measured
+	// +10% ns/op on BenchmarkHot_Chain_Build and +3% on Hot_Pipeline_Exec (benchstat p<0.05,
+	// interleaved runs); ma is applied to r eagerly, f(a)(r) when the IO runs
 	return func(r R) IOOption[B] {
-		return iooption.MonadChain(ma(r), func(a A) IOOption[B] { return f(a)(r) })
+		ioa := ma(r)
+		return func() Option[B] {
+			if a, ok := O.Unwrap(ioa()); ok {
+				return f(a)(r)()
+			}
+			return O.None[B]()
+		}
 	}
 }
 
