@@ -18,361 +18,64 @@ package cli
 import (
 	"fmt"
 	"os"
-	"strings"
-
-	S "github.com/IBM/fp-go/v2/string"
 )
-
-// Deprecated:
-func tupleType(name string) func(i int) string {
-	return func(i int) string {
-		var buf strings.Builder
-		buf.WriteString(fmt.Sprintf("T.Tuple%d[", i))
-		for j := range i {
-			if j > 0 {
-				buf.WriteString(", ")
-			}
-			buf.WriteString(fmt.Sprintf("%s%d", name, j+1))
-		}
-		buf.WriteString("]")
-
-		return buf.String()
-	}
-}
-
-func tupleTypePlain(name string) func(i int) string {
-	return func(i int) string {
-		var buf strings.Builder
-		buf.WriteString(fmt.Sprintf("tuple.Tuple%d[", i))
-		for j := range i {
-			if j > 0 {
-				buf.WriteString(", ")
-			}
-			buf.WriteString(fmt.Sprintf("%s%d", name, j+1))
-		}
-		buf.WriteString("]")
-
-		return buf.String()
-	}
-}
-
-func monadGenerateSequenceTNonGeneric(
-	hkt func(string) string,
-	fmap func(string, string) string,
-	fap func(string, string) string,
-) func(f *os.File, i int) {
-	return func(f *os.File, i int) {
-
-		tuple := tupleType("T")(i)
-
-		fmt.Fprintf(f, "SequenceT%d[", i)
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", j+1)
-		}
-		fmt.Fprintf(f, "](")
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "t%d %s", j+1, hkt(fmt.Sprintf("T%d", j+1)))
-		}
-		fmt.Fprintf(f, ") %s {", hkt(tuple))
-		// the actual apply callback
-		fmt.Fprintf(f, "  return apply.SequenceT%d(\n", i)
-		// map callback
-
-		curried := func(count int) string {
-			var buf strings.Builder
-			for j := count; j < i; j++ {
-				buf.WriteString(fmt.Sprintf("func(T%d)", j+1))
-			}
-			buf.WriteString(tuple)
-			return buf.String()
-		}
-
-		fmt.Fprintf(f, "    %s,\n", fmap("T1", curried(1)))
-		for j := 1; j < i; j++ {
-			fmt.Fprintf(f, "    %s,\n", fap(curried(j+1), fmt.Sprintf("T%d", j)))
-		}
-
-		for j := range i {
-			fmt.Fprintf(f, "    T%d,\n", j+1)
-		}
-
-		fmt.Fprintf(f, "  )\n")
-
-		fmt.Fprintf(f, "}\n")
-
-	}
-}
-
-func monadGenerateSequenceTGeneric(
-	hkt func(string) string,
-	fmap func(string, string) string,
-	fap func(string, string) string,
-) func(f *os.File, i int) {
-	return func(f *os.File, i int) {
-
-		tuple := tupleType("T")(i)
-
-		fmt.Fprintf(f, "SequenceT%d[", i)
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", j+1)
-		}
-		fmt.Fprintf(f, "](")
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "t%d %s", j+1, hkt(fmt.Sprintf("T%d", j+1)))
-		}
-		fmt.Fprintf(f, ") %s {", hkt(tuple))
-		// the actual apply callback
-		fmt.Fprintf(f, "  return apply.SequenceT%d(\n", i)
-		// map callback
-
-		curried := func(count int) string {
-			var buf strings.Builder
-			for j := count; j < i; j++ {
-				buf.WriteString(fmt.Sprintf("func(T%d)", j+1))
-			}
-			buf.WriteString(tuple)
-			return buf.String()
-		}
-
-		fmt.Fprintf(f, "    %s,\n", fmap("T1", curried(1)))
-		for j := 1; j < i; j++ {
-			fmt.Fprintf(f, "    %s,\n", fap(curried(j+1), fmt.Sprintf("T%d", j)))
-		}
-
-		for j := range i {
-			fmt.Fprintf(f, "    T%d,\n", j+1)
-		}
-
-		fmt.Fprintf(f, "  )\n")
-
-		fmt.Fprintf(f, "}\n")
-
-	}
-}
 
 func generateTraverseTuple1(
 	hkt func(string) string,
-	infix string) func(f *os.File, i int) {
+	extra []string) func(f *os.File, i int) {
 
 	return func(f *os.File, i int) {
-		tuple := tupleType("T")(i)
+		tuple := tupleOf("T.", "T", i)
+		tupleA := fmt.Sprintf("T.Tuple%d[%s]", i, seq("A%d", ", ", 1, i))
 
 		fmt.Fprintf(f, "\n// TraverseTuple%d converts a [Tuple%d] of [A] via transformation functions transforming [A] to [%s] into a [%s].\n", i, i, hkt("A"), hkt(fmt.Sprintf("Tuple%d", i)))
-		fmt.Fprintf(f, "func TraverseTuple%d[", i)
-		// functions
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "F%d ~func(A%d) %s", j+1, j+1, hkt(fmt.Sprintf("T%d", j+1)))
-		}
-		if S.IsNonEmpty(infix) {
-			fmt.Fprintf(f, ", %s", infix)
-		}
-		// types
-		for j := range i {
-			fmt.Fprintf(f, ", A%d, T%d", j+1, j+1)
-		}
-		fmt.Fprintf(f, " any](")
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "f%d F%d", j+1, j+1)
-		}
-		fmt.Fprintf(f, ") func (T.Tuple%d[", i)
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "A%d", j+1)
-		}
-		fmt.Fprintf(f, "]) %s {\n", hkt(tuple))
-		fmt.Fprintf(f, "  return func(t T.Tuple%d[", i)
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "A%d", j+1)
-		}
-		fmt.Fprintf(f, "]) %s {\n", hkt(tuple))
+		fmt.Fprintf(f, "func TraverseTuple%d[%s", i, joinAll(", ")(traverseFuncs(hkt, i), extra))
+		fmt.Fprintf(f, "%s any](%s) func (%s) %s {\n", seq(", A%[1]d, T%[1]d", "", 1, i), seq("f%[1]d F%[1]d", ", ", 1, i), tupleA, hkt(tuple))
+		fmt.Fprintf(f, "  return func(t %s) %s {\n", tupleA, hkt(tuple))
 		fmt.Fprintf(f, "    return A.TraverseTuple%d(\n", i)
-		// map
-		fmt.Fprintf(f, "      Map[")
-		if S.IsNonEmpty(infix) {
-			fmt.Fprintf(f, "%s, T1,", infix)
-		} else {
-			fmt.Fprintf(f, "T1,")
-		}
-		for j := 1; j < i; j++ {
-			fmt.Fprintf(f, " func(T%d)", j+1)
-		}
-		fmt.Fprintf(f, " %s],\n", tuple)
-		// applicatives
-		for j := 1; j < i; j++ {
-			fmt.Fprintf(f, "      Ap[")
-			for k := j + 1; k < i; k++ {
-				if k > j+1 {
-					fmt.Fprintf(f, " ")
-				}
-				fmt.Fprintf(f, "func(T%d)", k+1)
-			}
-			if j < i-1 {
-				fmt.Fprintf(f, " ")
-			}
-			fmt.Fprintf(f, "%s", tuple)
-			if S.IsNonEmpty(infix) {
-				fmt.Fprintf(f, ", %s", infix)
-			}
-			fmt.Fprintf(f, ", T%d],\n", j+1)
-		}
-		for j := range i {
-			fmt.Fprintf(f, "      f%d,\n", j+1)
-		}
-		fmt.Fprintf(f, "      t,\n")
-		fmt.Fprintf(f, "    )\n")
-		fmt.Fprintf(f, "  }\n")
-		fmt.Fprintf(f, "}\n")
+		writeMapAp(f, "      ", "T.", "", extra, i)
+		fmt.Fprintf(f, "%s      t,\n    )\n  }\n}\n", seq("      f%d,\n", "", 1, i))
 	}
 }
 
 func generateSequenceTuple1(
 	hkt func(string) string,
-	infix string) func(f *os.File, i int) {
+	extra []string) func(f *os.File, i int) {
 
 	return func(f *os.File, i int) {
-
-		tuple := tupleType("T")(i)
+		tuple := tupleOf("T.", "T", i)
 
 		fmt.Fprintf(f, "\n// SequenceTuple%d converts a [Tuple%d] of [%s] into an [%s].\n", i, i, hkt("T"), hkt(fmt.Sprintf("Tuple%d", i)))
-		fmt.Fprintf(f, "func SequenceTuple%d[", i)
-		if S.IsNonEmpty(infix) {
-			fmt.Fprintf(f, "%s", infix)
-		}
-		for j := range i {
-			if S.IsNonEmpty(infix) || j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", j+1)
-		}
-		fmt.Fprintf(f, " any](t T.Tuple%d[", i)
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "%s", hkt(fmt.Sprintf("T%d", j+1)))
-		}
-		fmt.Fprintf(f, "]) %s {\n", hkt(tuple))
+		fmt.Fprintf(f, "func SequenceTuple%d[%s any](t T.Tuple%d[%s]) %s {\n", i, typeParams(extra, i), i, seqBy(", ", 1, i, hktOf(hkt)), hkt(tuple))
 		fmt.Fprintf(f, "  return A.SequenceTuple%d(\n", i)
-		// map
-		fmt.Fprintf(f, "    Map[")
-		if S.IsNonEmpty(infix) {
-			fmt.Fprintf(f, "%s, T1,", infix)
-		} else {
-			fmt.Fprintf(f, "T1,")
-		}
-		for j := 1; j < i; j++ {
-			fmt.Fprintf(f, " func(T%d)", j+1)
-		}
-		fmt.Fprintf(f, " %s],\n", tuple)
-		// applicatives
-		for j := 1; j < i; j++ {
-			fmt.Fprintf(f, "    Ap[")
-			for k := j + 1; k < i; k++ {
-				if k > j+1 {
-					fmt.Fprintf(f, " ")
-				}
-				fmt.Fprintf(f, "func(T%d)", k+1)
-			}
-			if j < i-1 {
-				fmt.Fprintf(f, " ")
-			}
-			fmt.Fprintf(f, "%s", tuple)
-			if S.IsNonEmpty(infix) {
-				fmt.Fprintf(f, ", %s", infix)
-			}
-			fmt.Fprintf(f, ", T%d],\n", j+1)
-		}
-		fmt.Fprintf(f, "    t,\n")
-		fmt.Fprintf(f, "  )\n")
-		fmt.Fprintf(f, "}\n")
+		writeMapAp(f, "    ", "T.", "", extra, i)
+		fmt.Fprint(f, "    t,\n  )\n}\n")
 	}
 }
 
 func generateSequenceT1(
 	hkt func(string) string,
-	infix string) func(f *os.File, i int) {
+	extra []string) func(f *os.File, i int) {
 
 	return func(f *os.File, i int) {
-
-		tuple := tupleType("T")(i)
+		tuple := tupleOf("T.", "T", i)
 
 		fmt.Fprintf(f, "\n// SequenceT%d converts %d parameters of [%s] into a [%s].\n", i, i, hkt("T"), hkt(fmt.Sprintf("Tuple%d", i)))
-		fmt.Fprintf(f, "func SequenceT%d[", i)
-		if S.IsNonEmpty(infix) {
-			fmt.Fprintf(f, "%s", infix)
-		}
-		for j := range i {
-			if S.IsNonEmpty(infix) || j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", j+1)
-		}
-		fmt.Fprintf(f, " any](")
-		for j := range i {
-			if j > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "t%d %s", j+1, hkt(fmt.Sprintf("T%d", j+1)))
-		}
-		fmt.Fprintf(f, ") %s {\n", hkt(tuple))
+		fmt.Fprintf(f, "func SequenceT%d[%s any](%s) %s {\n", i, typeParams(extra, i), seqBy(", ", 1, i, func(j int) string {
+			return fmt.Sprintf("t%d %s", j, hktOf(hkt)(j))
+		}), hkt(tuple))
 		fmt.Fprintf(f, "  return A.SequenceT%d(\n", i)
-		// map
-		fmt.Fprintf(f, "    Map[")
-		if S.IsNonEmpty(infix) {
-			fmt.Fprintf(f, "%s, T1,", infix)
-		} else {
-			fmt.Fprintf(f, "T1,")
-		}
-		for j := 1; j < i; j++ {
-			fmt.Fprintf(f, " func(T%d)", j+1)
-		}
-		fmt.Fprintf(f, " %s],\n", tuple)
-		// applicatives
-		for j := 1; j < i; j++ {
-			fmt.Fprintf(f, "    Ap[")
-			for k := j + 1; k < i; k++ {
-				if k > j+1 {
-					fmt.Fprintf(f, " ")
-				}
-				fmt.Fprintf(f, "func(T%d)", k+1)
-			}
-			if j < i-1 {
-				fmt.Fprintf(f, " ")
-			}
-			fmt.Fprintf(f, "%s", tuple)
-			if S.IsNonEmpty(infix) {
-				fmt.Fprintf(f, ", %s", infix)
-			}
-			fmt.Fprintf(f, ", T%d],\n", j+1)
-		}
-		for j := range i {
-			fmt.Fprintf(f, "    t%d,\n", j+1)
-		}
-		fmt.Fprintf(f, "  )\n")
-		fmt.Fprintf(f, "}\n")
+		writeMapAp(f, "    ", "T.", "", extra, i)
+		fmt.Fprintf(f, "%s  )\n}\n", seq("    t%d,\n", "", 1, i))
 	}
+}
 
+// generateSequences1 generates SequenceT, SequenceTuple and TraverseTuple of
+// the given arity for a monad with the extra leading type parameters.
+func generateSequences1(hkt func(string) string, extra []string) func(f *os.File, i int) {
+	return func(f *os.File, i int) {
+		generateSequenceT1(hkt, extra)(f, i)
+		generateSequenceTuple1(hkt, extra)(f, i)
+		generateTraverseTuple1(hkt, extra)(f, i)
+	}
 }

@@ -161,7 +161,7 @@ func TestFlatten(t *testing.T) {
 func TestFlattenIO(t *testing.T) {
 	t.Run("runs the produced IO", func(t *testing.T) {
 		calls := 0
-		computation := FlattenIO(Of[AppConfig](IO[int](func() int { calls++; return 42 })))
+		computation := FlattenIO(Of[AppConfig](IO[int](func() int { countEffect(&calls); return 42 })))
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, result.Of(42), computation(defaultConfig)(t.Context())())
 		assert.Equal(t, 1, calls)

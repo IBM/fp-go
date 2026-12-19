@@ -299,7 +299,7 @@ func ExampleDelay() {
 func ExampleDefer() {
 	calls := 0
 	deferred := Defer(func() ReaderReaderIOResult[exConfig, int] {
-		calls++
+		countEffect(&calls)
 		return Of[exConfig](calls)
 	})
 
@@ -419,7 +419,7 @@ func ExampleMemoize() {
 	type key struct{ ID int }
 	calls := 0
 	cached := Memoize(Asks(func(k key) int {
-		calls++
+		countEffect(&calls)
 		return k.ID * 10
 	}))
 
@@ -439,7 +439,7 @@ func ExampleContramapMemoize() {
 	calls := 0
 	cached := F.Pipe1(
 		FromIO[exConfig](func() int {
-			calls++
+			countEffect(&calls)
 			return calls
 		}),
 		ContramapMemoize[int](rxMultiplier),

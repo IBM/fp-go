@@ -56,11 +56,10 @@ import (
 	"time"
 
 	F "github.com/IBM/fp-go/v2/function"
+	L "github.com/IBM/fp-go/v2/internal/common"
 	M "github.com/IBM/fp-go/v2/monoid"
 	N "github.com/IBM/fp-go/v2/number"
-	L "github.com/IBM/fp-go/v2/internal/common"
 	O "github.com/IBM/fp-go/v2/option"
-	"github.com/IBM/fp-go/v2/ord"
 )
 
 // RetryStatus tracks the current state of a retry operation.
@@ -102,20 +101,21 @@ type RetryPolicy = func(RetryStatus) Option[time.Duration]
 
 const emptyDuration = time.Duration(0)
 
-var ordDuration = ord.FromStrictCompare[time.Duration]()
-
+// IterNumberLens is a lens that focuses on the IterNumber field of a RetryStatus.
 var IterNumberLens = L.MakeLensWithName(
 	func(rs RetryStatus) uint { return rs.IterNumber },
 	func(rs RetryStatus, iter uint) RetryStatus { rs.IterNumber = iter; return rs },
 	"RetryStatus.IterNumber",
 )
 
+// CumulativeDelayLens is a lens that focuses on the CumulativeDelay field of a RetryStatus.
 var CumulativeDelayLens = L.MakeLensWithName(
 	func(rs RetryStatus) time.Duration { return rs.CumulativeDelay },
 	func(rs RetryStatus, delay time.Duration) RetryStatus { rs.CumulativeDelay = delay; return rs },
 	"RetryStatus.CumulativeDelay",
 )
 
+// PreviousDelayLens is a lens that focuses on the PreviousDelay field of a RetryStatus.
 var PreviousDelayLens = L.MakeLensWithName(
 	func(rs RetryStatus) Option[time.Duration] { return rs.PreviousDelay },
 	func(rs RetryStatus, delay Option[time.Duration]) RetryStatus { rs.PreviousDelay = delay; return rs },
@@ -155,8 +155,7 @@ func IterNumber(rs RetryStatus) uint {
 //		)(Monoid),
 //		CapDelay(10*time.Second, ConstantDelay(0)),
 //	)(Monoid)
-var Monoid = M.FunctionMonoid[RetryStatus](O.ApplicativeMonoid(M.MakeMonoid(
-	ord.MaxSemigroup(ordDuration).Concat, emptyDuration)))
+var Monoid = M.FunctionMonoid[RetryStatus](O.ApplicativeMonoid(M.MakeMonoid(N.Max[time.Duration], emptyDuration)))
 
 // LimitRetries creates a retry policy that retries immediately (with zero delay),
 // but only up to i times. After i retries, the policy returns None, stopping
@@ -179,7 +178,7 @@ func LimitRetries(i uint) RetryPolicy {
 	return F.Flow3(
 		IterNumber,
 		O.FromPredicate(N.LessThan(i)),
-		O.Map(F.Constant1[uint](emptyDuration)),
+		O.MapTo[uint](emptyDuration),
 	)
 }
 
@@ -217,7 +216,7 @@ func ConstantDelay(delay time.Duration) RetryPolicy {
 func CapDelay(maxDelay time.Duration, policy RetryPolicy) RetryPolicy {
 	return F.Flow2(
 		policy,
-		O.Map(F.Bind1st(ord.Min(ordDuration), maxDelay)),
+		O.Map(F.Bind1st(N.Min[time.Duration], maxDelay)),
 	)
 }
 

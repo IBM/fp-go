@@ -290,7 +290,7 @@ func TestRetrying_WithLogging(t *testing.T) {
 	logs := []string{}
 	env := RetryTestEnv{
 		Logger: func(msg string) {
-			logs = append(logs, msg)
+			recordEffect(&logs, msg)
 		},
 		Config: "test",
 	}

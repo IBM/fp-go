@@ -21,42 +21,20 @@ import (
 
 // MonadApFirst combines two effectful actions, keeping only the result of the first.
 func MonadApFirst[A, E, B any](first IOEither[E, A], second IOEither[E, B]) IOEither[E, A] {
-	return apply.MonadApFirst(
-		MonadAp[A, E, B],
-		MonadMap[E, A, func(B) A],
-
-		first,
-		second,
-	)
+	return apply.MonadApFirst(MonadAp[A, E, B], MonadMap[E, A, func(B) A], first, second)
 }
 
 // ApFirst combines two effectful actions, keeping only the result of the first.
 func ApFirst[A, E, B any](second IOEither[E, B]) Operator[E, A, A] {
-	return apply.ApFirst(
-		Ap[A, E, B],
-		Map[E, A, func(B) A],
-
-		second,
-	)
+	return apply.ApFirst(Ap[A, E, B], Map[E, A, func(B) A], second)
 }
 
 // MonadApSecond combines two effectful actions, keeping only the result of the second.
 func MonadApSecond[A, E, B any](first IOEither[E, A], second IOEither[E, B]) IOEither[E, B] {
-	return apply.MonadApSecond(
-		MonadAp[B, E, B],
-		MonadMap[E, A, func(B) B],
-
-		first,
-		second,
-	)
+	return apply.MonadApSecond(MonadAp[B, E, B], MonadMap[E, A, func(B) B], first, second)
 }
 
 // ApSecond combines two effectful actions, keeping only the result of the second.
 func ApSecond[A, E, B any](second IOEither[E, B]) Operator[E, A, B] {
-	return apply.ApSecond(
-		Ap[B, E, B],
-		Map[E, A, func(B) B],
-
-		second,
-	)
+	return apply.ApSecond(Ap[B, E, B], Map[E, A, func(B) B], second)
 }

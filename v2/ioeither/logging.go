@@ -214,10 +214,7 @@ func LogEntryExitF[E, A, STARTTOKEN, ANY any](
 	// regardless of whether it succeeded or failed. It pairs the start token (from onEntry)
 	// with the computation result and passes them to the onExit callback.
 	release := func(start pair.Pair[STARTTOKEN, IOEither[E, A]], result Either[E, A]) IO[ANY] {
-		return function.Pipe1(
-			pair.MakePair(pair.Head(start), result), // Pair the start token with the result
-			onExit,                                  // Pass to the exit callback
-		)
+		return onExit(pair.MakePair(pair.Head(start), result)) // Pair the start token with the result and pass it to the exit callback
 	}
 
 	return func(src IOEither[E, A]) IOEither[E, A] {
@@ -389,11 +386,7 @@ func LogEntryExit[E, A any](name string) Operator[E, A, A] {
 					return nil
 				}
 
-				return function.Pipe2(
-					res,
-					pair.Tail,
-					either.Fold(onError, onSuccess),
-				)
+				return function.Pipe2(res, pair.Tail, either.Fold(onError, onSuccess))
 			}
 		},
 	)

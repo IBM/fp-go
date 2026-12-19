@@ -19,7 +19,6 @@ import (
 	"fmt"
 
 	F "github.com/IBM/fp-go/v2/function"
-	I "github.com/IBM/fp-go/v2/identity"
 	L "github.com/IBM/fp-go/v2/internal/common"
 	O "github.com/IBM/fp-go/v2/option"
 	RR "github.com/IBM/fp-go/v2/record/generic"
@@ -27,21 +26,12 @@ import (
 
 // AtRecord returns a lens that focusses on a value in a record
 func AtRecord[M ~map[K]V, V any, K comparable](key K) L.Lens[M, O.Option[V]] {
-	addKey := F.Bind1of2(RR.UpsertAt[M, K, V])(key)
-	delKey := F.Bind1of1(RR.DeleteAt[M, K, V])(key)
-	fold := O.Fold(
-		delKey,
-		addKey,
-	)
-	return L.MakeLensWithName(
+	return L.MakeLensCurriedWithName(
 		RR.Lookup[M](key),
-		func(m M, v O.Option[V]) M {
-			return F.Pipe2(
-				v,
-				fold,
-				I.Ap[M](m),
-			)
-		},
+		O.Fold(
+			F.Bind1of1(RR.DeleteAt[M, K, V])(key),
+			F.Bind1of2(RR.UpsertAt[M, K, V])(key),
+		),
 		fmt.Sprintf("At[%v]", key),
 	)
 }

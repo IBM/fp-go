@@ -176,5 +176,8 @@ type (
 	// the functional style with [FromIdiomatic].
 	KleisliI[R, A, B any] = func(A) func(context.Context, R) (B, error)
 
+	// ReaderResult represents a computation that depends on an environment of type R
+	// and may fail with an error.
+	// It's an alias for readerresult.ReaderResult[R, A].
 	ReaderResult[R, A any] = readerresult.ReaderResult[R, A]
 )

@@ -306,36 +306,21 @@ func pairToValidation[T any](p validationPair[T]) Validation[T] {
 	return either.Of[validation.Errors](value)
 }
 
+// validateArrayFromArray validates every element with item (adding the index to the context)
+// and accumulates either all errors or all values.
 func validateArrayFromArray[T, O, I any](item Type[T, O, I]) Validate[[]I, []T] {
-
-	appendErrors := F.Flow2(
-		A.Concat,
-		pair.MapHead[[]T, validation.Errors],
-	)
-
-	appendValues := F.Flow2(
-		A.Push,
-		pair.MapTail[validation.Errors, []T],
-	)
-
+	appendErrors := F.Flow2(A.Concat[*validation.ValidationError], pair.MapHead[[]T, validation.Errors])
+	appendValues := F.Flow2(A.Push[T], pair.MapTail[validation.Errors, []T])
 	itemName := item.Name()
-
-	zero := pair.Zero[validation.Errors, []T]()
-
 	return func(is []I) Decode[Context, []T] {
-
 		return func(c Context) Validation[[]T] {
-
-			return F.Pipe1(
-				A.MonadReduceWithIndex(is, func(i int, p validationPair[[]T], v I) validationPair[[]T] {
-					return either.MonadFold(
-						item.Validate(v)(appendContext[I](strconv.Itoa(i), itemName)(v)(c)),
-						appendErrors,
-						appendValues,
-					)(p)
-				}, zero),
-				pairToValidation,
-			)
+			return pairToValidation(A.MonadReduceWithIndex(is, func(i int, p validationPair[[]T], v I) validationPair[[]T] {
+				return either.MonadFold(
+					item.Validate(v)(appendContext[I](strconv.Itoa(i), itemName)(v)(c)),
+					appendErrors,
+					appendValues,
+				)(p)
+			}, pair.Zero[validation.Errors, []T]()))
 		}
 	}
 }
@@ -670,9 +655,7 @@ func Id[T any]() Type[T, T, T] {
 }
 
 func validateFromRefinement[A, B any](refinement Refinement[A, B]) Validate[A, B] {
-
 	return func(a A) Decode[Context, B] {
-
 		return func(ctx Context) Validation[B] {
 			return F.Pipe2(
 				a,

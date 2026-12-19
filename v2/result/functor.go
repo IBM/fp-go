@@ -16,14 +16,9 @@
 package result
 
 import (
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/internal/functor"
 )
-
-type eitherFunctor[A, B any] struct{}
-
-func (o *eitherFunctor[A, B]) Map(f func(A) B) Operator[A, B] {
-	return Map(f)
-}
 
 // Functor implements the functoric operations for Either.
 // A functor provides the Map operation that transforms values inside a context
@@ -35,5 +30,5 @@ func (o *eitherFunctor[A, B]) Map(f func(A) B) Operator[A, B] {
 //	result := f.Map(strconv.Itoa)(either.Right[error](42))
 //	// result is Right("42")
 func Functor[A, B any]() functor.Functor[A, B, Result[A], Result[B]] {
-	return &eitherFunctor[A, B]{}
+	return either.Functor[error, A, B]()
 }

@@ -276,7 +276,7 @@ func TestUniqEarlyTermination(t *testing.T) {
 
 		count := 0
 		for v := range unique(seq) {
-			count++
+			countEffect(&count)
 			if v >= 4 {
 				break
 			}
@@ -427,7 +427,7 @@ func ExampleUniq_empty() {
 
 	count := 0
 	for range result {
-		count++
+		countEffect(&count)
 	}
 	fmt.Printf("Count: %d\n", count)
 	// Output: Count: 0

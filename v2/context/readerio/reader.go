@@ -25,11 +25,6 @@ import (
 	RIO "github.com/IBM/fp-go/v2/readerio"
 )
 
-const (
-	// useParallel is the feature flag to control if we use the parallel or the sequential implementation of ap
-	useParallel = true
-)
-
 // MonadMap transforms the success value of a [ReaderIO] using the provided function.
 // If the computation fails, the error is propagated unchanged.
 //
@@ -195,8 +190,7 @@ func MonadApPar[B, A any](fab ReaderIO[func(A) B], fa ReaderIO[A]) ReaderIO[B] {
 }
 
 // MonadAp implements applicative application for [ReaderIO].
-// By default, it uses parallel execution ([MonadApPar]) but can be configured to use
-// sequential execution ([MonadApSeq]) via the useParallel constant.
+// It uses parallel execution, see [MonadApPar]; use [MonadApSeq] for sequential execution.
 //
 // Parameters:
 //   - fab: ReaderIO containing a function
@@ -206,11 +200,7 @@ func MonadApPar[B, A any](fab ReaderIO[func(A) B], fa ReaderIO[A]) ReaderIO[B] {
 //
 //go:inline
 func MonadAp[B, A any](fab ReaderIO[func(A) B], fa ReaderIO[A]) ReaderIO[B] {
-	// dispatch to the configured version
-	if useParallel {
-		return MonadApPar(fab, fa)
-	}
-	return MonadApSeq(fab, fa)
+	return RIO.MonadAp(fab, fa)
 }
 
 // MonadApSeq implements sequential applicative application for [ReaderIO].

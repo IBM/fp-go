@@ -17,10 +17,10 @@ package state
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/chain"
+	"github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/internal/functor"
+	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/pair"
-	"github.com/IBM/fp-go/v2/reader"
 )
 
 // Get returns a State computation that retrieves the current state and returns it as the value.
@@ -51,9 +51,7 @@ func Get[S any]() State[S, S] {
 //
 //go:line
 func Gets[FCT ~func(S) A, A, S any](f FCT) State[S, A] {
-	return func(s S) Pair[S, A] {
-		return pair.MakePair(s, f(s))
-	}
+	return statet.Gets[State[S, A]](identity.Of[Pair[S, A]], f)
 }
 
 // Put returns a State computation that replaces the current state with a new state.
@@ -81,10 +79,7 @@ func Put[S any]() State[S, Void] {
 //	result := increment(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 6}, tail: Void}
 func Modify[FCT ~func(S) S, S any](f FCT) State[S, Void] {
-	return function.Flow2(
-		f,
-		Put[S](),
-	)
+	return statet.Modify[State[S, Void]](identity.Of[Pair[S, Void]], f)
 }
 
 // Of creates a State computation that returns the given value without modifying the state.
@@ -100,7 +95,10 @@ func Modify[FCT ~func(S) S, S any](f FCT) State[S, Void] {
 //
 //go:inline
 func Of[S, A any](a A) State[S, A] {
-	return pair.FromTail[S](a)
+	// fused: pair.FromTail goes through F.Bind2nd
+	return func(s S) Pair[S, A] {
+		return pair.MakePair(s, a)
+	}
 }
 
 // MonadMap transforms the value produced by a State computation using the given function,
@@ -116,7 +114,11 @@ func Of[S, A any](a A) State[S, A] {
 //
 //go:inline
 func MonadMap[S any, FCT ~func(A) B, A, B any](fa State[S, A], f FCT) State[S, B] {
-	return reader.MonadMap(fa, pair.Map[S](f))
+	// fused: the point-free reader.MonadMap(fa, pair.Map(f)) allocates more
+	return func(s S) Pair[S, B] {
+		p := fa(s)
+		return pair.MakePair(pair.Head(p), f(pair.Tail(p)))
+	}
 }
 
 // Map returns a function that transforms the value of a State computation.
@@ -132,7 +134,9 @@ func MonadMap[S any, FCT ~func(A) B, A, B any](fa State[S, A], f FCT) State[S, B
 //
 //go:inline
 func Map[S any, FCT ~func(A) B, A, B any](f FCT) Operator[S, A, B] {
-	return reader.Map[S](pair.Map[S](f))
+	return func(fa State[S, A]) State[S, B] {
+		return MonadMap(fa, f)
+	}
 }
 
 // MonadChain sequences two State computations, where the second computation depends
@@ -176,7 +180,9 @@ func MonadChain[S any, FCT ~func(A) State[S, B], A, B any](fa State[S, A], f FCT
 //
 //go:inline
 func Chain[S any, FCT ~func(A) State[S, B], A, B any](f FCT) Operator[S, A, B] {
-	return function.Bind2nd(MonadChain[S, FCT, A, B], f)
+	return func(fa State[S, A]) State[S, B] {
+		return MonadChain(fa, f)
+	}
 }
 
 // MonadAp applies a State computation containing a function to a State computation
@@ -214,7 +220,9 @@ func MonadAp[B, S, A any](fab State[S, func(A) B], fa State[S, A]) State[S, B] {
 //
 //go:inline
 func Ap[B, S, A any](ga State[S, A]) Operator[S, func(A) B, B] {
-	return function.Bind2nd(MonadAp[B, S, A], ga)
+	return func(fab State[S, func(A) B]) State[S, B] {
+		return MonadAp(fab, ga)
+	}
 }
 
 // MonadChainFirst sequences two State computations but returns the value from the first
@@ -231,12 +239,7 @@ func Ap[B, S, A any](ga State[S, A]) Operator[S, func(A) B, B] {
 //	result := MonadChainFirst(computation, increment)(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 6}, tail: 42}
 func MonadChainFirst[S any, FCT ~func(A) State[S, B], A, B any](ma State[S, A], f FCT) State[S, A] {
-	return chain.MonadChainFirst(
-		MonadChain[S, func(A) State[S, A], A, A],
-		MonadMap[S, func(B) A],
-		ma,
-		f,
-	)
+	return statet.MonadChainFirst[State[S, A], State[S, B]](identity.MonadChain[Pair[S, A], Pair[S, A]], identity.MonadMap[Pair[S, B], Pair[S, A]], ma, f)
 }
 
 // ChainFirst returns a function that sequences State computations but keeps the first value.
@@ -252,11 +255,9 @@ func MonadChainFirst[S any, FCT ~func(A) State[S, B], A, B any](ma State[S, A], 
 //	result := computation(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 6}, tail: 42}
 func ChainFirst[S any, FCT ~func(A) State[S, B], A, B any](f FCT) Operator[S, A, A] {
-	return chain.ChainFirst(
-		Chain[S, func(A) State[S, A], A, A],
-		Map[S, func(B) A],
-		f,
-	)
+	return func(ma State[S, A]) State[S, A] {
+		return MonadChainFirst(ma, f)
+	}
 }
 
 // Flatten removes one level of nesting from a State computation that produces another
@@ -318,10 +319,7 @@ func Evaluate[A, S any](s S) func(State[S, A]) A {
 //	result := MonadFlap(fab, 21)(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 5}, tail: 42}
 func MonadFlap[FAB ~func(A) B, S, A, B any](fab State[S, FAB], a A) State[S, B] {
-	return functor.MonadFlap(
-		MonadMap[S, func(FAB) B],
-		fab,
-		a)
+	return functor.MonadFlap(MonadMap[S, func(FAB) B], fab, a)
 }
 
 // Flap returns a function that applies a fixed value to a State computation containing
@@ -338,7 +336,7 @@ func MonadFlap[FAB ~func(A) B, S, A, B any](fab State[S, FAB], a A) State[S, B] 
 //	result := computation(Counter{count: 5})
 //	// result = Pair{head: Counter{count: 5}, tail: 42}
 func Flap[S, A, B any](a A) Operator[S, func(A) B, B] {
-	return functor.Flap(
-		Map[S, func(func(A) B) B],
-		a)
+	return func(fab State[S, func(A) B]) State[S, B] {
+		return MonadFlap(fab, a)
+	}
 }

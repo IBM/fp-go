@@ -222,8 +222,6 @@ import (
 //   - [retry.RetryPolicy]: For creating and combining retry policies
 //   - [retry.RetryStatus]: For understanding retry status information
 //   - [TailRec]: For understanding the tail recursion mechanism
-//
-//go:inline
 func Retrying[R, A any](
 	policy retry.RetryPolicy,
 	action Kleisli[R, retry.RetryStatus, A],

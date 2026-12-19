@@ -44,8 +44,6 @@ import (
 //
 // Returns:
 //   - A Kleisli arrow that takes a ReaderEither[R, E, A] and returns a ReaderEither[D, E, B]
-//
-//go:inline
 func ProMap[R, E, A, D, B any](f func(D) R, g func(A) B) Kleisli[D, E, ReaderEither[R, E, A], B] {
 	return reader.ProMap(f, either.Map[E](g))
 }
@@ -74,8 +72,6 @@ func Promap[R, E, A, D, B any](f func(D) R, g func(A) B) Kleisli[D, E, ReaderEit
 //
 // Returns:
 //   - A Kleisli arrow that takes a ReaderEither[R1, E, A] and returns a ReaderEither[R2, E, A]
-//
-//go:inline
 func ContraMap[E, A, R1, R2 any](f func(R2) R1) Kleisli[R2, E, ReaderEither[R1, E, A], A] {
 	return reader.ContraMap[Either[E, A]](f)
 }

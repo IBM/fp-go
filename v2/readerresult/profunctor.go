@@ -42,8 +42,6 @@ import (
 //
 // Returns:
 //   - A Kleisli arrow that takes a ReaderResult[R, A] and returns a ReaderResult[D, B]
-//
-//go:inline
 func ProMap[R, A, D, B any](f func(D) R, g func(A) B) Kleisli[D, ReaderResult[R, A], B] {
 	return RE.ProMap[R, error](f, g)
 }
@@ -71,8 +69,6 @@ func Promap[R, A, D, B any](f func(D) R, g func(A) B) Kleisli[D, ReaderResult[R,
 //
 // Returns:
 //   - A Kleisli arrow that takes a ReaderResult[R1, A] and returns a ReaderResult[R2, A]
-//
-//go:inline
 func ContraMap[A, R1, R2 any](f func(R2) R1) Kleisli[R2, ReaderResult[R1, A], A] {
 	return RE.ContraMap[error, A](f)
 }

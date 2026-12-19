@@ -112,7 +112,7 @@ func TestUnfold_ErrorMidSequence(t *testing.T) {
 func TestUnfold_EarlyTerminationByConsumer(t *testing.T) {
 	calls := 0
 	step := func(n int) IOResult[O.Option[P.Pair[int, int]]] {
-		calls++
+		countEffect(&calls)
 		return Of(O.Some(P.MakePair(n+1, n)))
 	}
 	collected := 0

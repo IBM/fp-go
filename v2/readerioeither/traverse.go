@@ -16,7 +16,10 @@
 package readerioeither
 
 import (
+	"github.com/IBM/fp-go/v2/either"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 	INTI "github.com/IBM/fp-go/v2/internal/iter"
+	"github.com/IBM/fp-go/v2/internal/parallel"
 	G "github.com/IBM/fp-go/v2/readerioeither/generic"
 )
 
@@ -51,20 +54,14 @@ import (
 //
 //go:inline
 func TraverseArray[R, E, A, B any](f Kleisli[R, E, A, B]) Kleisli[R, E, []A, []B] {
-	return G.TraverseArray[ReaderIOEither[R, E, B], ReaderIOEither[R, E, []B], IOEither[E, B], IOEither[E, []B], []A](f)
+	return func(as []A) ReaderIOEither[R, E, []B] {
+		return sequenceArray(traverseBuild(as, f))
+	}
 }
 
 //go:inline
 func TraverseIter[R, E, A, B any](f Kleisli[R, E, A, B]) Kleisli[R, E, Seq[A], Seq[B]] {
-	return INTI.Traverse[Seq[A]](
-		Map[R, E, B],
-
-		Of[R, E, Seq[B]],
-		Map[R, E, Seq[B]],
-		Ap[Seq[B], R, E],
-
-		f,
-	)
+	return INTI.Traverse[Seq[A]](Map[R, E, B], Of[R, E, Seq[B]], Map[R, E, Seq[B]], Ap[Seq[B], R, E], f)
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the transformation function also receives the index.
@@ -94,7 +91,9 @@ func TraverseIter[R, E, A, B any](f Kleisli[R, E, A, B]) Kleisli[R, E, Seq[A], S
 //
 //go:inline
 func TraverseArrayWithIndex[R, E, A, B any](f func(int, A) ReaderIOEither[R, E, B]) func([]A) ReaderIOEither[R, E, []B] {
-	return G.TraverseArrayWithIndex[ReaderIOEither[R, E, B], ReaderIOEither[R, E, []B], IOEither[E, B], IOEither[E, []B], []A](f)
+	return func(as []A) ReaderIOEither[R, E, []B] {
+		return sequenceArray(traverseBuildWithIndex(as, f))
+	}
 }
 
 // SequenceArray converts an array of ReaderIOEither into a ReaderIOEither of an array.
@@ -128,7 +127,8 @@ func TraverseArrayWithIndex[R, E, A, B any](f func(int, A) ReaderIOEither[R, E, 
 //
 //go:inline
 func SequenceArray[R, E, A any](ma []ReaderIOEither[R, E, A]) ReaderIOEither[R, E, []A] {
-	return G.SequenceArray[ReaderIOEither[R, E, A], ReaderIOEither[R, E, []A]](ma)
+	// the Ap fold this replaces did not retain the input slice either
+	return sequenceArray(traverseBuild(ma, identityReaderIOEither[R, E, A]))
 }
 
 // TraverseRecord transforms each value in a map using a function that returns a ReaderIOEither,
@@ -235,4 +235,42 @@ func TraversableRecord[K comparable, R, E, A, B any]() Traversable[R, E, A, B, m
 
 func TraversableIter[R, E, A, B any]() Traversable[R, E, A, B, Seq[A], Seq[B]] {
 	return TraverseIter[R, E, A, B]
+}
+
+func identityReaderIOEither[R, E, A any](ma ReaderIOEither[R, E, A]) ReaderIOEither[R, E, A] {
+	return ma
+}
+
+// traverseBuild applies f to every element when the traversal is built, like
+// the Ap fold it replaces; nil for an empty input.
+func traverseBuild[R, E, A, B any](as []A, f func(A) ReaderIOEither[R, E, B]) []ReaderIOEither[R, E, B] {
+	return INTA.MonadMap[[]A, []ReaderIOEither[R, E, B]](as, f)
+}
+
+func traverseBuildWithIndex[R, E, A, B any](as []A, f func(int, A) ReaderIOEither[R, E, B]) []ReaderIOEither[R, E, B] {
+	return INTA.MonadMapWithIndex[[]A, []ReaderIOEither[R, E, B]](as, f)
+}
+
+// sequenceArray applies every element reader to the environment when the
+// environment is supplied (in input order, like the Ap fold) and runs the
+// resulting IOEithers on their own goroutines when the IO runs; all elements
+// run and the leftmost Left wins.
+// fused: the Ap fold costs a Map and an Ap closure, a goroutine slot and append growth per element
+func sequenceArray[R, E, B any](fs []ReaderIOEither[R, E, B]) ReaderIOEither[R, E, []B] {
+	return func(r R) IOEither[E, []B] {
+		if len(fs) == 0 {
+			return emptyArray[E, B]
+		}
+		ios := make([]IOEither[E, B], len(fs))
+		for i, f := range fs {
+			ios[i] = f(r)
+		}
+		return func() Either[E, []B] {
+			return parallel.SequenceEither(ios)
+		}
+	}
+}
+
+func emptyArray[E, B any]() Either[E, []B] {
+	return either.Right[E, []B](nil)
 }

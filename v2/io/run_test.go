@@ -75,7 +75,7 @@ func TestRun_ComposedOperations(t *testing.T) {
 func TestRun_WithSideEffect(t *testing.T) {
 	counter := 0
 	io := func() int {
-		counter++
+		countEffect(&counter)
 		return counter
 	}
 
@@ -189,18 +189,18 @@ func TestRun_WithChainedSideEffects(t *testing.T) {
 
 	io := F.Pipe2(
 		func() string {
-			log = append(log, "step1")
+			recordEffect(&log, "step1")
 			return "a"
 		},
 		Chain(func(s string) IO[string] {
 			return func() string {
-				log = append(log, "step2")
+				recordEffect(&log, "step2")
 				return s + "b"
 			}
 		}),
 		Chain(func(s string) IO[string] {
 			return func() string {
-				log = append(log, "step3")
+				recordEffect(&log, "step3")
 				return s + "c"
 			}
 		}),

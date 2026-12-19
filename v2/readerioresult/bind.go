@@ -16,11 +16,9 @@
 package readerioresult
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/io"
-	"github.com/IBM/fp-go/v2/ioeither"
-	"github.com/IBM/fp-go/v2/ioresult"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	"github.com/IBM/fp-go/v2/io"
+	"github.com/IBM/fp-go/v2/ioresult"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/readerio"
 	RIOE "github.com/IBM/fp-go/v2/readerioeither"
@@ -378,14 +376,14 @@ func BindIOEitherK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f ioresult.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return Bind(setter, F.Flow2(f, FromIOEither[R, T]))
+	return RIOE.BindIOEitherK[R](setter, f)
 }
 
 func BindIOResultK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f ioresult.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return Bind(setter, F.Flow2(f, FromIOResult[R, T]))
+	return RIOE.BindIOEitherK[R](setter, f)
 }
 
 // BindIOK is a variant of Bind that works with IO computations.
@@ -404,7 +402,7 @@ func BindIOK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f io.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return Bind(setter, F.Flow2(f, FromIO[R, T]))
+	return RIOE.BindIOK[R, error](setter, f)
 }
 
 // BindReaderK is a variant of Bind that works with Reader computations.
@@ -423,7 +421,7 @@ func BindReaderK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f reader.Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return Bind(setter, F.Flow2(f, FromReader[R, T]))
+	return RIOE.BindReaderK[error](setter, f)
 }
 
 // BindReaderIOK is a variant of Bind that works with ReaderIO computations.
@@ -447,7 +445,7 @@ func BindReaderIOK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f readerio.Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return Bind(setter, F.Flow2(f, FromReaderIO[R, T]))
+	return RIOE.BindReaderIOK[error](setter, f)
 }
 
 // BindEitherK is a variant of Bind that works with Either (Result) computations.
@@ -468,14 +466,14 @@ func BindEitherK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f result.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return Bind(setter, F.Flow2(f, FromEither[R, T]))
+	return RIOE.BindEitherK[R](setter, f)
 }
 
 func BindResultK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f result.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return Bind(setter, F.Flow2(f, FromResult[R, T]))
+	return RIOE.BindEitherK[R](setter, f)
 }
 
 // BindIOEitherKL is a lens-based variant of BindIOEitherK.
@@ -505,7 +503,7 @@ func BindIOEitherKL[R, S, T any](
 	lens L.Lens[S, T],
 	f ioresult.Kleisli[T, T],
 ) Operator[R, S, S] {
-	return BindL(lens, F.Flow2(f, FromIOEither[R, T]))
+	return RIOE.BindIOEitherKL[R](lens, f)
 }
 
 // BindIOResultKL is a lens-based variant of BindIOResultK.
@@ -519,7 +517,7 @@ func BindIOResultKL[R, S, T any](
 	lens L.Lens[S, T],
 	f ioresult.Kleisli[T, T],
 ) Operator[R, S, S] {
-	return BindL(lens, F.Flow2(f, FromIOEither[R, T]))
+	return RIOE.BindIOEitherKL[R](lens, f)
 }
 
 // BindIOKL is a lens-based variant of BindIOK.
@@ -543,7 +541,7 @@ func BindIOKL[R, S, T any](
 	lens L.Lens[S, T],
 	f io.Kleisli[T, T],
 ) Operator[R, S, S] {
-	return BindL(lens, F.Flow2(f, FromIO[R, T]))
+	return RIOE.BindIOKL[R, error](lens, f)
 }
 
 // BindReaderKL is a lens-based variant of BindReaderK.
@@ -567,7 +565,7 @@ func BindReaderKL[R, S, T any](
 	lens L.Lens[S, T],
 	f reader.Kleisli[R, T, T],
 ) Operator[R, S, S] {
-	return BindL(lens, F.Flow2(f, FromReader[R, T]))
+	return RIOE.BindReaderKL[error](lens, f)
 }
 
 // BindReaderIOKL is a lens-based variant of BindReaderIOK.
@@ -596,7 +594,7 @@ func BindReaderIOKL[R, S, T any](
 	lens L.Lens[S, T],
 	f readerio.Kleisli[R, T, T],
 ) Operator[R, S, S] {
-	return BindL(lens, F.Flow2(f, FromReaderIO[R, T]))
+	return RIOE.BindReaderIOKL[error](lens, f)
 }
 
 // ApIOEitherS is an applicative variant that works with IOEither values.
@@ -616,7 +614,7 @@ func ApIOEitherS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa IOResult[T],
 ) Operator[R, S1, S2] {
-	return F.Bind2nd(F.Flow2[ReaderIOResult[R, S1], ioresult.Operator[S1, S2]], ioeither.ApS(setter, fa))
+	return RIOE.ApIOEitherS[R](setter, fa)
 }
 
 // ApIOResultS is an applicative variant that works with IOResult values.
@@ -629,7 +627,7 @@ func ApIOResultS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa IOResult[T],
 ) Operator[R, S1, S2] {
-	return F.Bind2nd(F.Flow2[ReaderIOResult[R, S1], ioresult.Operator[S1, S2]], ioeither.ApS(setter, fa))
+	return RIOE.ApIOEitherS[R](setter, fa)
 }
 
 // ApIOS is an applicative variant that works with IO values.
@@ -646,7 +644,7 @@ func ApIOS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa IO[T],
 ) Operator[R, S1, S2] {
-	return ApS(setter, FromIO[R](fa))
+	return RIOE.ApIOS[R, error](setter, fa)
 }
 
 // ApReaderS is an applicative variant that works with Reader values.
@@ -663,7 +661,7 @@ func ApReaderS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa Reader[R, T],
 ) Operator[R, S1, S2] {
-	return ApS(setter, FromReader(fa))
+	return RIOE.ApReaderS[R, error](setter, fa)
 }
 
 // ApReaderIOS is an applicative variant that works with ReaderIO values.
@@ -676,7 +674,7 @@ func ApReaderIOS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderIO[R, T],
 ) Operator[R, S1, S2] {
-	return ApS(setter, FromReaderIO(fa))
+	return RIOE.ApReaderIOS[R, error](setter, fa)
 }
 
 // ApEitherS is an applicative variant that works with Either (Result) values.
@@ -695,7 +693,7 @@ func ApEitherS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa Result[T],
 ) Operator[R, S1, S2] {
-	return ApS(setter, FromEither[R](fa))
+	return RIOE.ApEitherS[R](setter, fa)
 }
 
 // ApResultS is an applicative variant that works with Result values.
@@ -708,7 +706,7 @@ func ApResultS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa Result[T],
 ) Operator[R, S1, S2] {
-	return ApS(setter, FromResult[R](fa))
+	return RIOE.ApEitherS[R](setter, fa)
 }
 
 // ApIOEitherSL is a lens-based variant of ApIOEitherS.
@@ -731,7 +729,7 @@ func ApIOEitherSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa IOResult[T],
 ) Operator[R, S, S] {
-	return F.Bind2nd(F.Flow2[ReaderIOResult[R, S], ioresult.Operator[S, S]], ioresult.ApSL(lens, fa))
+	return RIOE.ApIOEitherSL[R](lens, fa)
 }
 
 // ApIOResultSL is a lens-based variant of ApIOResultS.
@@ -744,7 +742,7 @@ func ApIOResultSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa IOResult[T],
 ) Operator[R, S, S] {
-	return F.Bind2nd(F.Flow2[ReaderIOResult[R, S], ioresult.Operator[S, S]], ioresult.ApSL(lens, fa))
+	return RIOE.ApIOEitherSL[R](lens, fa)
 }
 
 // ApIOSL is a lens-based variant of ApIOS.
@@ -765,7 +763,7 @@ func ApIOSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa IO[T],
 ) Operator[R, S, S] {
-	return ApSL(lens, FromIO[R](fa))
+	return RIOE.ApIOSL[R, error](lens, fa)
 }
 
 // ApReaderSL is a lens-based variant of ApReaderS.
@@ -786,7 +784,7 @@ func ApReaderSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa Reader[R, T],
 ) Operator[R, S, S] {
-	return ApSL(lens, FromReader(fa))
+	return RIOE.ApReaderSL[R, error](lens, fa)
 }
 
 // ApReaderIOSL is a lens-based variant of ApReaderIOS.
@@ -812,7 +810,7 @@ func ApReaderIOSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa ReaderIO[R, T],
 ) Operator[R, S, S] {
-	return ApSL(lens, FromReaderIO(fa))
+	return RIOE.ApReaderIOSL[R, error](lens, fa)
 }
 
 // ApEitherSL is a lens-based variant of ApEitherS.
@@ -835,7 +833,7 @@ func ApEitherSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa Result[T],
 ) Operator[R, S, S] {
-	return ApSL(lens, FromEither[R](fa))
+	return RIOE.ApEitherSL[R](lens, fa)
 }
 
 // ApResultSL is a lens-based variant of ApResultS.
@@ -848,5 +846,5 @@ func ApResultSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa Result[T],
 ) Operator[R, S, S] {
-	return ApSL(lens, FromResult[R](fa))
+	return RIOE.ApEitherSL[R](lens, fa)
 }

@@ -16,7 +16,8 @@
 package readeroption
 
 import (
-	G "github.com/IBM/fp-go/v2/readeroption/generic"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
+	O "github.com/IBM/fp-go/v2/option"
 )
 
 // TraverseArray transforms an array by applying a function that returns a ReaderOption to each element.
@@ -41,7 +42,9 @@ import (
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArray[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, []A, []B] {
-	return G.TraverseArray[ReaderOption[E, B], ReaderOption[E, []B], []A](f)
+	return func(as []A) ReaderOption[E, []B] {
+		return sequenceArray(INTA.MonadMap[[]A, []ReaderOption[E, B]](as, f))
+	}
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the function also receives the index of each element.
@@ -60,7 +63,9 @@ func TraverseArray[E, A, B any](f Kleisli[E, A, B]) Kleisli[E, []A, []B] {
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func TraverseArrayWithIndex[E, A, B any](f func(int, A) ReaderOption[E, B]) func([]A) ReaderOption[E, []B] {
-	return G.TraverseArrayWithIndex[ReaderOption[E, B], ReaderOption[E, []B], []A](f)
+	return func(as []A) ReaderOption[E, []B] {
+		return sequenceArray(INTA.MonadMapWithIndex[[]A, []ReaderOption[E, B]](as, f))
+	}
 }
 
 // SequenceArray converts an array of ReaderOption values into a ReaderOption of an array.
@@ -90,5 +95,30 @@ func TraverseArrayWithIndex[E, A, B any](f func(int, A) ReaderOption[E, B]) func
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
 func SequenceArray[E, A any](ma []ReaderOption[E, A]) ReaderOption[E, []A] {
-	return G.SequenceArray[ReaderOption[E, A], ReaderOption[E, []A]](ma)
+	return sequenceArray(INTA.Clone(ma))
+}
+
+// sequenceArray applies every reader from left to right to the environment,
+// also after a None, like the Ap fold it replaces; None if any of them is None.
+// fused: the Ap fold costs a Map and an Ap closure and append growth per element
+func sequenceArray[E, B any](fs []ReaderOption[E, B]) ReaderOption[E, []B] {
+	return func(e E) Option[[]B] {
+		if len(fs) == 0 {
+			return O.Some[[]B](nil)
+		}
+		out := make([]B, len(fs))
+		none := false
+		for i, f := range fs {
+			b, ok := O.Unwrap(f(e))
+			if !ok {
+				none = true
+				continue
+			}
+			out[i] = b
+		}
+		if none {
+			return O.None[[]B]()
+		}
+		return O.Some(out)
+	}
 }

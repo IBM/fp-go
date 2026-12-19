@@ -48,7 +48,7 @@ func orderTagged(tag string) ReaderIOEither[string, error, string] {
 func orderLogged(log *[]string, tag string) ReaderIOEither[string, error, string] {
 	return func(env string) func() either.Either[error, string] {
 		return func() either.Either[error, string] {
-			*log = append(*log, tag)
+			recordEffect(log, tag)
 			return either.Right[error](env + tag)
 		}
 	}

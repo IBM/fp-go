@@ -16,14 +16,11 @@
 package result
 
 import (
-	T "github.com/IBM/fp-go/v2/optics/traversal/generic"
+	TE "github.com/IBM/fp-go/v2/optics/traversal/either"
 )
 
+// Compose composes two Result traversals by delegating to the Either traversal with error as left type.
 func Compose[
 	S, A, B any](ab Traversal[A, B]) Operator[S, A, B] {
-	return T.Compose[
-		Traversal[A, B],
-		Traversal[S, A],
-		Traversal[S, B],
-	](ab)
+	return TE.Compose[error, S](ab)
 }

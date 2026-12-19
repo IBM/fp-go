@@ -1,7 +1,7 @@
 //   Copyright (c) 2023 IBM Corp.
 //   All rights reserved.
 //
-//   Licensed under the Apache LicensVersion 2.0 (the "License");
+//   Licensed under the Apache License, Version 2.0 (the "License");
 //   you may not use this file except in compliance with the License.
 //   You may obtain a copy of the License at
 //
@@ -21,8 +21,6 @@ import (
 )
 
 // ApplicativeMonoid returns a [Monoid] that concatenates [IOResult] instances via their applicative
-//
-//go:inline
 func ApplicativeMonoid[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {
@@ -30,8 +28,6 @@ func ApplicativeMonoid[A any](
 }
 
 // ApplicativeMonoid returns a [Monoid] that concatenates [IOResult] instances via their applicative
-//
-//go:inline
 func ApplicativeMonoidSeq[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {
@@ -39,8 +35,6 @@ func ApplicativeMonoidSeq[A any](
 }
 
 // ApplicativeMonoid returns a [Monoid] that concatenates [IOResult] instances via their applicative
-//
-//go:inline
 func ApplicativeMonoidPar[A any](
 	m monoid.Monoid[A],
 ) Monoid[A] {

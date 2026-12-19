@@ -379,7 +379,7 @@ func TestBracketReleaseRunsBeforeResultPropagates(t *testing.T) {
 		return func(env bracketEnv) ReaderIOEither[bracketCtx, error, string] {
 			return func(ctx bracketCtx) IOEither[error, string] {
 				return func() Either[error, string] {
-					order = append(order, "use")
+					recordEffect(&order, "use")
 					return E.Right[error]("result")
 				}
 			}
@@ -390,7 +390,7 @@ func TestBracketReleaseRunsBeforeResultPropagates(t *testing.T) {
 		return func(env bracketEnv) ReaderIOEither[bracketCtx, error, F.Void] {
 			return func(ctx bracketCtx) IOEither[error, F.Void] {
 				return func() Either[error, F.Void] {
-					order = append(order, "release")
+					recordEffect(&order, "release")
 					return E.Right[error](F.VOID)
 				}
 			}

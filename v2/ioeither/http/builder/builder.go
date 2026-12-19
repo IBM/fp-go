@@ -26,7 +26,7 @@ import (
 	F "github.com/IBM/fp-go/v2/function"
 	HTTP "github.com/IBM/fp-go/v2/http"
 	R "github.com/IBM/fp-go/v2/http/builder"
-	H "github.com/IBM/fp-go/v2/http/headers"
+	HD "github.com/IBM/fp-go/v2/http/headers"
 	"github.com/IBM/fp-go/v2/ioeither"
 	IOEH "github.com/IBM/fp-go/v2/ioeither/http"
 	LZ "github.com/IBM/fp-go/v2/lazy"
@@ -71,13 +71,13 @@ func withBody(data []byte) func(ioeither.Kleisli[error, io.Reader, *http.Request
 			ioeither.Of[error](data),
 			ioeither.Map[error](toReader),
 		)),
-		ioeither.Map[error](HTTP.WithHeader(H.ContentLength)(strconv.Itoa(len(data)))),
+		ioeither.Map[error](HTTP.WithHeader(HD.ContentLength)(strconv.Itoa(len(data)))),
 	)
 }
 
 // mergeHeaders merges a copy of headers into the headers of the request and returns the request.
 // Copying ensures that the request never shares header maps or value slices with the builder.
 func mergeHeaders(headers http.Header, req *http.Request) *http.Request {
-	req.Header = H.Monoid.Concat(req.Header, headers.Clone())
+	req.Header = HD.Monoid.Concat(req.Header, headers.Clone())
 	return req
 }

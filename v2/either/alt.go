@@ -15,8 +15,6 @@
 
 package either
 
-import "github.com/IBM/fp-go/v2/internal/common"
-
 // AltAllArray combines multiple Either values from an array using the Alt operation.
 // It starts with an initial Either and iteratively applies Alt with each Either
 // in the array, returning the first Right value encountered or the last Left value
@@ -73,7 +71,22 @@ import "github.com/IBM/fp-go/v2/internal/common"
 //   - AltAllSeq: Similar function for iterator sequences
 //   - AltMonoid: Monoid that uses Alt operation
 func AltAllArray[E, A any](startWith Either[E, A]) Kleisli[E, []Either[E, A], A] {
-	return common.EitherAltAllArray(startWith)
+	// direct loop: going through slices.Values and AltAllSeq allocates per call
+	// fused: one closure (no Constant1 branch), so a call through the returned
+	// value inlines at the call site
+	return func(as []Either[E, A]) Either[E, A] {
+		if IsRight(startWith) {
+			return startWith
+		}
+		last := startWith
+		for _, e := range as {
+			if IsRight(e) {
+				return e
+			}
+			last = e
+		}
+		return last
+	}
 }
 
 // AltAllSeq combines multiple Either values from an iterator sequence using the Alt operation.
@@ -129,5 +142,20 @@ func AltAllArray[E, A any](startWith Either[E, A]) Kleisli[E, []Either[E, A], A]
 //   - AltAllArray: Similar function for arrays
 //   - AltMonoid: Monoid that uses Alt operation
 func AltAllSeq[E, A any](startWith Either[E, A]) Kleisli[E, Seq[Either[E, A]], A] {
-	return common.EitherAltAllSeq(startWith)
+	// fused: one closure (no Constant1 branch), so a call through the returned
+	// value inlines at the call site; break instead of return keeps the
+	// range-over-func body down to one captured variable
+	return func(as Seq[Either[E, A]]) Either[E, A] {
+		if IsRight(startWith) {
+			return startWith
+		}
+		last := startWith
+		for e := range as {
+			last = e
+			if IsRight(e) {
+				break
+			}
+		}
+		return last
+	}
 }

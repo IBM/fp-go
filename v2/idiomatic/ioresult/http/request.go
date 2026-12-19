@@ -26,53 +26,44 @@ import (
 	H "github.com/IBM/fp-go/v2/http"
 	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
 	IOEF "github.com/IBM/fp-go/v2/idiomatic/ioresult/file"
+	RIOR "github.com/IBM/fp-go/v2/idiomatic/readerioresult"
 	J "github.com/IBM/fp-go/v2/json"
-	P "github.com/IBM/fp-go/v2/pair"
+	R "github.com/IBM/fp-go/v2/reader"
 )
 
 type (
-	client struct {
-		delegate *http.Client
-		doIOE    Kleisli[*http.Request, *http.Response]
-	}
+	// client sends a request using the eitherized [http.Client.Do]
+	client Kleisli[*http.Request, *http.Response]
 )
 
 var (
 	// MakeRequest is an eitherized version of [http.NewRequest]
 	MakeRequest = ioresult.Eitherize3(http.NewRequest)
-	makeRequest = F.Bind13of3(MakeRequest)
 
 	// specialize
-	MakeGetRequest = makeRequest("GET", nil)
+	MakeGetRequest = F.Bind13of3(MakeRequest)(http.MethodGet, nil)
+
+	// toReader converts a byte slice into a fresh [io.Reader]
+	toReader = F.Flow2(
+		bytes.NewReader,
+		FL.ToReader[*bytes.Reader],
+	)
 )
 
 // MakeBodyRequest creates a request that carries a body
 func MakeBodyRequest(method string, body IOResult[[]byte]) Kleisli[string, *http.Request] {
-	onBody := F.Pipe1(
-		body,
-		ioresult.Map(F.Flow2(
-			bytes.NewReader,
-			FL.ToReader[*bytes.Reader],
-		)),
-	)
-	onRelease := ioresult.Of[io.Reader]
-	withMethod := F.Bind1of3(MakeRequest)(method)
-
 	return F.Flow2(
-		F.Bind1of2(withMethod),
-		ioresult.WithResource[*http.Request](onBody, onRelease),
+		F.Bind1of2(F.Bind1of3(MakeRequest)(method)),
+		F.Bind1st(ioresult.MonadChain[io.Reader, *http.Request], ioresult.Map(toReader)(body)),
 	)
 }
 
-func (client client) Do(req Requester) IOResult[*http.Response] {
-	return F.Pipe1(
-		req,
-		ioresult.Chain(client.doIOE),
-	)
+func (c client) Do(req Requester) IOResult[*http.Response] {
+	return ioresult.MonadChain(req, Kleisli[*http.Request, *http.Response](c))
 }
 
 func MakeClient(httpClient *http.Client) Client {
-	return client{delegate: httpClient, doIOE: ioresult.Eitherize1(httpClient.Do)}
+	return client(ioresult.Eitherize1(httpClient.Do))
 }
 
 // ReadFullResponse sends a request,  reads the response as a byte array and represents the result as a tuple
@@ -80,23 +71,12 @@ func ReadFullResponse(client Client) Operator[*http.Request, H.FullResponse] {
 	return F.Flow3(
 		client.Do,
 		ioresult.ChainEitherK(H.ValidateResponse),
-		ioresult.Chain(func(resp *http.Response) IOResult[H.FullResponse] {
-			// var x R.Reader[*http.Response, IOResult[[]byte]] = F.Flow3(
-			// 	H.GetBody,
-			// 	ioresult.Of,
-			// 	IOEF.ReadAll,
-			// )
-
-			return F.Pipe1(
-				F.Pipe3(
-					resp,
-					H.GetBody,
-					ioresult.Of,
-					IOEF.ReadAll,
-				),
-				ioresult.Map(F.Bind1st(P.MakePair[*http.Response, []byte], resp)),
-			)
-		}),
+		ioresult.Chain(F.Pipe3(
+			H.GetBody,
+			RIOR.FromReader[*http.Response, io.ReadCloser],
+			R.Map[*http.Response](IOEF.ReadAll[io.ReadCloser]),
+			RIOR.ChainReaderK(H.FromBody),
+		)),
 	)
 }
 

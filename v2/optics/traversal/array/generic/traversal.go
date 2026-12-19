@@ -32,9 +32,7 @@ func FromArray[GA ~[]A, GB ~[]B, A, B, HKTB, HKTAB, HKTRB any](
 	fmap functor.MapType[GB, func(B) GB, HKTRB, HKTAB],
 	fap apply.ApType[HKTB, HKTRB, HKTAB],
 ) G.Traversal[GA, A, HKTRB, HKTB] {
-	return func(f func(A) HKTB) func(GA) HKTRB {
-		return AR.Traverse[GA](fof, fmap, fap, f)
-	}
+	return AR.MakeTraversable[GA](fof, fmap, fap)
 }
 
 // At creates a function that focuses a traversal on a specific array index.

@@ -36,11 +36,7 @@ func SequencePair[
 	fap1 AP1,
 	t P.Pair[HKT_T1, HKT_T2],
 ) HKT_PAIR {
-	return F.Pipe2(
-		P.Head(t),
-		fmap(F.Curry2(P.MakePair[T1, T2])),
-		fap1(P.Tail(t)),
-	)
+	return TraversePair(fmap, fap1, F.Identity[HKT_T1], F.Identity[HKT_T2], t)
 }
 
 // TraversePair is a utility function used to implement the sequence operation for higher kinded types based only on map and ap.

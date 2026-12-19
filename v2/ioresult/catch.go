@@ -42,8 +42,6 @@ import (
 //   - CatchIs: Recovers from errors that match a sentinel value
 //   - ChainLeft: Recovers from any error
 //   - MapErrorAs: Transforms errors of type E
-//
-//go:inline
 func CatchAs[E error, A any](f Kleisli[E, A]) Operator[A, A] {
 	return catch.CatchAs(ChainLeft[A], Left[A], f)
 }
@@ -67,8 +65,6 @@ func CatchAs[E error, A any](f Kleisli[E, A]) Operator[A, A] {
 // See Also:
 //   - CatchAs: Recovers from errors of a given type
 //   - ChainLeft: Recovers from any error
-//
-//go:inline
 func CatchIs[A any](target error, f Kleisli[error, A]) Operator[A, A] {
 	return catch.CatchIs(ChainLeft[A], Left[A], target, f)
 }
@@ -95,8 +91,6 @@ func CatchIs[A any](target error, f Kleisli[error, A]) Operator[A, A] {
 // See Also:
 //   - MapLeft: Transforms any error
 //   - CatchAs: Recovers from errors of type E
-//
-//go:inline
 func MapErrorAs[E error, A any](f func(E) error) Operator[A, A] {
 	return catch.MapErrorAs(MapLeft[A, error], f)
 }
@@ -126,8 +120,6 @@ func MapErrorAs[E error, A any](f func(E) error) Operator[A, A] {
 // See Also:
 //   - TapLeft: Observes any error
 //   - CatchAs: Recovers from errors of type E
-//
-//go:inline
 func TapErrorAs[E error, A, B any](f Kleisli[E, B]) Operator[A, A] {
 	return catch.TapErrorAs(TapLeft[A, B], Left[B], f)
 }

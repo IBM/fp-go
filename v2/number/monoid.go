@@ -21,18 +21,30 @@ import (
 
 // MonoidSum is the [Monoid] that adds elements with a zero empty element
 func MonoidSum[A Number]() M.Monoid[A] {
-	s := SemigroupSum[A]()
-	return M.MakeMonoid(
-		s.Concat,
-		0,
-	)
+	// direct: one method call per Concat instead of a method value over SemigroupSum
+	return sumMonoid[A]{}
 }
 
 // MonoidProduct is the [Monoid] that multiplies elements with a one empty element
 func MonoidProduct[A Number]() M.Monoid[A] {
-	s := SemigroupProduct[A]()
-	return M.MakeMonoid(
-		s.Concat,
-		1,
-	)
+	// direct: one method call per Concat instead of a method value over SemigroupProduct
+	return prodMonoid[A]{}
 }
+
+// sumMonoid is the stateless addition monoid behind MonoidSum.
+type sumMonoid[A Number] struct{}
+
+// Concat adds x and y, as Sum.
+func (sumMonoid[A]) Concat(x, y A) A { return x + y }
+
+// Empty returns 0, the identity of addition.
+func (sumMonoid[A]) Empty() A { return 0 }
+
+// prodMonoid is the stateless multiplication monoid behind MonoidProduct.
+type prodMonoid[A Number] struct{}
+
+// Concat multiplies x and y, as Prod.
+func (prodMonoid[A]) Concat(x, y A) A { return x * y }
+
+// Empty returns 1, the identity of multiplication.
+func (prodMonoid[A]) Empty() A { return 1 }

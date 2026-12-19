@@ -15,6 +15,8 @@
 
 package result
 
+import ()
+
 // Traverse converts an Either of some higher kinded type into the higher kinded type of an Either.
 // This is a generic traversal operation that works with any applicative functor.
 //

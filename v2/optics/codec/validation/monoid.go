@@ -2,7 +2,6 @@ package validation
 
 import (
 	A "github.com/IBM/fp-go/v2/array"
-	"github.com/IBM/fp-go/v2/either"
 	M "github.com/IBM/fp-go/v2/monoid"
 )
 
@@ -43,12 +42,10 @@ func ErrorsMonoid() Monoid[Errors] {
 //	v3 := Failures[string](someErrors)
 //	failed := m.Concat(v1, v3) // Failures with accumulated errors
 func ApplicativeMonoid[A any](m Monoid[A]) Monoid[Validation[A]] {
-
 	return M.ApplicativeMonoid(
-		Of,
-		either.Map[Errors, A, func(A) A],
-		either.ApV[A, A](ErrorsMonoid()),
-
+		Of[A],
+		Map[A, func(A) A],
+		Ap[A, A],
 		m,
 	)
 }

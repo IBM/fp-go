@@ -45,7 +45,7 @@ func recSum(calls *int) Kleisli[recOuter, recInner, error, recState, Trampoline[
 		return func(o recOuter) ReaderIOEither[recInner, error, Trampoline[recState, int]] {
 			return func(i recInner) IOEither[error, Trampoline[recState, int]] {
 				return func() Either[error, Trampoline[recState, int]] {
-					*calls++
+					countEffect(calls)
 					if *calls > i.limit {
 						return E.Left[Trampoline[recState, int]](errors.New("limit exceeded"))
 					}

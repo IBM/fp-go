@@ -136,3 +136,18 @@ func TestNowIO_Success(t *testing.T) {
 	tc.Advance(time.Second)
 	assert.Equal(t, start.Add(time.Second), now())
 }
+
+func TestSleep_EdgeCases(t *testing.T) {
+	t.Run("real clock sleeps for the duration", func(t *testing.T) {
+		before := time.Now()
+		assert.NoError(t, clock.Sleep(t.Context(), 5*time.Millisecond))
+		assert.GreaterOrEqual(t, time.Since(before), 5*time.Millisecond)
+	})
+
+	t.Run("real clock is interrupted by cancellation", func(t *testing.T) {
+		cause := errors.New("stop")
+		ctx, cancel := context.WithCancelCause(t.Context())
+		time.AfterFunc(5*time.Millisecond, func() { cancel(cause) })
+		assert.ErrorIs(t, clock.Sleep(ctx, time.Hour), cause)
+	})
+}

@@ -15,12 +15,6 @@
 
 package identity
 
-import (
-	A "github.com/IBM/fp-go/v2/internal/apply"
-	C "github.com/IBM/fp-go/v2/internal/chain"
-	F "github.com/IBM/fp-go/v2/internal/functor"
-)
-
 // Do creates an empty context of type S to be used with the Bind operation.
 // This is the starting point for do-notation style composition.
 func Do[S any](
@@ -38,12 +32,10 @@ func Bind[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) func(S1) S2 {
-	return C.Bind(
-		Chain[S1, S2],
-		Map[T, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind builds Flip, Flow2 and Pipe closures per call
+	return func(s1 S1) S2 {
+		return setter(f(s1))(s1)
+	}
 }
 
 // Let attaches the result of a computation to a context S1 to produce a context S2.
@@ -54,11 +46,10 @@ func Let[S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) func(S1) S2 {
-	return F.Let(
-		Map[S1, S2],
-		key,
-		f,
-	)
+	// fused: functor.Let goes through Map as a function value
+	return func(s1 S1) S2 {
+		return key(f(s1))(s1)
+	}
 }
 
 // LetTo attaches a constant value to a context S1 to produce a context S2.
@@ -68,11 +59,7 @@ func LetTo[S1, S2, B any](
 	key func(B) func(S1) S2,
 	b B,
 ) func(S1) S2 {
-	return F.LetTo(
-		Map[S1, S2],
-		key,
-		b,
-	)
+	return key(b)
 }
 
 // BindTo initializes a new state S1 from a value T.
@@ -81,10 +68,7 @@ func LetTo[S1, S2, B any](
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) func(T) S1 {
-	return C.BindTo(
-		Map[T, S1],
-		setter,
-	)
+	return setter
 }
 
 // ApS attaches a value to a context S1 to produce a context S2 by considering
@@ -97,10 +81,8 @@ func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa T,
 ) func(S1) S2 {
-	return A.ApS(
-		Ap[S2, T],
-		Map[S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// fused: apply.ApS builds Flip, Flow2 and Ap closures per call
+	return func(s1 S1) S2 {
+		return setter(fa)(s1)
+	}
 }

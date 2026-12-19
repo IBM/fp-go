@@ -102,6 +102,7 @@ import (
 
 	"github.com/IBM/fp-go/v2/boolean"
 	"github.com/IBM/fp-go/v2/eq"
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/option"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/IBM/fp-go/v2/result"
@@ -123,15 +124,33 @@ var (
 // Parameters:
 //   - wrapped: The testify assertion function to wrap
 //   - expected: The expected value for comparison
-//   - msgAndArgs: Optional message and arguments for assertion failure
 //
 // Returns:
 //   - A Kleisli function that takes the actual value and returns a Reader
-func wrap1[T any](wrapped func(t assert.TestingT, expected, actual any, msgAndArgs ...any) bool, expected T, msgAndArgs ...any) Kleisli[T] {
+func wrap1[T any](wrapped func(t assert.TestingT, expected, actual any, msgAndArgs ...any) bool, expected T) Kleisli[T] {
 	return func(actual T) Reader {
 		return func(t *testing.T) bool {
-			return wrapped(t, expected, actual, msgAndArgs...)
+			return wrapped(t, expected, actual)
 		}
+	}
+}
+
+// lift turns a testify assertion on a single value into a Kleisli arrow. The value
+// is derived from the input via get; both get and the assertion run only when the
+// resulting Reader is applied to a *testing.T.
+func lift[S, A any](assertion func(assert.TestingT, A, ...any) bool, get func(S) A, msgAndArgs ...any) Kleisli[S] {
+	return func(s S) Reader {
+		return func(t *testing.T) bool {
+			return assertion(t, get(s), msgAndArgs...)
+		}
+	}
+}
+
+// against fixes the second (expected) argument of a testify assertion that takes the
+// actual value first, yielding a single value assertion suitable for lift.
+func against[A, B any](assertion func(assert.TestingT, A, B, ...any) bool, expected B) func(assert.TestingT, A, ...any) bool {
+	return func(t assert.TestingT, actual A, msgAndArgs ...any) bool {
+		return assertion(t, actual, expected, msgAndArgs...)
 	}
 }
 
@@ -189,9 +208,7 @@ func Equal[T any](expected T) Kleisli[T] {
 //	    assert.ArrayNotEmpty(empty)(t)  // Fails
 //	}
 func ArrayNotEmpty[T any](arr []T) Reader {
-	return func(t *testing.T) bool {
-		return assert.NotEmpty(t, arr)
-	}
+	return lift(assert.NotEmpty, F.ToAny[[]T])(arr)
 }
 
 // ArrayEmpty checks if an array is empty.
@@ -208,9 +225,7 @@ func ArrayNotEmpty[T any](arr []T) Reader {
 //	    assert.ArrayEmpty(numbers)(t)  // Fails
 //	}
 func ArrayEmpty[T any](arr []T) Reader {
-	return func(t *testing.T) bool {
-		return assert.Empty(t, arr)
-	}
+	return lift(assert.Empty, F.ToAny[[]T])(arr)
 }
 
 // RecordNotEmpty checks if a map is not empty.
@@ -225,9 +240,7 @@ func ArrayEmpty[T any](arr []T) Reader {
 //	    assert.RecordNotEmpty(empty)(t)  // Fails
 //	}
 func RecordNotEmpty[K comparable, T any](mp map[K]T) Reader {
-	return func(t *testing.T) bool {
-		return assert.NotEmpty(t, mp)
-	}
+	return lift(assert.NotEmpty, F.ToAny[map[K]T])(mp)
 }
 
 // RecordEmpty checks if a map is empty.
@@ -244,9 +257,7 @@ func RecordNotEmpty[K comparable, T any](mp map[K]T) Reader {
 //	    assert.RecordEmpty(config)(t)  // Fails
 //	}
 func RecordEmpty[K comparable, T any](mp map[K]T) Reader {
-	return func(t *testing.T) bool {
-		return assert.Empty(t, mp)
-	}
+	return lift(assert.Empty, F.ToAny[map[K]T])(mp)
 }
 
 // StringNotEmpty checks if a string is not empty.
@@ -261,9 +272,7 @@ func RecordEmpty[K comparable, T any](mp map[K]T) Reader {
 //	    assert.StringNotEmpty(empty)(t)  // Fails
 //	}
 func StringNotEmpty(s string) Reader {
-	return func(t *testing.T) bool {
-		return assert.NotEmpty(t, s)
-	}
+	return lift(assert.NotEmpty, F.ToAny[string])(s)
 }
 
 // ArrayLength tests if an array has the expected length.
@@ -276,11 +285,7 @@ func StringNotEmpty(s string) Reader {
 //	    assert.ArrayLength[int](3)(numbers)(t)  // Fails
 //	}
 func ArrayLength[T any](expected int) Kleisli[[]T] {
-	return func(actual []T) Reader {
-		return func(t *testing.T) bool {
-			return assert.Len(t, actual, expected)
-		}
-	}
+	return lift(against(assert.Len, expected), F.ToAny[[]T])
 }
 
 // RecordLength tests if a map has the expected length.
@@ -293,11 +298,7 @@ func ArrayLength[T any](expected int) Kleisli[[]T] {
 //	    assert.RecordLength[string, string](3)(config)(t)  // Fails
 //	}
 func RecordLength[K comparable, T any](expected int) Kleisli[map[K]T] {
-	return func(actual map[K]T) Reader {
-		return func(t *testing.T) bool {
-			return assert.Len(t, actual, expected)
-		}
-	}
+	return lift(against(assert.Len, expected), F.ToAny[map[K]T])
 }
 
 // StringLength tests if a string has the expected length.
@@ -310,11 +311,7 @@ func RecordLength[K comparable, T any](expected int) Kleisli[map[K]T] {
 //	    assert.StringLength[any, any](10)(message)(t)  // Fails
 //	}
 func StringLength[K comparable, T any](expected int) Kleisli[string] {
-	return func(actual string) Reader {
-		return func(t *testing.T) bool {
-			return assert.Len(t, actual, expected)
-		}
-	}
+	return lift(against(assert.Len, expected), F.ToAny[string])
 }
 
 // NoError validates that there is no error.
@@ -334,9 +331,7 @@ func StringLength[K comparable, T any](expected int) Kleisli[string] {
 //	    assert.Success(result)(t)  // Uses NoError internally
 //	}
 func NoError(err error) Reader {
-	return func(t *testing.T) bool {
-		return assert.NoError(t, err)
-	}
+	return lift(assert.NoError, F.Identity[error])(err)
 }
 
 // Error validates that there is an error.
@@ -353,9 +348,7 @@ func NoError(err error) Reader {
 //	    assert.Error(err2)(t)  // Fails if err2 is nil
 //	}
 func Error(err error) Reader {
-	return func(t *testing.T) bool {
-		return assert.Error(t, err)
-	}
+	return lift(assert.Error, F.Identity[error])(err)
 }
 
 // Success checks if a [Result] represents success.
@@ -405,11 +398,7 @@ func Failure[T any](res Result[T]) Reader {
 //	    assert.ArrayContains("Bob")(names)(t)  // Passes
 //	}
 func ArrayContains[T any](expected T) Kleisli[[]T] {
-	return func(actual []T) Reader {
-		return func(t *testing.T) bool {
-			return assert.Contains(t, actual, expected)
-		}
-	}
+	return lift(against[any, any](assert.Contains, expected), F.ToAny[[]T])
 }
 
 // ContainsKey tests if a key is contained in a map.
@@ -422,11 +411,7 @@ func ArrayContains[T any](expected T) Kleisli[[]T] {
 //	    assert.ContainsKey[int]("maxSize")(config)(t)  // Fails
 //	}
 func ContainsKey[T any, K comparable](expected K) Kleisli[map[K]T] {
-	return func(actual map[K]T) Reader {
-		return func(t *testing.T) bool {
-			return assert.Contains(t, actual, expected)
-		}
-	}
+	return lift(against[any, any](assert.Contains, expected), F.ToAny[map[K]T])
 }
 
 // NotContainsKey tests if a key is not contained in a map.
@@ -439,11 +424,7 @@ func ContainsKey[T any, K comparable](expected K) Kleisli[map[K]T] {
 //	    assert.NotContainsKey[int]("timeout")(config)(t)  // Fails
 //	}
 func NotContainsKey[T any, K comparable](expected K) Kleisli[map[K]T] {
-	return func(actual map[K]T) Reader {
-		return func(t *testing.T) bool {
-			return assert.NotContains(t, actual, expected)
-		}
-	}
+	return lift(against[any, any](assert.NotContains, expected), F.ToAny[map[K]T])
 }
 
 // That asserts that a particular predicate matches.
@@ -625,16 +606,6 @@ func LocalL[S, T any](l Lens[S, T]) func(Kleisli[T]) Kleisli[S] {
 	return reader.Local[Reader](l.Get)
 }
 
-// fromOptionalGetter is an internal helper that creates an assertion Reader from
-// an optional getter function. It asserts that the optional value is present (Some).
-func fromOptionalGetter[S, T any](getter func(S) option.Option[T], msgAndArgs ...any) Kleisli[S] {
-	return func(s S) Reader {
-		return func(t *testing.T) bool {
-			return assert.True(t, option.IsSome(getter(s)), msgAndArgs...)
-		}
-	}
-}
-
 // FromOptional creates an assertion that checks if an Optional can successfully extract a value.
 // An Optional is an optic that represents an optional reference to a subpart of a data structure.
 //
@@ -687,7 +658,7 @@ func fromOptionalGetter[S, T any](getter func(S) option.Option[T], msgAndArgs ..
 //
 //go:inline
 func FromOptional[S, T any](opt Optional[S, T]) reader.Reader[S, Reader] {
-	return fromOptionalGetter(opt.GetOption, "Optional: %s", opt)
+	return lift(assert.True, F.Flow2(opt.GetOption, option.IsSome[T]), "Optional: %s", opt)
 }
 
 // FromPrism creates an assertion that checks if a Prism can successfully extract a value.
@@ -738,5 +709,5 @@ func FromOptional[S, T any](opt Optional[S, T]) reader.Reader[S, Reader] {
 //
 //go:inline
 func FromPrism[S, T any](p Prism[S, T]) reader.Reader[S, Reader] {
-	return fromOptionalGetter(p.GetOption, "Prism: %s", p)
+	return lift(assert.True, F.Flow2(p.GetOption, option.IsSome[T]), "Prism: %s", p)
 }

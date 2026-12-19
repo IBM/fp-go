@@ -15,11 +15,6 @@
 
 package option
 
-func toType[T any](a any) (T, bool) {
-	b, ok := a.(T)
-	return b, ok
-}
-
 // ToType attempts to convert a value of type any to a specific type T using type assertion.
 // Returns Some(value) if the type assertion succeeds, None if it fails.
 //
@@ -33,7 +28,8 @@ func toType[T any](a any) (T, bool) {
 //
 //go:inline
 func ToType[T any](src any) (T, bool) {
-	return toType[T](src)
+	b, ok := src.(T)
+	return b, ok
 }
 
 // ToAny converts a value of any type to Option[any].

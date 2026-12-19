@@ -256,8 +256,5 @@ func Map[E, A, B any](f func(A) B) func(fa Const[E, A]) Const[E, B] {
 //	result := F.Pipe1(c1, Ap[string, int, int](S.Monoid)(c2))
 //	// result contains "helloworld"
 func Ap[E, A, B any](s S.Semigroup[E]) func(fa Const[E, A]) func(fab Const[E, func(A) B]) Const[E, B] {
-	monadap := MonadAp[E, A, B](s)
-	return func(fa Const[E, A]) func(fab Const[E, func(A) B]) Const[E, B] {
-		return F.Bind2nd(monadap, fa)
-	}
+	return F.Curry2(F.Swap(MonadAp[E, A, B](s)))
 }

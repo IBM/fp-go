@@ -78,7 +78,10 @@ func FromResult[A any](e Result[A]) ReaderIOResult[A] {
 //
 // Returns a ReaderIOResult that always fails with the given error.
 func Left[A any](l error) ReaderIOResult[A] {
-	return RIOR.Left[context.Context, A](l)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(context.Context) IOResult[A] {
+		return func() Result[A] { return either.Left[A](l) }
+	}
 }
 
 // Right creates a [ReaderIOResult] that represents a successful computation with the given value.
@@ -90,7 +93,10 @@ func Left[A any](l error) ReaderIOResult[A] {
 //
 //go:inline
 func Right[A any](r A) ReaderIOResult[A] {
-	return RIOR.Right[context.Context](r)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(context.Context) IOResult[A] {
+		return func() Result[A] { return either.Right[error](r) }
+	}
 }
 
 // MonadMap transforms the success value of a [ReaderIOResult] using the provided function.
@@ -221,18 +227,23 @@ func Tap[A, B any](f Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func Of[A any](a A) ReaderIOResult[A] {
-	return RIOR.Of[context.Context](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(context.Context) IOResult[A] {
+		return func() Result[A] { return either.Right[error](a) }
+	}
 }
 
+// withCancelCauseFunc cancels the sibling of a parallel Ap when ma fails.
 func withCancelCauseFunc[A any](cancel context.CancelCauseFunc, ma IOResult[A]) IOResult[A] {
-	return function.Pipe3(
-		ma,
-		ioresult.Swap[A],
-		ioeither.ChainFirstIOK[A](func(err error) func() Void {
-			return io.FromImpure(func() { cancel(err) })
-		}),
-		ioeither.Swap[A],
-	)
+	// fused: part of the MonadApPar core; Swap, ChainFirstIOK and Swap of the derived
+	// ioeither operations cost 13 allocations per run of Ap (measured, Hot_Ap_Exec 23 -> 49)
+	return func() Result[A] {
+		res := ma()
+		if _, err := either.Unwrap(res); either.IsLeft(res) {
+			cancel(err)
+		}
+		return res
+	}
 }
 
 // MonadApPar implements parallel applicative application for [ReaderIOResult].

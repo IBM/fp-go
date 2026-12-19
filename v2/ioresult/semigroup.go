@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -20,8 +20,6 @@ import (
 )
 
 // AltSemigroup is a [Semigroup] that tries the first item and then the second one using an alternative
-//
-//go:inline
 func AltSemigroup[A any]() Semigroup[A] {
 	return ioeither.AltSemigroup[error, A]()
 }

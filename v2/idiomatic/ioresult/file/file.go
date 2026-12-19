@@ -19,6 +19,7 @@ import (
 	"io"
 	"os"
 
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
 )
 
@@ -31,20 +32,23 @@ var (
 	ReadFile = ioresult.Eitherize1(os.ReadFile)
 )
 
-// WriteFile writes a data blob to a file
-func WriteFile(dstName string, perm os.FileMode) Kleisli[[]byte, []byte] {
-	return func(data []byte) IOResult[[]byte] {
-		return func() ([]byte, error) {
-			return data, os.WriteFile(dstName, data, perm)
+// fromErrorK lifts a function that only reports an error into a [Kleisli] that yields its input
+func fromErrorK[A any](f func(A) error) Kleisli[A, A] {
+	return func(a A) IOResult[A] {
+		return func() (A, error) {
+			return a, f(a)
 		}
 	}
 }
 
+// WriteFile writes a data blob to a file
+func WriteFile(dstName string, perm os.FileMode) Kleisli[[]byte, []byte] {
+	return fromErrorK(F.Bind13of3(os.WriteFile)(dstName, perm))
+}
+
 // Remove removes a file by name
 func Remove(name string) IOResult[string] {
-	return func() (string, error) {
-		return name, os.Remove(name)
-	}
+	return fromErrorK(os.Remove)(name)
 }
 
 // Close closes an object

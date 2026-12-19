@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/IBM/fp-go/v2/either"
-	"github.com/IBM/fp-go/v2/function"
 	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/fromeither"
 	"github.com/IBM/fp-go/v2/internal/fromio"
@@ -79,7 +78,18 @@ func LeftReaderIO[C, A, R, E any](me ReaderIO[R, E]) ReaderReaderIOEither[R, C, 
 //
 //go:inline
 func MonadMap[R, C, E, A, B any](fa ReaderReaderIOEither[R, C, E, A], f func(A) B) ReaderReaderIOEither[R, C, E, B] {
-	return reader.MonadMap(fa, RIOE.Map[C, E](f))
+	// fused: delegating to readerioeither.MonadMap measured +29% ns/op on BenchmarkHot_Map_Exec
+	// (1.29 -> 1.67 ns, benchstat p=0.002, interleaved runs); fa is applied to both environments
+	// eagerly, f runs when the IO runs
+	return func(r R) ReaderIOEither[C, E, B] {
+		rioa := fa(r)
+		return func(c C) IOEither[E, B] {
+			ioa := rioa(c)
+			return func() Either[E, B] {
+				return either.MonadMap(ioa(), f)
+			}
+		}
+	}
 }
 
 // Map returns a function that applies a transformation to the success value.
@@ -87,7 +97,9 @@ func MonadMap[R, C, E, A, B any](fa ReaderReaderIOEither[R, C, E, A], f func(A) 
 //
 //go:inline
 func Map[R, C, E, A, B any](f func(A) B) Operator[R, C, E, A, B] {
-	return reader.Map[R](RIOE.Map[C, E](f))
+	return func(fa ReaderReaderIOEither[R, C, E, A]) ReaderReaderIOEither[R, C, E, B] {
+		return MonadMap(fa, f)
+	}
 }
 
 // MonadMapTo replaces the success value with a constant value.
@@ -109,11 +121,23 @@ func MapTo[R, C, E, A, B any](b B) Operator[R, C, E, A, B] {
 //
 //go:inline
 func MonadChain[R, C, E, A, B any](fa ReaderReaderIOEither[R, C, E, A], f Kleisli[R, C, E, A, B]) ReaderReaderIOEither[R, C, E, B] {
-	return readert.MonadChain(
-		RIOE.MonadChain[C, E, A, B],
-		fa,
-		f,
-	)
+	// fused: delegating to readerioeither.MonadChain needs a Kleisli closure capturing r per
+	// outer environment, measured +1 alloc (32 B) and ~30x ns/op on BenchmarkHot_Chain_Exec;
+	// fa is applied to both environments eagerly, f(a) is applied to them when the IO runs
+	return func(r R) ReaderIOEither[C, E, B] {
+		rioa := fa(r)
+		return func(c C) IOEither[E, B] {
+			ioa := rioa(c)
+			return func() Either[E, B] {
+				ea := ioa()
+				a, e := either.Unwrap(ea)
+				if either.IsLeft(ea) {
+					return either.Left[B](e)
+				}
+				return f(a)(r)(c)()
+			}
+		}
+	}
 }
 
 // MonadChainFirst sequences two computations but keeps the result of the first.
@@ -138,12 +162,7 @@ func MonadTap[R, C, E, A, B any](fa ReaderReaderIOEither[R, C, E, A], f Kleisli[
 //
 //go:inline
 func MonadChainEitherK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A], f either.Kleisli[E, A, B]) ReaderReaderIOEither[R, C, E, B] {
-	return fromeither.MonadChainEitherK(
-		MonadChain[R, C, E, A, B],
-		FromEither[R, C, E, B],
-		ma,
-		f,
-	)
+	return fromeither.MonadChainEitherK(MonadChain[R, C, E, A, B], FromEither[R, C, E, B], ma, f)
 }
 
 // ChainEitherK returns a function that chains an Either-returning function into ReaderReaderIOEither.
@@ -151,11 +170,7 @@ func MonadChainEitherK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A], f
 //
 //go:inline
 func ChainEitherK[R, C, E, A, B any](f either.Kleisli[E, A, B]) Operator[R, C, E, A, B] {
-	return fromeither.ChainEitherK(
-		Chain[R, C, E, A, B],
-		FromEither[R, C, E, B],
-		f,
-	)
+	return fromeither.ChainEitherK(Chain[R, C, E, A, B], FromEither[R, C, E, B], f)
 }
 
 // MonadChainFirstEitherK chains an Either-returning computation but keeps the original value.
@@ -183,12 +198,7 @@ func MonadTapEitherK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A], f e
 //
 //go:inline
 func ChainFirstEitherK[R, C, E, A, B any](f either.Kleisli[E, A, B]) Operator[R, C, E, A, A] {
-	return fromeither.ChainFirstEitherK(
-		Chain[R, C, E, A, A],
-		Map[R, C, E, B, A],
-		FromEither[R, C, E, B],
-		f,
-	)
+	return fromeither.ChainFirstEitherK(Chain[R, C, E, A, A], Map[R, C, E, B, A], FromEither[R, C, E, B], f)
 }
 
 // TapEitherK is an alias for ChainFirstEitherK, executing an Either side effect while preserving the original value.
@@ -202,12 +212,7 @@ func TapEitherK[R, C, E, A, B any](f either.Kleisli[E, A, B]) Operator[R, C, E, 
 //
 //go:inline
 func MonadChainReaderK[C, E, R, A, B any](ma ReaderReaderIOEither[R, C, E, A], f reader.Kleisli[R, A, B]) ReaderReaderIOEither[R, C, E, B] {
-	return fromreader.MonadChainReaderK(
-		MonadChain[R, C, E, A, B],
-		FromReader[C, E, R, B],
-		ma,
-		f,
-	)
+	return fromreader.MonadChainReaderK(MonadChain[R, C, E, A, B], FromReader[C, E, R, B], ma, f)
 }
 
 // ChainReaderK returns a function that chains a Reader-returning function into ReaderReaderIOEither.
@@ -215,23 +220,14 @@ func MonadChainReaderK[C, E, R, A, B any](ma ReaderReaderIOEither[R, C, E, A], f
 //
 //go:inline
 func ChainReaderK[C, E, R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, C, E, A, B] {
-	return fromreader.ChainReaderK(
-		Chain[R, C, E, A, B],
-		FromReader[C, E, R, B],
-		f,
-	)
+	return fromreader.ChainReaderK(Chain[R, C, E, A, B], FromReader[C, E, R, B], f)
 }
 
 // MonadChainFirstReaderK chains a Reader computation but keeps the original value.
 //
 //go:inline
 func MonadChainFirstReaderK[C, E, R, A, B any](ma ReaderReaderIOEither[R, C, E, A], f reader.Kleisli[R, A, B]) ReaderReaderIOEither[R, C, E, A] {
-	return fromreader.MonadChainFirstReaderK(
-		MonadChainFirst[R, C, E, A, B],
-		FromReader[C, E, R, B],
-		ma,
-		f,
-	)
+	return fromreader.MonadChainFirstReaderK(MonadChainFirst[R, C, E, A, B], FromReader[C, E, R, B], ma, f)
 }
 
 // MonadTapReaderK is an alias for MonadChainFirstReaderK, executing a Reader side effect while preserving the original value.
@@ -246,11 +242,7 @@ func MonadTapReaderK[C, E, R, A, B any](ma ReaderReaderIOEither[R, C, E, A], f r
 //
 //go:inline
 func ChainFirstReaderK[C, E, R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, C, E, A, A] {
-	return fromreader.ChainFirstReaderK(
-		ChainFirst[R, C, E, A, B],
-		FromReader[C, E, R, B],
-		f,
-	)
+	return fromreader.ChainFirstReaderK(ChainFirst[R, C, E, A, B], FromReader[C, E, R, B], f)
 }
 
 // TapReaderK is an alias for ChainFirstReaderK, executing a Reader side effect while preserving the original value.
@@ -264,12 +256,7 @@ func TapReaderK[C, E, R, A, B any](f reader.Kleisli[R, A, B]) Operator[R, C, E, 
 //
 //go:inline
 func MonadChainReaderIOK[C, E, R, A, B any](ma ReaderReaderIOEither[R, C, E, A], f readerio.Kleisli[R, A, B]) ReaderReaderIOEither[R, C, E, B] {
-	return fromreader.MonadChainReaderK(
-		MonadChain[R, C, E, A, B],
-		FromReaderIO[C, E, R, B],
-		ma,
-		f,
-	)
+	return fromreader.MonadChainReaderK(MonadChain[R, C, E, A, B], FromReaderIO[C, E, R, B], ma, f)
 }
 
 // ChainReaderIOK returns a function that chains a ReaderIO-returning function into ReaderReaderIOEither.
@@ -277,23 +264,14 @@ func MonadChainReaderIOK[C, E, R, A, B any](ma ReaderReaderIOEither[R, C, E, A],
 //
 //go:inline
 func ChainReaderIOK[C, E, R, A, B any](f readerio.Kleisli[R, A, B]) Operator[R, C, E, A, B] {
-	return fromreader.ChainReaderK(
-		Chain[R, C, E, A, B],
-		FromReaderIO[C, E, R, B],
-		f,
-	)
+	return fromreader.ChainReaderK(Chain[R, C, E, A, B], FromReaderIO[C, E, R, B], f)
 }
 
 // MonadChainFirstReaderIOK chains a ReaderIO computation but keeps the original value.
 //
 //go:inline
 func MonadChainFirstReaderIOK[C, E, R, A, B any](ma ReaderReaderIOEither[R, C, E, A], f readerio.Kleisli[R, A, B]) ReaderReaderIOEither[R, C, E, A] {
-	return fromreader.MonadChainFirstReaderK(
-		MonadChainFirst[R, C, E, A, B],
-		FromReaderIO[C, E, R, B],
-		ma,
-		f,
-	)
+	return fromreader.MonadChainFirstReaderK(MonadChainFirst[R, C, E, A, B], FromReaderIO[C, E, R, B], ma, f)
 }
 
 // MonadTapReaderIOK is an alias for MonadChainFirstReaderIOK, executing a ReaderIO side effect while preserving the original value.
@@ -308,11 +286,7 @@ func MonadTapReaderIOK[C, E, R, A, B any](ma ReaderReaderIOEither[R, C, E, A], f
 //
 //go:inline
 func ChainFirstReaderIOK[C, E, R, A, B any](f readerio.Kleisli[R, A, B]) Operator[R, C, E, A, A] {
-	return fromreader.ChainFirstReaderK(
-		ChainFirst[R, C, E, A, B],
-		FromReaderIO[C, E, R, B],
-		f,
-	)
+	return fromreader.ChainFirstReaderK(ChainFirst[R, C, E, A, B], FromReaderIO[C, E, R, B], f)
 }
 
 // TapReaderIOK is an alias for ChainFirstReaderIOK, executing a ReaderIO side effect while preserving the original value.
@@ -326,12 +300,7 @@ func TapReaderIOK[C, E, R, A, B any](f readerio.Kleisli[R, A, B]) Operator[R, C,
 //
 //go:inline
 func MonadChainReaderEitherK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A], f RE.Kleisli[R, E, A, B]) ReaderReaderIOEither[R, C, E, B] {
-	return fromreader.MonadChainReaderK(
-		MonadChain[R, C, E, A, B],
-		FromReaderEither[R, C, E, B],
-		ma,
-		f,
-	)
+	return fromreader.MonadChainReaderK(MonadChain[R, C, E, A, B], FromReaderEither[R, C, E, B], ma, f)
 }
 
 // ChainReaderEitherK returns a function that chains a ReaderEither-returning function into ReaderReaderIOEither.
@@ -339,22 +308,14 @@ func MonadChainReaderEitherK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E,
 //
 //go:inline
 func ChainReaderEitherK[C, E, R, A, B any](f RE.Kleisli[R, E, A, B]) Operator[R, C, E, A, B] {
-	return fromreader.ChainReaderK(
-		Chain[R, C, E, A, B],
-		FromReaderEither[R, C, E, B],
-		f,
-	)
+	return fromreader.ChainReaderK(Chain[R, C, E, A, B], FromReaderEither[R, C, E, B], f)
 }
 
 // ChainReaderIOEitherK returns a function that chains a ReaderIOEither-returning function into ReaderReaderIOEither.
 //
 //go:inline
 func ChainReaderIOEitherK[C, R, E, A, B any](f RIOE.Kleisli[R, E, A, B]) Operator[R, C, E, A, B] {
-	return fromreader.ChainReaderK(
-		Chain[R, C, E, A, B],
-		FromReaderIOEither[C, E, R, B],
-		f,
-	)
+	return fromreader.ChainReaderK(Chain[R, C, E, A, B], FromReaderIOEither[C, E, R, B], f)
 }
 
 // MonadChainFirstReaderEitherK chains a ReaderEither computation but keeps the original value.
@@ -381,11 +342,7 @@ func MonadTapReaderEitherK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A
 //
 //go:inline
 func ChainFirstReaderEitherK[C, E, R, A, B any](f RE.Kleisli[R, E, A, B]) Operator[R, C, E, A, A] {
-	return fromreader.ChainFirstReaderK(
-		ChainFirst[R, C, E, A, B],
-		FromReaderEither[R, C, E, B],
-		f,
-	)
+	return fromreader.ChainFirstReaderK(ChainFirst[R, C, E, A, B], FromReaderEither[R, C, E, B], f)
 }
 
 // TapReaderEitherK is an alias for ChainFirstReaderEitherK, executing a ReaderEither side effect while preserving the original value.
@@ -402,11 +359,7 @@ func ChainReaderOptionK[R, C, A, B, E any](onNone Lazy[E]) func(readeroption.Kle
 	fro := FromReaderOption[R, C, B](onNone)
 
 	return func(f readeroption.Kleisli[R, A, B]) Operator[R, C, E, A, B] {
-		return fromreader.ChainReaderK(
-			Chain[R, C, E, A, B],
-			fro,
-			f,
-		)
+		return fromreader.ChainReaderK(Chain[R, C, E, A, B], fro, f)
 
 	}
 }
@@ -416,11 +369,7 @@ func ChainReaderOptionK[R, C, A, B, E any](onNone Lazy[E]) func(readeroption.Kle
 func ChainFirstReaderOptionK[R, C, A, B, E any](onNone Lazy[E]) func(readeroption.Kleisli[R, A, B]) Operator[R, C, E, A, A] {
 	fro := FromReaderOption[R, C, B](onNone)
 	return func(f readeroption.Kleisli[R, A, B]) Operator[R, C, E, A, A] {
-		return fromreader.ChainFirstReaderK(
-			ChainFirst[R, C, E, A, B],
-			fro,
-			f,
-		)
+		return fromreader.ChainFirstReaderK(ChainFirst[R, C, E, A, B], fro, f)
 	}
 }
 
@@ -435,12 +384,7 @@ func TapReaderOptionK[R, C, A, B, E any](onNone Lazy[E]) func(readeroption.Kleis
 //
 //go:inline
 func MonadChainIOEitherK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A], f IOE.Kleisli[E, A, B]) ReaderReaderIOEither[R, C, E, B] {
-	return fromioeither.MonadChainIOEitherK(
-		MonadChain[R, C, E, A, B],
-		FromIOEither[R, C, E, B],
-		ma,
-		f,
-	)
+	return fromioeither.MonadChainIOEitherK(MonadChain[R, C, E, A, B], FromIOEither[R, C, E, B], ma, f)
 }
 
 // ChainIOEitherK returns a function that chains an IOEither-returning function into ReaderReaderIOEither.
@@ -448,11 +392,7 @@ func MonadChainIOEitherK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A],
 //
 //go:inline
 func ChainIOEitherK[R, C, E, A, B any](f IOE.Kleisli[E, A, B]) Operator[R, C, E, A, B] {
-	return fromioeither.ChainIOEitherK(
-		Chain[R, C, E, A, B],
-		FromIOEither[R, C, E, B],
-		f,
-	)
+	return fromioeither.ChainIOEitherK(Chain[R, C, E, A, B], FromIOEither[R, C, E, B], f)
 }
 
 // MonadChainFirstIOEitherK chains an IOEither computation while preserving the original value.
@@ -501,12 +441,7 @@ func TapIOEitherK[R, C, E, A, B any](f IOE.Kleisli[E, A, B]) Operator[R, C, E, A
 //
 //go:inline
 func MonadChainIOK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A], f io.Kleisli[A, B]) ReaderReaderIOEither[R, C, E, B] {
-	return fromio.MonadChainIOK(
-		MonadChain[R, C, E, A, B],
-		FromIO[R, C, E, B],
-		ma,
-		f,
-	)
+	return fromio.MonadChainIOK(MonadChain[R, C, E, A, B], FromIO[R, C, E, B], ma, f)
 }
 
 // ChainIOK returns a function that chains an IO-returning function into ReaderReaderIOEither.
@@ -514,11 +449,7 @@ func MonadChainIOK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A], f io.
 //
 //go:inline
 func ChainIOK[R, C, E, A, B any](f io.Kleisli[A, B]) Operator[R, C, E, A, B] {
-	return fromio.ChainIOK(
-		Chain[R, C, E, A, B],
-		FromIO[R, C, E, B],
-		f,
-	)
+	return fromio.ChainIOK(Chain[R, C, E, A, B], FromIO[R, C, E, B], f)
 }
 
 // MonadChainFirstIOK chains an IO computation but keeps the original value.
@@ -546,12 +477,7 @@ func MonadTapIOK[R, C, E, A, B any](ma ReaderReaderIOEither[R, C, E, A], f io.Kl
 //
 //go:inline
 func ChainFirstIOK[R, C, E, A, B any](f io.Kleisli[A, B]) Operator[R, C, E, A, A] {
-	return fromio.ChainFirstIOK(
-		Chain[R, C, E, A, A],
-		Map[R, C, E, B, A],
-		FromIO[R, C, E, B],
-		f,
-	)
+	return fromio.ChainFirstIOK(Chain[R, C, E, A, A], Map[R, C, E, B, A], FromIO[R, C, E, B], f)
 }
 
 // TapIOK is an alias for ChainFirstIOK, executing an IO side effect while preserving the original value.
@@ -566,53 +492,36 @@ func TapIOK[R, C, E, A, B any](f io.Kleisli[A, B]) Operator[R, C, E, A, A] {
 //
 //go:inline
 func ChainOptionK[R, C, A, B, E any](onNone Lazy[E]) func(option.Kleisli[A, B]) Operator[R, C, E, A, B] {
-	return fromeither.ChainOptionK(
-		MonadChain[R, C, E, A, B],
-		FromEither[R, C, E, B],
-		onNone,
-	)
+	return fromeither.ChainOptionK(MonadChain[R, C, E, A, B], FromEither[R, C, E, B], onNone)
 }
 
 // MonadAp applies a function wrapped in a context to a value wrapped in a context.
 //
 //go:inline
 func MonadAp[R, C, E, A, B any](fab ReaderReaderIOEither[R, C, E, func(A) B], fa ReaderReaderIOEither[R, C, E, A]) ReaderReaderIOEither[R, C, E, B] {
-	return readert.MonadAp[
-		ReaderReaderIOEither[R, C, E, A],
-		ReaderReaderIOEither[R, C, E, B],
-		ReaderReaderIOEither[R, C, E, func(A) B], R, A](
-		RIOE.MonadAp[C, E, A, B],
-		fab,
-		fa,
-	)
+	// fab and fa are applied to the outer environment in this order; readerioeither.MonadAp
+	// is parallel
+	return func(r R) ReaderIOEither[C, E, B] {
+		return RIOE.MonadAp(fab(r), fa(r))
+	}
 }
 
 // MonadApSeq applies a function in a context to a value in a context, executing them sequentially.
 //
 //go:inline
 func MonadApSeq[R, C, E, A, B any](fab ReaderReaderIOEither[R, C, E, func(A) B], fa ReaderReaderIOEither[R, C, E, A]) ReaderReaderIOEither[R, C, E, B] {
-	return readert.MonadAp[
-		ReaderReaderIOEither[R, C, E, A],
-		ReaderReaderIOEither[R, C, E, B],
-		ReaderReaderIOEither[R, C, E, func(A) B], R, A](
-		RIOE.MonadApSeq[C, E, A, B],
-		fab,
-		fa,
-	)
+	return func(r R) ReaderIOEither[C, E, B] {
+		return RIOE.MonadApSeq(fab(r), fa(r))
+	}
 }
 
 // MonadApPar applies a function in a context to a value in a context, executing them in parallel.
 //
 //go:inline
 func MonadApPar[R, C, E, A, B any](fab ReaderReaderIOEither[R, C, E, func(A) B], fa ReaderReaderIOEither[R, C, E, A]) ReaderReaderIOEither[R, C, E, B] {
-	return readert.MonadAp[
-		ReaderReaderIOEither[R, C, E, A],
-		ReaderReaderIOEither[R, C, E, B],
-		ReaderReaderIOEither[R, C, E, func(A) B], R, A](
-		RIOE.MonadApPar[C, E, A, B],
-		fab,
-		fa,
-	)
+	return func(r R) ReaderIOEither[C, E, B] {
+		return RIOE.MonadApPar(fab(r), fa(r))
+	}
 }
 
 // Ap returns a function that applies a function in a context to a value in a context.
@@ -620,13 +529,14 @@ func MonadApPar[R, C, E, A, B any](fab ReaderReaderIOEither[R, C, E, func(A) B],
 //
 //go:inline
 func Ap[B, R, C, E, A any](fa ReaderReaderIOEither[R, C, E, A]) Operator[R, C, E, func(A) B, B] {
-	return readert.Ap[
-		ReaderReaderIOEither[R, C, E, A],
-		ReaderReaderIOEither[R, C, E, B],
-		ReaderReaderIOEither[R, C, E, func(A) B], R, A](
-		RIOE.Ap[B, C, E, A],
-		fa,
-	)
+	// like readert.Ap fa gets the outer environment before fab; readerioeither.MonadAp
+	// applies the inner environment to fab first and is parallel
+	return func(fab ReaderReaderIOEither[R, C, E, func(A) B]) ReaderReaderIOEither[R, C, E, B] {
+		return func(r R) ReaderIOEither[C, E, B] {
+			rioa := fa(r)
+			return RIOE.MonadAp(fab(r), rioa)
+		}
+	}
 }
 
 // Chain returns a function that sequences computations where the second depends on the first.
@@ -634,10 +544,9 @@ func Ap[B, R, C, E, A any](fa ReaderReaderIOEither[R, C, E, A]) Operator[R, C, E
 //
 //go:inline
 func Chain[R, C, E, A, B any](f Kleisli[R, C, E, A, B]) Operator[R, C, E, A, B] {
-	return readert.Chain[ReaderReaderIOEither[R, C, E, A]](
-		RIOE.Chain[C, E, A, B],
-		f,
-	)
+	return func(fa ReaderReaderIOEither[R, C, E, A]) ReaderReaderIOEither[R, C, E, B] {
+		return MonadChain(fa, f)
+	}
 }
 
 // ChainFirst returns a function that sequences computations but keeps the first result.
@@ -645,10 +554,7 @@ func Chain[R, C, E, A, B any](f Kleisli[R, C, E, A, B]) Operator[R, C, E, A, B] 
 //
 //go:inline
 func ChainFirst[R, C, E, A, B any](f Kleisli[R, C, E, A, B]) Operator[R, C, E, A, A] {
-	return readert.ChainFirst[ReaderReaderIOEither[R, C, E, A]](
-		RIOE.ChainFirst,
-		f,
-	)
+	return readert.ChainFirst[ReaderReaderIOEither[R, C, E, A]](RIOE.ChainFirst, f)
 }
 
 // Tap is an alias for ChainFirst, executing a side effect while preserving the original value.
@@ -662,14 +568,26 @@ func Tap[R, C, E, A, B any](f Kleisli[R, C, E, A, B]) Operator[R, C, E, A, A] {
 //
 //go:inline
 func Right[R, C, E, A any](a A) ReaderReaderIOEither[R, C, E, A] {
-	return reader.Of[R](RIOE.Right[C, E](a))
+	// fused: reader.Of over RIOE.Right goes through the readerio.Of dictionary;
+	// nested literal closures inline at the call site
+	return func(R) ReaderIOEither[C, E, A] {
+		return func(C) IOEither[E, A] {
+			return func() Either[E, A] { return either.Right[E](a) }
+		}
+	}
 }
 
 // Left creates a failed ReaderReaderIOEither with the given error.
 //
 //go:inline
 func Left[R, C, A, E any](e E) ReaderReaderIOEither[R, C, E, A] {
-	return reader.Of[R](RIOE.Left[C, A](e))
+	// fused: reader.Of over RIOE.Left goes through the readerio.Of dictionary;
+	// nested literal closures inline at the call site
+	return func(R) ReaderIOEither[C, E, A] {
+		return func(C) IOEither[E, A] {
+			return func() Either[E, A] { return either.Left[A](e) }
+		}
+	}
 }
 
 // Of creates a successful ReaderReaderIOEither with the given value.
@@ -677,14 +595,19 @@ func Left[R, C, A, E any](e E) ReaderReaderIOEither[R, C, E, A] {
 //
 //go:inline
 func Of[R, C, E, A any](a A) ReaderReaderIOEither[R, C, E, A] {
-	return Right[R, C, E](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) ReaderIOEither[C, E, A] {
+		return func(C) IOEither[E, A] {
+			return func() Either[E, A] { return either.Right[E](a) }
+		}
+	}
 }
 
 // Flatten removes one level of nesting from a nested ReaderReaderIOEither.
 //
 //go:inline
 func Flatten[R, C, E, A any](mma ReaderReaderIOEither[R, C, E, ReaderReaderIOEither[R, C, E, A]]) ReaderReaderIOEither[R, C, E, A] {
-	return MonadChain(mma, function.Identity[ReaderReaderIOEither[R, C, E, A]])
+	return MonadChain(mma, F.Identity[ReaderReaderIOEither[R, C, E, A]])
 }
 
 // FlattenIO runs the IO action produced by a ReaderReaderIOEither and succeeds with its value.
@@ -696,7 +619,7 @@ func Flatten[R, C, E, A any](mma ReaderReaderIOEither[R, C, E, ReaderReaderIOEit
 //
 //go:inline
 func FlattenIO[R, C, E, A any](mma ReaderReaderIOEither[R, C, E, IO[A]]) ReaderReaderIOEither[R, C, E, A] {
-	return MonadChainIOK(mma, function.Identity[IO[A]])
+	return MonadChainIOK(mma, F.Identity[IO[A]])
 }
 
 // FlattenIOEither runs the IOEither produced by a ReaderReaderIOEither.
@@ -709,7 +632,7 @@ func FlattenIO[R, C, E, A any](mma ReaderReaderIOEither[R, C, E, IO[A]]) ReaderR
 //
 //go:inline
 func FlattenIOEither[R, C, E, A any](mma ReaderReaderIOEither[R, C, E, IOEither[E, A]]) ReaderReaderIOEither[R, C, E, A] {
-	return MonadChainIOEitherK(mma, function.Identity[IOEither[E, A]])
+	return MonadChainIOEitherK(mma, F.Identity[IOEither[E, A]])
 }
 
 // FromEither lifts an Either into a ReaderReaderIOEither context.
@@ -821,7 +744,7 @@ func MonadAlt[R, C, E, A any](first ReaderReaderIOEither[R, C, E, A], second Laz
 //
 //go:inline
 func Alt[R, C, E, A any](second Lazy[ReaderReaderIOEither[R, C, E, A]]) Operator[R, C, E, A, A] {
-	return function.Bind2nd(MonadAlt, second)
+	return F.Bind2nd(MonadAlt, second)
 }
 
 // MonadFlap applies a value to a function wrapped in a context.
@@ -891,11 +814,7 @@ func ReadIO[C, E, A, R any](rio IO[R]) func(ReaderReaderIOEither[R, C, E, A]) Re
 //
 //go:inline
 func MonadChainLeft[R, C, EA, EB, A any](fa ReaderReaderIOEither[R, C, EA, A], f Kleisli[R, C, EB, EA, A]) ReaderReaderIOEither[R, C, EB, A] {
-	return readert.MonadChain(
-		RIOE.MonadChainLeft[C, EA, EB, A],
-		fa,
-		f,
-	)
+	return readert.MonadChain(RIOE.MonadChainLeft[C, EA, EB, A], fa, f)
 }
 
 // ChainLeft returns a function that chains a computation on the error channel.
@@ -903,10 +822,7 @@ func MonadChainLeft[R, C, EA, EB, A any](fa ReaderReaderIOEither[R, C, EA, A], f
 //
 //go:inline
 func ChainLeft[R, C, EA, EB, A any](f Kleisli[R, C, EB, EA, A]) func(ReaderReaderIOEither[R, C, EA, A]) ReaderReaderIOEither[R, C, EB, A] {
-	return readert.Chain[ReaderReaderIOEither[R, C, EA, A]](
-		RIOE.ChainLeft[C, EA, EB, A],
-		f,
-	)
+	return readert.Chain[ReaderReaderIOEither[R, C, EA, A]](RIOE.ChainLeft[C, EA, EB, A], f)
 }
 
 // Delay creates an operation that passes in the value after some delay.
@@ -983,10 +899,7 @@ func Defer[R, C, E, A any](fa Lazy[ReaderReaderIOEither[R, C, E, A]]) ReaderRead
 //   - ChainFirst: Chains on Right values instead of Left
 //   - TapLeft: Alias for ChainFirstLeft
 func ChainFirstLeft[A, R, C, EA, EB, B any](f Kleisli[R, C, EB, EA, B]) Operator[R, C, EA, A, A] {
-	return readert.ChainFirst[ReaderReaderIOEither[R, C, EA, A]](
-		RIOE.ChainFirstLeft[A, C, EA, EB, B],
-		f,
-	)
+	return readert.ChainFirst[ReaderReaderIOEither[R, C, EA, A]](RIOE.ChainFirstLeft[A, C, EA, EB, B], f)
 }
 
 // MonadChainFirstLeft is the monadic version of ChainFirstLeft.
@@ -1034,11 +947,7 @@ func ChainFirstLeft[A, R, C, EA, EB, B any](f Kleisli[R, C, EB, EA, B]) Operator
 //   - ChainFirstLeft: Curried version
 //   - MonadChainFirst: Chains on Right values instead of Left
 func MonadChainFirstLeft[R, C, EA, EB, A, B any](ma ReaderReaderIOEither[R, C, EA, A], f Kleisli[R, C, EB, EA, B]) ReaderReaderIOEither[R, C, EA, A] {
-	return readert.MonadChainFirst(
-		RIOE.MonadChainFirstLeft[A, C, EA, EB, B],
-		ma,
-		f,
-	)
+	return readert.MonadChainFirst(RIOE.MonadChainFirstLeft[A, C, EA, EB, B], ma, f)
 }
 
 // TapLeft is an alias for ChainFirstLeft.
@@ -1191,10 +1100,7 @@ func MonadTapLeft[R, C, EA, EB, A, B any](ma ReaderReaderIOEither[R, C, EA, A], 
 //   - ChainFirstLeft: Chains ReaderReaderIOEither computations on Left values
 //   - TapLeftIOK: Alias for ChainFirstLeftIOK
 func ChainFirstLeftIOK[A, R, C, EA, B any](f io.Kleisli[EA, B]) Operator[R, C, EA, A, A] {
-	return ChainFirstLeft[A](F.Flow2(
-		f,
-		FromIO[R, C, EA, B],
-	))
+	return ChainFirstLeft[A](F.Flow2(f, FromIO[R, C, EA, B]))
 }
 
 // MonadChainFirstLeftIOK is the monadic version of ChainFirstLeftIOK.
@@ -1234,10 +1140,7 @@ func ChainFirstLeftIOK[A, R, C, EA, B any](f io.Kleisli[EA, B]) Operator[R, C, E
 //   - ChainFirstLeftIOK: Curried version
 //   - MonadChainFirstLeft: Chains ReaderReaderIOEither computations on Left values
 func MonadChainFirstLeftIOK[R, C, EA, A, B any](ma ReaderReaderIOEither[R, C, EA, A], f io.Kleisli[EA, B]) ReaderReaderIOEither[R, C, EA, A] {
-	return MonadChainFirstLeft(ma, F.Flow2(
-		f,
-		FromIO[R, C, EA, B],
-	))
+	return MonadChainFirstLeft(ma, F.Flow2(f, FromIO[R, C, EA, B]))
 }
 
 // TapLeftIOK is an alias for ChainFirstLeftIOK.

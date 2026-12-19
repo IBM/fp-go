@@ -101,10 +101,8 @@
 package exec
 
 import (
-	"context"
-
-	"github.com/IBM/fp-go/v2/exec"
 	"github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
 	INTE "github.com/IBM/fp-go/v2/internal/exec"
 )
 
@@ -142,11 +140,5 @@ var (
 	//	    Command("openssl")([]string{"version"})([]byte{}),
 	//	    ioresult.Map(F.Flow2(exec.StdOut, bytes.ToString)),
 	//	)
-	Command = function.Curry3(command)
+	Command = function.Curry3(ioresult.Eitherize3(INTE.Command))
 )
-
-func command(name string, args []string, in []byte) IOResult[exec.CommandOutput] {
-	return func() (exec.CommandOutput, error) {
-		return INTE.Exec(context.Background(), name, args, in)
-	}
-}

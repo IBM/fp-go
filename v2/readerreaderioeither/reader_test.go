@@ -1715,7 +1715,7 @@ func TestDefer_Integration(t *testing.T) {
 		var log []string
 
 		computation := Defer(func() ReaderReaderIOEither[OuterConfig, InnerConfig, error, int] {
-			log = append(log, "generator called")
+			recordEffect(&log, "generator called")
 			return Of[OuterConfig, InnerConfig, error](1)
 		})
 

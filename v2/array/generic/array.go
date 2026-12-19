@@ -205,12 +205,27 @@ func filterWithIndex[AS ~[]A, PRED ~func(int, A) bool, A any](fa AS, pred PRED) 
 	return array.EmptyToNil(result)
 }
 
+func filter[AS ~[]A, PRED ~func(A) bool, A any](fa AS, pred PRED) AS {
+	result := make(AS, 0, len(fa))
+	for _, a := range fa {
+		if pred(a) {
+			result = append(result, a)
+		}
+	}
+	return array.EmptyToNil(result)
+}
+
 func FilterWithIndex[AS ~[]A, PRED ~func(int, A) bool, A any](pred PRED) func(AS) AS {
-	return F.Bind2nd(filterWithIndex[AS, PRED, A], pred)
+	return func(as AS) AS {
+		return filterWithIndex(as, pred)
+	}
 }
 
 func Filter[AS ~[]A, PRED ~func(A) bool, A any](pred PRED) func(AS) AS {
-	return FilterWithIndex[AS](F.Ignore1of2[int](pred))
+	// fused: calls pred directly instead of through an index-ignoring adapter
+	return func(as AS) AS {
+		return filter(as, pred)
+	}
 }
 
 func ChainOptionK[GA ~[]A, GB ~[]B, A, B any](f func(a A) O.Option[GB]) func(GA) GB {
@@ -229,24 +244,55 @@ func Flatten[GAA ~[]GA, GA ~[]A, A any](mma GAA) GA {
 }
 
 func FilterMap[GA ~[]A, GB ~[]B, A, B any](f func(A) O.Option[B]) func(GA) GB {
-	return F.Bind2nd(MonadFilterMap[GA, GB, A, B], f)
+	return func(as GA) GB {
+		return filterMap[GA, GB](as, f)
+	}
 }
 
 func FilterMapWithIndex[GA ~[]A, GB ~[]B, A, B any](f func(int, A) O.Option[B]) func(GA) GB {
-	return F.Bind2nd(MonadFilterMapWithIndex[GA, GB, A, B], f)
+	return func(as GA) GB {
+		return filterMapWithIndex[GA, GB](as, f)
+	}
+}
+
+// splitPartition turns the buffer filled by a partition loop into the two
+// result slices. buf holds the r matching elements at the front and the
+// remaining elements in reverse order at the back. The back part is reversed
+// in place and both parts are capped, so that appending to one of them never
+// writes into the other. An empty side is returned as nil.
+func splitPartition[GA ~[]A, A any](buf GA, r int) pair.Pair[GA, GA] {
+	n := len(buf)
+	var left, right GA
+	if r > 0 {
+		right = buf[:r:r]
+	}
+	if r < n {
+		left = buf[r:n:n]
+		for i, j := 0, len(left)-1; i < j; i, j = i+1, j-1 {
+			left[i], left[j] = left[j], left[i]
+		}
+	}
+	return pair.MakePair(left, right)
 }
 
 func MonadPartition[GA ~[]A, A any](as GA, pred func(A) bool) pair.Pair[GA, GA] {
-	var left, right GA
+	// fused: one buffer of len(as) holds both sides (matches from the front, the others from the back)
+	n := len(as)
+	if n == 0 {
+		return pair.MakePair[GA, GA](nil, nil)
+	}
+	buf := make(GA, n)
+	r, l := 0, n
 	for _, a := range as {
 		if pred(a) {
-			right = append(right, a)
+			buf[r] = a
+			r++
 		} else {
-			left = append(left, a)
+			l--
+			buf[l] = a
 		}
 	}
-	// returns the partition
-	return pair.MakePair(left, right)
+	return splitPartition(buf, r)
 }
 
 func MonadPartitionMap[GL ~[]L, GR ~[]R, GA ~[]A, A, L, R any](as GA, pred either.Kleisli[L, A, R]) pair.Pair[GL, GR] {
@@ -270,7 +316,9 @@ func PartitionMap[GL ~[]L, GR ~[]R, GA ~[]A, A, L, R any](pred either.Kleisli[L,
 }
 
 func Partition[GA ~[]A, A any](pred func(A) bool) func(GA) pair.Pair[GA, GA] {
-	return F.Bind2nd(MonadPartition[GA, A], pred)
+	return func(as GA) pair.Pair[GA, GA] {
+		return MonadPartition(as, pred)
+	}
 }
 
 // MonadPartitionWithIndex splits a slice into two slices based on a predicate
@@ -299,16 +347,23 @@ func Partition[GA ~[]A, A any](pred func(A) bool) func(GA) pair.Pair[GA, GA] {
 //   - MonadPartition: value-only variant
 //   - PartitionWithIndex: curried variant
 func MonadPartitionWithIndex[GA ~[]A, A any](as GA, pred func(int, A) bool) pair.Pair[GA, GA] {
-	var left, right GA
+	// fused: one buffer of len(as) holds both sides (matches from the front, the others from the back)
+	n := len(as)
+	if n == 0 {
+		return pair.MakePair[GA, GA](nil, nil)
+	}
+	buf := make(GA, n)
+	r, l := 0, n
 	for i, a := range as {
 		if pred(i, a) {
-			right = append(right, a)
+			buf[r] = a
+			r++
 		} else {
-			left = append(left, a)
+			l--
+			buf[l] = a
 		}
 	}
-	// returns the partition
-	return pair.MakePair(left, right)
+	return splitPartition(buf, r)
 }
 
 // PartitionWithIndex returns a curried function that splits a slice into two
@@ -336,19 +391,60 @@ func MonadPartitionWithIndex[GA ~[]A, A any](as GA, pred func(int, A) bool) pair
 //   - Partition: value-only variant
 //   - MonadPartitionWithIndex: uncurried variant
 func PartitionWithIndex[GA ~[]A, A any](pred func(int, A) bool) func(GA) pair.Pair[GA, GA] {
-	return F.Bind2nd(MonadPartitionWithIndex[GA, A], pred)
+	return func(as GA) pair.Pair[GA, GA] {
+		return MonadPartitionWithIndex(as, pred)
+	}
 }
 
+const (
+	// chainChunk is the number of inner results MonadChain keeps on the stack
+	// to size its result before copying.
+	chainChunk = 32
+	// chainMaxAvg caps the per-element size that MonadChain extrapolates from
+	// the first chunk, so that a large first chunk followed by small results
+	// cannot over-allocate by more than chainMaxAvg elements per input.
+	chainMaxAvg = 8
+)
+
+// MonadChain applies f to every element, in order and exactly once each, and
+// concatenates the results. The result is nil if all results are empty.
 func MonadChain[AS ~[]A, BS ~[]B, A, B any](as AS, f func(a A) BS) BS {
-	var bs BS
-	for _, a := range as {
-		bs = append(bs, f(a)...)
+	// fused: the first chunk of inner results is held in a stack buffer, so the
+	// result is allocated once with the exact size (short inputs) or with the
+	// size extrapolated from that chunk (long inputs, append grows if needed)
+	n := len(as)
+	if n == 0 {
+		return nil
 	}
-	return bs
+	var head [chainChunk]BS
+	k := min(n, chainChunk)
+	total := 0
+	for i := range k {
+		bs := f(as[i])
+		head[i] = bs
+		total += len(bs)
+	}
+	size := total
+	if k < n {
+		size += min(total/k, chainMaxAvg) * (n - k)
+	}
+	var result BS
+	if size > 0 {
+		result = make(BS, 0, size)
+	}
+	for i := range k {
+		result = append(result, head[i]...)
+	}
+	for _, a := range as[k:] {
+		result = append(result, f(a)...)
+	}
+	return result
 }
 
 func Chain[AS ~[]A, BS ~[]B, A, B any](f func(A) BS) func(AS) BS {
-	return F.Bind2nd(MonadChain[AS, BS, A, B], f)
+	return func(as AS) BS {
+		return MonadChain(as, f)
+	}
 }
 
 // MonadAp computes the applicative product: f(a) for each f in fab and each a
@@ -430,50 +526,58 @@ func Clone[AS ~[]A, A any](f func(A) A) func(as AS) AS {
 	return Map[AS, AS](f)
 }
 
+// foldMap starts with f(as[0]) and concatenates f of the remaining elements;
+// the empty element is only used for an empty input.
+func foldMap[AS ~[]A, A, B any](m M.Monoid[B], f func(A) B, as AS) B {
+	// fused: direct loop calling the monoid, no method value or reducer closure
+	if len(as) == 0 {
+		return m.Empty()
+	}
+	cur := f(as[0])
+	for _, a := range as[1:] {
+		cur = m.Concat(cur, f(a))
+	}
+	return cur
+}
+
 func FoldMap[AS ~[]A, A, B any](m M.Monoid[B]) func(func(A) B) func(AS) B {
-	concat := m.Concat
 	return func(f func(A) B) func(AS) B {
 		return func(as AS) B {
-			switch len(as) {
-			case 0:
-				return m.Empty()
-			case 1:
-				return f(as[0])
-			case 2:
-				return concat(f(as[0]), f(as[1]))
-			default:
-				return array.Reduce(as[1:], func(cur B, a A) B {
-					return concat(cur, f(a))
-				}, f(as[0]))
-			}
+			return foldMap(m, f, as)
 		}
 	}
 }
 
 func FoldMapWithIndex[AS ~[]A, A, B any](m M.Monoid[B]) func(func(int, A) B) func(AS) B {
-	concat := m.Concat
 	return func(f func(int, A) B) func(AS) B {
 		return func(as AS) B {
-			return array.ReduceWithIndex(as, func(idx int, cur B, a A) B {
-				return concat(cur, f(idx, a))
-			}, m.Empty())
+			// fused: direct loop calling the monoid, no method value or reducer closure
+			cur := m.Empty()
+			for i, a := range as {
+				cur = m.Concat(cur, f(i, a))
+			}
+			return cur
 		}
 	}
 }
 
+// fold starts with as[0] and concatenates the remaining elements; the empty
+// element is only used for an empty input.
+func fold[AS ~[]A, A any](m M.Monoid[A], as AS) A {
+	// fused: direct loop calling the monoid, no method value
+	if len(as) == 0 {
+		return m.Empty()
+	}
+	cur := as[0]
+	for _, a := range as[1:] {
+		cur = m.Concat(cur, a)
+	}
+	return cur
+}
+
 func Fold[AS ~[]A, A any](m M.Monoid[A]) func(AS) A {
-	concat := m.Concat
 	return func(as AS) A {
-		switch len(as) {
-		case 0:
-			return m.Empty()
-		case 1:
-			return as[0]
-		case 2:
-			return concat(as[0], as[1])
-		default:
-			return array.Reduce(as[1:], concat, as[0])
-		}
+		return fold(m, as)
 	}
 }
 

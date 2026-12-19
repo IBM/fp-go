@@ -128,8 +128,6 @@ var (
 		ioref.ModifyWithResult[BreakerState, Pair[BreakerState, BreakerState]],
 	))
 
-	initialRetry = retry.DefaultRetryStatus
-
 	// beginCanary marks an open circuit as half-open by setting the canaryRequest flag.
 	// Exactly one request (the canary) is then allowed through to probe whether the
 	// downstream service has recovered; every other request is rejected until the canary
@@ -197,18 +195,6 @@ var (
 		retryStatusLens.Get,
 		resetAtFromStatus,
 	))
-
-	// isResetTimeExceeded is the [option.Kleisli] flavour of [canaryAllowed]. It returns
-	// Some(openState) when the circuit may transition to half-open at the given time and
-	// None when it has to stay fully open.
-	//
-	// Thread Safety: Pure; safe for concurrent use.
-	//
-	// Type signature: func(time.Time) option.Kleisli[openState, openState]
-	isResetTimeExceeded = F.Flow2(
-		canaryAllowed,
-		option.FromPredicate[openState],
-	)
 
 	// noReport is the metric of a state change that is not worth reporting.
 	noReport = readerio.Of[time.Time](F.VOID)
@@ -520,27 +506,16 @@ func reportTransition(
 	onOpened ReaderIO[time.Time, Void],
 	onClosed ReaderIO[time.Time, Void],
 ) readerio.Operator[time.Time, Pair[BreakerState, BreakerState], Void] {
-	// the circuit is open now, report it if it was closed before
-	openedEdge := F.Pipe1(
-		IsClosed,
-		predicate.Fold(
-			F.Constant1[BreakerState](noReport),
-			F.Constant1[BreakerState](onOpened),
-		),
-	)
-
-	// the circuit is closed now, report it if it was open before
-	closedEdge := F.Pipe1(
-		IsOpen,
-		predicate.Fold(
-			F.Constant1[BreakerState](noReport),
-			F.Constant1[BreakerState](onClosed),
-		),
-	)
+	// report when the state before the update satisfies the predicate
+	edge := func(before Predicate[BreakerState], report ReaderIO[time.Time, Void]) func(BreakerState) ReaderIO[time.Time, Void] {
+		return F.Ternary(before, F.Constant1[BreakerState](report), F.Constant1[BreakerState](noReport))
+	}
 
 	return readerio.Chain(pair.Merge(either.Fold(
-		reader.Of[openState](openedEdge),
-		reader.Of[ClosedState](closedEdge),
+		// the circuit is open now, report it if it was closed before
+		reader.Of[openState](edge(IsClosed, onOpened)),
+		// the circuit is closed now, report it if it was open before
+		reader.Of[ClosedState](edge(IsOpen, onClosed)),
 	)))
 }
 
@@ -655,10 +630,7 @@ func MakeCircuitBreaker[E, T, HKTT, HKTOP, HKTHKTT any](
 	makeOpenCircuit := makeOpenCircuitFromPolicy(policy)
 
 	// the state of a circuit that opens for the first time
-	openCircuit := F.Pipe1(
-		initialRetry,
-		makeOpenCircuit,
-	)
+	openCircuit := makeOpenCircuit(retry.DefaultRetryStatus)
 
 	extendOpenCircuit := extendOpenCircuitFromMakeCircuit(makeOpenCircuit)
 
@@ -748,10 +720,7 @@ func MakeCircuitBreaker[E, T, HKTT, HKTOP, HKTHKTT any](
 		admitRequest := func(ct time.Time) Reader[ClosedState, transition[Operator]] {
 			return F.Flow2(
 				createClosedCircuit,
-				F.Bind2nd(
-					pair.MakePair[BreakerState, decision[Operator]],
-					pair.MakePair(metrics.Accept(ct), closedOperator),
-				),
+				pair.FromTail[BreakerState](pair.MakePair(metrics.Accept(ct), closedOperator)),
 			)
 		}
 
@@ -760,10 +729,7 @@ func MakeCircuitBreaker[E, T, HKTT, HKTOP, HKTHKTT any](
 			return F.Flow3(
 				armCanary(ct),
 				createOpenCircuit,
-				F.Bind2nd(
-					pair.MakePair[BreakerState, decision[Operator]],
-					pair.MakePair(metrics.Canary(ct), canaryOperator),
-				),
+				pair.FromTail[BreakerState](pair.MakePair(metrics.Canary(ct), canaryOperator)),
 			)
 		}
 
@@ -771,10 +737,7 @@ func MakeCircuitBreaker[E, T, HKTT, HKTOP, HKTHKTT any](
 		blockRequest := func(ct time.Time) Reader[openState, transition[Operator]] {
 			return fanout(
 				createOpenCircuit,
-				F.Flow2(
-					failWithError,
-					F.Bind1st(pair.MakePair[IO[Void], Operator], metrics.Reject(ct)),
-				),
+				F.Flow2(failWithError, pair.FromHead[Operator](metrics.Reject(ct))),
 			)
 		}
 

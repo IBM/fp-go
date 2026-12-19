@@ -105,9 +105,8 @@ func Uncurry0[GA ~func(R) A, R, A any](f GA) func(R) A {
 //   - T1: The first parameter type
 //   - A: The result type
 func Uncurry1[GA ~func(R) A, R, T1, A any](f func(T1) GA) func(R, T1) A {
-	uc := F.Uncurry1(f)
 	return func(r R, t1 T1) A {
-		return uc(t1)(r)
+		return f(t1)(r)
 	}
 }
 
@@ -120,9 +119,8 @@ func Uncurry1[GA ~func(R) A, R, T1, A any](f func(T1) GA) func(R, T1) A {
 //   - T1, T2: The parameter types
 //   - A: The result type
 func Uncurry2[GA ~func(R) A, R, T1, T2, A any](f func(T1) func(T2) GA) func(R, T1, T2) A {
-	uc := F.Uncurry2(f)
 	return func(r R, t1 T1, t2 T2) A {
-		return uc(t1, t2)(r)
+		return f(t1)(t2)(r)
 	}
 }
 
@@ -135,9 +133,8 @@ func Uncurry2[GA ~func(R) A, R, T1, T2, A any](f func(T1) func(T2) GA) func(R, T
 //   - T1, T2, T3: The parameter types
 //   - A: The result type
 func Uncurry3[GA ~func(R) A, R, T1, T2, T3, A any](f func(T1) func(T2) func(T3) GA) func(R, T1, T2, T3) A {
-	uc := F.Uncurry3(f)
 	return func(r R, t1 T1, t2 T2, t3 T3) A {
-		return uc(t1, t2, t3)(r)
+		return f(t1)(t2)(t3)(r)
 	}
 }
 
@@ -150,8 +147,7 @@ func Uncurry3[GA ~func(R) A, R, T1, T2, T3, A any](f func(T1) func(T2) func(T3) 
 //   - T1, T2, T3, T4: The parameter types
 //   - A: The result type
 func Uncurry4[GA ~func(R) A, R, T1, T2, T3, T4, A any](f func(T1) func(T2) func(T3) func(T4) GA) func(R, T1, T2, T3, T4) A {
-	uc := F.Uncurry4(f)
 	return func(r R, t1 T1, t2 T2, t3 T3, t4 T4) A {
-		return uc(t1, t2, t3, t4)(r)
+		return f(t1)(t2)(t3)(t4)(r)
 	}
 }

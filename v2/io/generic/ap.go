@@ -16,6 +16,8 @@
 package generic
 
 import (
+	"sync"
+
 	F "github.com/IBM/fp-go/v2/function"
 	G "github.com/IBM/fp-go/v2/internal/apply"
 )
@@ -31,17 +33,22 @@ func MonadApSeq[GA ~func() A, GB ~func() B, GAB ~func() func(A) B, A, B any](mab
 }
 
 // MonadApPar implements the applicative on two threads, the main thread executes mab and the actuall
-// apply operation and the second thread computes ma. Communication between the threads happens via a channel
+// apply operation and the second thread computes ma. The result of ma is handed over through a field guarded by a sync.WaitGroup
 //
 // Deprecated:
 func MonadApPar[GA ~func() A, GB ~func() B, GAB ~func() func(A) B, A, B any](mab GAB, ma GA) GB {
 	return MakeIO[GB](func() B {
-		c := make(chan A)
+		// one heap object instead of a channel: a buffered channel costs an extra
+		// allocation, an unbuffered one leaks the goroutine if mab panics
+		p := new(parResult[A])
+		p.wg.Add(1)
 		go func() {
-			c <- ma()
-			close(c)
+			defer p.wg.Done()
+			p.a = ma()
 		}()
-		return mab()(<-c)
+		f := mab()
+		p.wg.Wait()
+		return f(p.a)
 	})
 }
 
@@ -154,4 +161,10 @@ func ApSecond[GA ~func() A, GB ~func() B, GBB ~func() func(B) B, A, B any](secon
 
 		second,
 	)
+}
+
+// parResult holds the result of the goroutine started by MonadApPar.
+type parResult[A any] struct {
+	wg sync.WaitGroup
+	a  A
 }

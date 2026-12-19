@@ -29,7 +29,10 @@ import (
 // String returns the name of the lens for debugging and display purposes.
 // The exact format is not a stable contract and may change across versions.
 func (l lensTag) String() string {
-	return l.n
+	if l.parts == nil {
+		return l.n
+	}
+	return l.n + "[" + l.parts[0].String() + " -> " + l.parts[1].String() + "]"
 }
 
 // Format implements fmt.Formatter.
@@ -41,9 +44,9 @@ func (l lensTag) String() string {
 func (l lensTag) Format(f fmt.State, c rune) {
 	switch c {
 	case 'q':
-		fmt.Fprintf(f, "%q", l.n)
+		fmt.Fprintf(f, "%q", l.String())
 	default:
-		fmt.Fprint(f, l.n)
+		fmt.Fprint(f, l.String())
 	}
 }
 
@@ -53,5 +56,5 @@ func (l lensTag) Format(f fmt.State, c rune) {
 // The lens name is logged as a string value.
 // The exact structure of the returned slog.Value is not a stable contract and may change across versions.
 func (l lensTag) LogValue() slog.Value {
-	return slog.StringValue(l.n)
+	return slog.StringValue(l.String())
 }

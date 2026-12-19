@@ -78,7 +78,7 @@ import (
 func FromZero[T comparable]() C.Iso[T, option.Option[T]] {
 	var zero T
 	return C.MakeIso(
-		option.FromPredicate(func(t T) bool { return t != zero }),
+		option.FromNonZero[T](),
 		option.GetOrElse(F.Constant(zero)),
 	)
 }

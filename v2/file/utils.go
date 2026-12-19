@@ -43,10 +43,10 @@ func (_ *nopWriteCloser) Close() error {
 //
 // Example:
 //
-//   reader := strings.NewReader("hello world")
-//   readCloser := NopReadCloser(reader)
-//   defer readCloser.Close() // no-op, safe to call
-//   data, _ := io.ReadAll(readCloser)
+//	reader := strings.NewReader("hello world")
+//	readCloser := NopReadCloser(reader)
+//	defer readCloser.Close() // no-op, safe to call
+//	data, _ := io.ReadAll(readCloser)
 //
 // See Also:
 //   - NopWriteCloser: Similar wrapper for io.Writer
@@ -73,11 +73,11 @@ func NopReadCloser[R io.Reader](r R) io.ReadCloser {
 //
 // Example:
 //
-//   var buf bytes.Buffer
-//   writeCloser := NopWriteCloser(&buf)
-//   writeCloser.Write([]byte("hello"))
-//   writeCloser.Close() // no-op, safe to call
-//   fmt.Println(buf.String()) // prints: hello
+//	var buf bytes.Buffer
+//	writeCloser := NopWriteCloser(&buf)
+//	writeCloser.Write([]byte("hello"))
+//	writeCloser.Close() // no-op, safe to call
+//	fmt.Println(buf.String()) // prints: hello
 //
 // See Also:
 //   - NopReadCloser: Similar wrapper for io.Reader

@@ -19,6 +19,9 @@ import (
 	"testing"
 	"time"
 
+	EQ "github.com/IBM/fp-go/v2/eq"
+	P "github.com/IBM/fp-go/v2/optics/prism"
+	PT "github.com/IBM/fp-go/v2/optics/prism/testing"
 	O "github.com/IBM/fp-go/v2/option"
 	"github.com/stretchr/testify/assert"
 	C "github.com/urfave/cli/v3"
@@ -284,4 +287,34 @@ func TestPrisms_EdgeCases(t *testing.T) {
 		assert.True(t, O.IsNone(Uint64FlagPrism().GetOption(flag)))
 		assert.True(t, O.IsNone(Int64FlagPrism().GetOption(flag)))
 	})
+}
+
+// flagPrismLaws checks the prism laws of p for a matching flag a, a flag
+// other of a different type, and the nil flag.
+func flagPrismLaws[T interface {
+	comparable
+	C.Flag
+}](p P.Prism[C.Flag, T], a T, other C.Flag) func(*testing.T) {
+	return func(t *testing.T) {
+		laws := PT.AssertLaws(t, EQ.FromStrictEquals[T](), EQ.FromStrictEquals[C.Flag]())(p)
+		assert.True(t, laws(a, a))
+		assert.True(t, laws(other, a))
+		assert.True(t, O.IsNone(p.GetOption(nil)))
+	}
+}
+
+func TestPrisms_Laws(t *testing.T) {
+	other := &C.StringFlag{Name: "other"}
+	t.Run("StringFlagPrism", flagPrismLaws(StringFlagPrism(), &C.StringFlag{Name: "a"}, &C.IntFlag{Name: "other"}))
+	t.Run("IntFlagPrism", flagPrismLaws(IntFlagPrism(), &C.IntFlag{Name: "a"}, other))
+	t.Run("BoolFlagPrism", flagPrismLaws(BoolFlagPrism(), &C.BoolFlag{Name: "a"}, other))
+	t.Run("Float64FlagPrism", flagPrismLaws(Float64FlagPrism(), &C.Float64Flag{Name: "a"}, other))
+	t.Run("DurationFlagPrism", flagPrismLaws(DurationFlagPrism(), &C.DurationFlag{Name: "a"}, other))
+	t.Run("TimestampFlagPrism", flagPrismLaws(TimestampFlagPrism(), &C.TimestampFlag{Name: "a"}, other))
+	t.Run("StringSliceFlagPrism", flagPrismLaws(StringSliceFlagPrism(), &C.StringSliceFlag{Name: "a"}, other))
+	t.Run("IntSliceFlagPrism", flagPrismLaws(IntSliceFlagPrism(), &C.IntSliceFlag{Name: "a"}, other))
+	t.Run("Float64SliceFlagPrism", flagPrismLaws(Float64SliceFlagPrism(), &C.Float64SliceFlag{Name: "a"}, other))
+	t.Run("UintFlagPrism", flagPrismLaws(UintFlagPrism(), &C.UintFlag{Name: "a"}, other))
+	t.Run("Uint64FlagPrism", flagPrismLaws(Uint64FlagPrism(), &C.Uint64Flag{Name: "a"}, other))
+	t.Run("Int64FlagPrism", flagPrismLaws(Int64FlagPrism(), &C.Int64Flag{Name: "a"}, other))
 }

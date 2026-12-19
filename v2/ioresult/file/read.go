@@ -104,8 +104,6 @@ import (
 //
 // The Read function ensures that the file is closed even if the reading operation fails,
 // providing safe and composable resource management in a functional style.
-//
-//go:inline
 func Read[R any, RD io.ReadCloser](acquire IOResult[RD]) Kleisli[Kleisli[RD, R], R] {
 	return file.Read[R](acquire)
 }

@@ -23,6 +23,7 @@ import (
 	DIE "github.com/IBM/fp-go/v2/di/erasure"
 	IO "github.com/IBM/fp-go/v2/io"
 	O "github.com/IBM/fp-go/v2/option"
+	"github.com/IBM/fp-go/v2/result"
 )
 
 // Dependency describes the relationship to a service, that has a type and
@@ -72,30 +73,26 @@ func makeID() IO.IO[string] {
 // genID is the common generator of unique string IDs
 var genID = makeID()
 
-type tokenBase struct {
+type token[T any] struct {
 	name            string
 	id              string
 	flag            int
 	providerFactory Option[DIE.ProviderFactory]
-}
-
-type token[T any] struct {
-	base   *tokenBase
-	toType func(val any) Result[T]
+	toType          result.Kleisli[any, T]
 }
 
 func (t *token[T]) Id() string {
-	return t.base.id
+	return t.id
 }
 
 func (t *token[T]) Flag() int {
-	return t.base.flag
+	return t.flag
 }
 
 // String returns the name of the token for debugging and display purposes.
 // The exact format is not a stable contract and may change across versions.
 func (t *token[T]) String() string {
-	return t.base.name
+	return t.name
 }
 
 func (t *token[T]) Unerase(val any) Result[T] {
@@ -103,14 +100,7 @@ func (t *token[T]) Unerase(val any) Result[T] {
 }
 
 func (t *token[T]) ProviderFactory() Option[DIE.ProviderFactory] {
-	return t.base.providerFactory
-}
-func makeTokenBase(name, id string, typ int, providerFactory Option[DIE.ProviderFactory]) *tokenBase {
-	return &tokenBase{name, id, typ, providerFactory}
-}
-
-func makeToken[T any](name, id string, typ int, unerase func(val any) Result[T], providerFactory Option[DIE.ProviderFactory]) Dependency[T] {
-	return &token[T]{makeTokenBase(name, id, typ, providerFactory), unerase}
+	return t.providerFactory
 }
 
 type injectionToken[T any] struct {
@@ -141,10 +131,6 @@ func (i *injectionToken[T]) IOOption() Dependency[IOOption[T]] {
 	return i.iooption
 }
 
-func (i *injectionToken[T]) ProviderFactory() Option[DIE.ProviderFactory] {
-	return i.base.providerFactory
-}
-
 func (m *multiInjectionToken[T]) Container() InjectionToken[[]T] {
 	return m.container
 }
@@ -153,16 +139,24 @@ func (m *multiInjectionToken[T]) Item() InjectionToken[T] {
 	return m.item
 }
 
-// makeToken create a unique [InjectionToken] for a specific type
-func makeInjectionToken[T any](name string, providerFactory Option[DIE.ProviderFactory]) InjectionToken[T] {
-	id := genID()
-	toIdentity := toType[T]()
+// behaviours returns the flags of the identity, option, ioeither and iooption variants of a token of a type
+func behaviours(typ int) [4]int {
+	return [4]int{typ | DIE.IDENTITY, typ | DIE.OPTION, typ | DIE.IOEITHER, typ | DIE.IOOPTION}
+}
+
+// makeInjectionTokenWithID creates an [InjectionToken] whose variants share the same id and carry the given flags
+func makeInjectionTokenWithID[T any](name, id string, flags [4]int, toIdentity result.Kleisli[any, T], providerFactory Option[DIE.ProviderFactory]) *injectionToken[T] {
 	return &injectionToken[T]{
-		token[T]{makeTokenBase(name, id, DIE.IDENTITY, providerFactory), toIdentity},
-		makeToken(fmt.Sprintf("Option[%s]", name), id, DIE.OPTION, toOptionType(toIdentity), providerFactory),
-		makeToken(fmt.Sprintf("IOEither[%s]", name), id, DIE.IOEITHER, toIOEitherType(toIdentity), providerFactory),
-		makeToken(fmt.Sprintf("IOOption[%s]", name), id, DIE.IOOPTION, toIOOptionType(toIdentity), providerFactory),
+		token[T]{name, id, flags[0], providerFactory, toIdentity},
+		&token[Option[T]]{fmt.Sprintf("Option[%s]", name), id, flags[1], providerFactory, toOptionType(toIdentity)},
+		&token[IOResult[T]]{fmt.Sprintf("IOEither[%s]", name), id, flags[2], providerFactory, toIOEitherType(toIdentity)},
+		&token[IOOption[T]]{fmt.Sprintf("IOOption[%s]", name), id, flags[3], providerFactory, toIOOptionType(toIdentity)},
 	}
+}
+
+// makeInjectionToken create a unique [InjectionToken] for a specific type
+func makeInjectionToken[T any](name string, providerFactory Option[DIE.ProviderFactory]) InjectionToken[T] {
+	return makeInjectionTokenWithID(name, genID(), behaviours(0), toType[T](), providerFactory)
 }
 
 // MakeToken create a unique [InjectionToken] for a specific type
@@ -179,25 +173,13 @@ func MakeTokenWithDefault[T any](name string, providerFactory DIE.ProviderFactor
 func MakeMultiToken[T any](name string) MultiInjectionToken[T] {
 	id := genID()
 	toItem := toType[T]()
-	toContainer := toArrayType(toItem)
-	containerName := fmt.Sprintf("Container[%s]", name)
-	itemName := fmt.Sprintf("Item[%s]", name)
-	// empty factory
-	providerFactory := O.None[DIE.ProviderFactory]()
-	// container
-	container := &injectionToken[[]T]{
-		token[[]T]{makeTokenBase(containerName, id, DIE.MULTI|DIE.IDENTITY, providerFactory), toContainer},
-		makeToken(fmt.Sprintf("Option[%s]", containerName), id, DIE.MULTI|DIE.OPTION, toOptionType(toContainer), providerFactory),
-		makeToken(fmt.Sprintf("IOEither[%s]", containerName), id, DIE.OPTION|DIE.IOEITHER, toIOEitherType(toContainer), providerFactory),
-		makeToken(fmt.Sprintf("IOOption[%s]", containerName), id, DIE.OPTION|DIE.IOOPTION, toIOOptionType(toContainer), providerFactory),
+	// multi tokens have no default provider
+	none := O.None[DIE.ProviderFactory]()
+	return &multiInjectionToken[T]{
+		// the lazy variants of the container carry the OPTION instead of the MULTI type flag, kept for compatibility
+		makeInjectionTokenWithID(fmt.Sprintf("Container[%s]", name), id,
+			[4]int{DIE.MULTI | DIE.IDENTITY, DIE.MULTI | DIE.OPTION, DIE.OPTION | DIE.IOEITHER, DIE.OPTION | DIE.IOOPTION},
+			toArrayType(toItem), none),
+		makeInjectionTokenWithID(fmt.Sprintf("Item[%s]", name), id, behaviours(DIE.ITEM), toItem, none),
 	}
-	// item
-	item := &injectionToken[T]{
-		token[T]{makeTokenBase(itemName, id, DIE.ITEM|DIE.IDENTITY, providerFactory), toItem},
-		makeToken(fmt.Sprintf("Option[%s]", itemName), id, DIE.ITEM|DIE.OPTION, toOptionType(toItem), providerFactory),
-		makeToken(fmt.Sprintf("IOEither[%s]", itemName), id, DIE.ITEM|DIE.IOEITHER, toIOEitherType(toItem), providerFactory),
-		makeToken(fmt.Sprintf("IOOption[%s]", itemName), id, DIE.ITEM|DIE.IOOPTION, toIOOptionType(toItem), providerFactory),
-	}
-	// returns the token
-	return &multiInjectionToken[T]{container, item}
 }

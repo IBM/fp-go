@@ -17,10 +17,8 @@ package io
 
 import (
 	F "github.com/IBM/fp-go/v2/function"
-	INTA "github.com/IBM/fp-go/v2/internal/apply"
-	INTC "github.com/IBM/fp-go/v2/internal/chain"
-	INTF "github.com/IBM/fp-go/v2/internal/functor"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	"github.com/IBM/fp-go/v2/internal/parallel"
 )
 
 // Do creates an empty context of type S to be used with the Bind operation.
@@ -62,12 +60,13 @@ func Bind[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[S1, T],
 ) Operator[S1, S2] {
-	return INTC.Bind(
-		Chain[S1, S2],
-		Map[T, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind composes Chain, Map and a setter closure per run
+	return func(fa IO[S1]) IO[S2] {
+		return func() S2 {
+			s1 := fa()
+			return setter(f(s1)())(s1)
+		}
+	}
 }
 
 // Let attaches the result of a pure computation to a context S1 to produce a context S2.
@@ -85,11 +84,13 @@ func Let[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[S1, S2] {
-	return INTF.Let(
-		Map[S1, S2],
-		setter,
-		f,
-	)
+	// fused: functor.Let composes Map with a setter closure
+	return func(fa IO[S1]) IO[S2] {
+		return func() S2 {
+			s1 := fa()
+			return setter(f(s1))(s1)
+		}
+	}
 }
 
 // LetTo attaches a constant value to a context S1 to produce a context S2.
@@ -107,11 +108,7 @@ func LetTo[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[S1, S2] {
-	return INTF.LetTo(
-		Map[S1, S2],
-		setter,
-		b,
-	)
+	return Map(setter(b))
 }
 
 // BindTo initializes a new state S1 from a value T.
@@ -125,10 +122,7 @@ func LetTo[S1, S2, T any](
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) Operator[T, S1] {
-	return INTC.BindTo(
-		Map[T, S1],
-		setter,
-	)
+	return Map(setter)
 }
 
 // ApS attaches a value to a context S1 to produce a context S2 by considering
@@ -147,12 +141,20 @@ func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa IO[T],
 ) Operator[S1, S2] {
-	return INTA.ApS(
-		Ap[S2, T],
-		Map[S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// fused: apply.ApS composes Ap and Map with a flipped setter closure;
+	// same effect order as MonadAp(MonadMap(fs, flip(setter)), fa)
+	return func(fs IO[S1]) IO[S2] {
+		if useParallel {
+			return func() S2 {
+				s1, t := parallel.Run(fs, fa)
+				return setter(t)(s1)
+			}
+		}
+		return func() S2 {
+			s1 := fs()
+			return setter(fa())(s1)
+		}
+	}
 }
 
 // ApSL attaches a value to a context using a lens-based setter.

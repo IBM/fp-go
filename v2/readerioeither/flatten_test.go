@@ -31,7 +31,7 @@ import (
 func TestFlattenIO_Success(t *testing.T) {
 	t.Run("runs the produced IO", func(t *testing.T) {
 		calls := 0
-		m := FlattenIO(Of[testContext, string](IO[int](func() int { calls++; return 42 })))
+		m := FlattenIO(Of[testContext, string](IO[int](func() int { countEffect(&calls); return 42 })))
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, E.Right[string](42), m(testContext{})())
 		assert.Equal(t, 1, calls)
@@ -66,7 +66,7 @@ func TestFlattenIOEither_Failure(t *testing.T) {
 func TestFromLazy_Success(t *testing.T) {
 	t.Run("evaluates lazily", func(t *testing.T) {
 		calls := 0
-		m := FromLazy[testContext, string](func() int { calls++; return 42 })
+		m := FromLazy[testContext, string](func() int { countEffect(&calls); return 42 })
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, E.Right[string](42), m(testContext{})())
 		assert.Equal(t, 1, calls)

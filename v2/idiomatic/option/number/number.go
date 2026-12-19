@@ -41,5 +41,4 @@ func Atoi(value string) (int, bool) {
 //	result := Itoa(0) // Some("0")
 func Itoa(value int) (string, bool) {
 	return strconv.Itoa(value), true
-
 }

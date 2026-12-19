@@ -5,7 +5,6 @@ import (
 	G "github.com/IBM/fp-go/v2/internal/bracket"
 )
 
-//go:inline
 func Bracket[
 	R, A, B, ANY any](
 
@@ -20,19 +19,9 @@ func Bracket[
 		B,
 		A,
 		B,
-	](
-		Of[R, B],
-		MonadChain[R, A, B],
-		MonadChain[R, B, B],
-		MonadChain[R, ANY, B],
-
-		acquire,
-		use,
-		release,
-	)
+	](Of[R, B], MonadChain[R, A, B], MonadChain[R, B, B], MonadChain[R, ANY, B], acquire, use, release)
 }
 
-//go:inline
 func WithResource[R, A, B, ANY any](
 	onCreate ReaderIO[R, A], onRelease Kleisli[R, A, ANY]) Kleisli[R, Kleisli[R, A, B], B] {
 

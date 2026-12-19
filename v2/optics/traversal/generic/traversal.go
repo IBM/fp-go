@@ -41,12 +41,14 @@ import (
 	C "github.com/IBM/fp-go/v2/constant"
 	"github.com/IBM/fp-go/v2/endomorphism"
 	F "github.com/IBM/fp-go/v2/function"
+	I "github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/pointed"
 	M "github.com/IBM/fp-go/v2/monoid"
 	"github.com/IBM/fp-go/v2/optics/prism"
 	"github.com/IBM/fp-go/v2/predicate"
+	"github.com/IBM/fp-go/v2/reader"
 )
 
 type (
@@ -276,15 +278,10 @@ func FromTraversable[
 //   - GetAll: Extract all values into a slice
 //   - monoid: Monoid operations
 func FoldMap[S, M, A any](f func(A) M) func(sa Traversal[S, A, C.Const[M, S], C.Const[M, A]]) func(S) M {
-	return func(sa Traversal[S, A, C.Const[M, S], C.Const[M, A]]) func(S) M {
-		return F.Flow2(
-			F.Pipe1(
-				F.Flow2(f, C.Make[M, A]),
-				sa,
-			),
-			C.Unwrap[M, S],
-		)
-	}
+	return F.Flow2(
+		I.Flap[func(S) C.Const[M, S]](F.Flow2(f, C.Make[M, A])),
+		reader.Map[S](C.Unwrap[M, S]),
+	)
 }
 
 // Fold combines all targets of a traversal using their monoid operation.
@@ -392,10 +389,10 @@ func Fold[S, A any](sa Traversal[S, A, C.Const[A, S], C.Const[A, A]]) func(S) A 
 //   - Fold: Fold without collecting into a slice
 //   - optics/traversal.GetAll: Concrete version with Identity
 func GetAll[GA ~[]A, S, A any](s S) func(sa Traversal[S, A, C.Const[GA, S], C.Const[GA, A]]) GA {
-	fmap := FoldMap[S](AR.Of[GA, A])
-	return func(sa Traversal[S, A, C.Const[GA, S], C.Const[GA, A]]) GA {
-		return fmap(sa)(s)
-	}
+	return F.Flow2(
+		FoldMap[S](AR.Of[GA, A]),
+		I.Flap[GA](s),
+	)
 }
 
 // Filter creates a function that filters the targets of a traversal based on a predicate.

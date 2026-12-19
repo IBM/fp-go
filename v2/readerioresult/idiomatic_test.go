@@ -65,7 +65,7 @@ func TestFromIdiomatic(t *testing.T) {
 		calls := 0
 		f := func(idiomaticEnv) func() (int, error) {
 			return func() (int, error) {
-				calls++
+				countEffect(&calls)
 				return calls, nil
 			}
 		}
@@ -323,7 +323,7 @@ func TestChainIOEitherIK(t *testing.T) {
 		calls := 0
 		f := func(n int) func() (int, error) {
 			return func() (int, error) {
-				calls++
+				countEffect(&calls)
 				return n, nil
 			}
 		}

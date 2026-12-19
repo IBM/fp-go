@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -22,15 +22,11 @@ import (
 )
 
 // WriteAll uses a generator function to create a stream, writes data to it and closes it
-//
-//go:inline
 func WriteAll[W io.WriteCloser](data []byte) Operator[W, []byte] {
 	return file.WriteAll[W](data)
 }
 
 // Write uses a generator function to create a stream, writes data to it and closes it
-//
-//go:inline
 func Write[R any, W io.WriteCloser](acquire IOResult[W]) Kleisli[Kleisli[W, R], R] {
 	return file.Write[R](acquire)
 }

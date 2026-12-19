@@ -27,7 +27,5 @@ type (
 // AltSemigroup creates a Semigroup that tries the first IOResult, then the second on failure.
 // This implements the alternative operation for combining IOResults.
 func AltSemigroup[A any]() Semigroup[A] {
-	return semigroup.AltSemigroup(
-		Alt[A],
-	)
+	return semigroup.AltSemigroup(Alt[A])
 }

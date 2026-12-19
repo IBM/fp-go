@@ -50,7 +50,7 @@ func TestTailRecFactorial(t *testing.T) {
 	logs := []string{}
 	env := LoggerEnv{
 		Logger: func(msg string) {
-			logs = append(logs, msg)
+			recordEffect(&logs, msg)
 		},
 	}
 
@@ -281,7 +281,7 @@ func TestTailRecWithLogging(t *testing.T) {
 	logs := []string{}
 	env := LoggerEnv{
 		Logger: func(msg string) {
-			logs = append(logs, msg)
+			recordEffect(&logs, msg)
 		},
 	}
 
@@ -311,7 +311,7 @@ func TestTailRecCollatzConjecture(t *testing.T) {
 	logs := []string{}
 	env := LoggerEnv{
 		Logger: func(msg string) {
-			logs = append(logs, msg)
+			recordEffect(&logs, msg)
 		},
 	}
 
@@ -379,7 +379,7 @@ func TestTailRecGCD(t *testing.T) {
 	logs := []string{}
 	env := LoggerEnv{
 		Logger: func(msg string) {
-			logs = append(logs, msg)
+			recordEffect(&logs, msg)
 		},
 	}
 

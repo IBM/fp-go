@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -126,8 +126,6 @@ var (
 //
 // The temporary file is guaranteed to be cleaned up even if the callback function
 // panics or returns an error, providing safe resource management in a functional style.
-//
-//go:inline
 func WithTempFile[A any](f Kleisli[*os.File, A]) IOResult[A] {
 	return file.WithTempFile(f)
 }

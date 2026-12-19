@@ -37,8 +37,6 @@ import (
 //	    Bind(...),
 //	    Let(...),
 //	)
-//
-//go:inline
 func Do[ST, A any](
 	empty A,
 ) StateIO[ST, A] {
@@ -65,8 +63,6 @@ func Do[ST, A any](
 //	        },
 //	    ),
 //	)
-//
-//go:inline
 func Bind[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[ST, S1, T],
@@ -97,8 +93,6 @@ func Bind[ST, S1, S2, T any](
 //	        func(r Result) bool { return r.age >= 18 },
 //	    ),
 //	)
-//
-//go:inline
 func Let[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	f func(S1) T,
@@ -124,8 +118,6 @@ func Let[ST, S1, S2, T any](
 //	        "active",
 //	    ),
 //	)
-//
-//go:inline
 func LetTo[ST, S1, S2, T any](
 	key func(T) func(S1) S2,
 	b T,
@@ -147,8 +139,6 @@ func LetTo[ST, S1, S2, T any](
 //	    Of[AppState](42),
 //	    BindTo[AppState](func(x int) Result { return Result{value: x} }),
 //	)
-//
-//go:inline
 func BindTo[ST, S1, T any](
 	setter func(T) S1,
 ) Operator[ST, T, S1] {
@@ -173,8 +163,6 @@ func BindTo[ST, S1, T any](
 //	        Of[AppState](42),
 //	    ),
 //	)
-//
-//go:inline
 func ApS[ST, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa StateIO[ST, T],
@@ -198,8 +186,6 @@ func ApS[ST, S1, S2, T any](
 //	    Do[AppState](Result{}),
 //	    ApSL(nameLens, Of[AppState]("John")),
 //	)
-//
-//go:inline
 func ApSL[ST, S, T any](
 	lens Lens[S, T],
 	fa StateIO[ST, T],
@@ -220,8 +206,6 @@ func ApSL[ST, S, T any](
 //	        return Of[AppState](n + 1)
 //	    }),
 //	)
-//
-//go:inline
 func BindL[ST, S, T any](
 	lens Lens[S, T],
 	f Kleisli[ST, T, T],
@@ -240,8 +224,6 @@ func BindL[ST, S, T any](
 //	    Do[AppState](Result{counter: 5}),
 //	    LetL(counterLens, N.Mul(2)),
 //	)
-//
-//go:inline
 func LetL[ST, S, T any](
 	lens Lens[S, T],
 	f Endomorphism[T],
@@ -260,8 +242,6 @@ func LetL[ST, S, T any](
 //	    Do[AppState](Result{}),
 //	    LetToL(statusLens, "active"),
 //	)
-//
-//go:inline
 func LetToL[ST, S, T any](
 	lens Lens[S, T],
 	b T,

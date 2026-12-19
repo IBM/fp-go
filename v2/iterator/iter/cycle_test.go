@@ -288,7 +288,7 @@ func TestCycleEarlyTermination(t *testing.T) {
 
 		count := 0
 		for v := range cycled {
-			count++
+			countEffect(&count)
 			if v == 2 && count > 2 {
 				break
 			}
@@ -491,7 +491,7 @@ func ExampleCycle_empty() {
 
 	count := 0
 	for range result {
-		count++
+		countEffect(&count)
 	}
 	fmt.Printf("Count: %d\n", count)
 	// Output: Count: 0
@@ -591,7 +591,7 @@ func TestCycleWithZip(t *testing.T) {
 				num int
 				str string
 			}{num, str})
-			count++
+			countEffect(&count)
 			if count >= 7 {
 				break
 			}

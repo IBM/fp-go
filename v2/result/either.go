@@ -680,6 +680,7 @@ func Zero[A any]() Result[A] {
 //
 //go:inline
 func InstanceOf[A any](a any) Result[A] {
+	// direct type assertion: delegating to ToType allocates a closure per call
 	var res, ok = a.(A)
 	if ok {
 		return Of(res)

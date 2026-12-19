@@ -213,7 +213,7 @@ func TestSequenceReaderIO(t *testing.T) {
 		original := func(x int) IOEither[error, readerio.ReaderIO[string, int]] {
 			return ioeither.Right[error](func(s string) IO[int] {
 				return func() int {
-					counter++
+					countEffect(&counter)
 					return x + len(s)
 				}
 			})

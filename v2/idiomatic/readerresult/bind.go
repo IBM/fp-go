@@ -20,10 +20,10 @@ import (
 	"github.com/IBM/fp-go/v2/idiomatic/result"
 	AP "github.com/IBM/fp-go/v2/internal/apply"
 	C "github.com/IBM/fp-go/v2/internal/chain"
+	L "github.com/IBM/fp-go/v2/internal/common"
 	FE "github.com/IBM/fp-go/v2/internal/fromeither"
 	FR "github.com/IBM/fp-go/v2/internal/fromreader"
 	FC "github.com/IBM/fp-go/v2/internal/functor"
-	L "github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/reader"
 	RES "github.com/IBM/fp-go/v2/result"
 )
@@ -98,12 +98,7 @@ func Bind[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return C.Bind(
-		Chain[R, S1, S2],
-		Map[R, T, S2],
-		setter,
-		f,
-	)
+	return C.Bind(Chain[R, S1, S2], Map[R, T, S2], setter, f)
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
@@ -113,11 +108,7 @@ func Let[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[R, S1, S2] {
-	return FC.Let(
-		Map[R, S1, S2],
-		setter,
-		f,
-	)
+	return FC.Let(Map[R, S1, S2], setter, f)
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -127,11 +118,7 @@ func LetTo[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) func(ReaderResult[R, S1]) ReaderResult[R, S2] {
-	return FC.LetTo(
-		Map[R, S1, S2],
-		setter,
-		b,
-	)
+	return FC.LetTo(Map[R, S1, S2], setter, b)
 }
 
 // BindTo initializes a new state [S1] from a value [T]
@@ -140,10 +127,7 @@ func LetTo[R, S1, S2, T any](
 func BindTo[R, S1, T any](
 	setter func(T) S1,
 ) Operator[R, T, S1] {
-	return C.BindTo(
-		Map[R, T, S1],
-		setter,
-	)
+	return C.BindTo(Map[R, T, S1], setter)
 }
 
 // ApS attaches a value to a context [S1] to produce a context [S2] by considering
@@ -193,12 +177,7 @@ func ApS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderResult[R, T],
 ) Operator[R, S1, S2] {
-	return AP.ApS(
-		Ap[S2, R, T],
-		Map[R, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	return AP.ApS(Ap[S2, R, T], Map[R, S1, func(T) S2], setter, fa)
 }
 
 // ApSL attaches a value to a context using a lens-based setter.
@@ -388,13 +367,7 @@ func BindReaderK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f reader.Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return FR.BindReaderK(
-		Chain[R, S1, S2],
-		Map[R, T, S2],
-		FromReader[R, T],
-		setter,
-		f,
-	)
+	return FR.BindReaderK(Chain[R, S1, S2], Map[R, T, S2], FromReader[R, T], setter, f)
 }
 
 //go:inline
@@ -402,13 +375,7 @@ func BindEitherK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f RES.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return FE.BindEitherK(
-		Chain[R, S1, S2],
-		Map[R, T, S2],
-		FromEither[R, T],
-		setter,
-		f,
-	)
+	return FE.BindEitherK(Chain[R, S1, S2], Map[R, T, S2], FromEither[R, T], setter, f)
 }
 
 // BindResultK lifts a Result Kleisli arrow into a ReaderResult context and binds it to the state.
@@ -492,10 +459,7 @@ func BindToReader[
 	R, S1, T any](
 	setter func(T) S1,
 ) func(Reader[R, T]) ReaderResult[R, S1] {
-	return function.Flow2(
-		FromReader[R],
-		BindTo[R](setter),
-	)
+	return function.Flow2(FromReader[R], BindTo[R](setter))
 }
 
 //go:inline
@@ -503,10 +467,7 @@ func BindToEither[
 	R, S1, T any](
 	setter func(T) S1,
 ) func(Result[T]) ReaderResult[R, S1] {
-	return function.Flow2(
-		FromEither[R],
-		BindTo[R](setter),
-	)
+	return function.Flow2(FromEither[R], BindTo[R](setter))
 }
 
 // BindToResult initializes a new state S1 from a Result[T] value.
@@ -593,10 +554,7 @@ func ApReaderS[
 	setter func(T) func(S1) S2,
 	fa Reader[R, T],
 ) Operator[R, S1, S2] {
-	return ApS(
-		setter,
-		FromReader(fa),
-	)
+	return ApS(setter, FromReader(fa))
 }
 
 //go:inline
@@ -605,10 +563,7 @@ func ApResultS[
 	setter func(T) func(S1) S2,
 ) func(T, error) Operator[R, S1, S2] {
 	return func(t T, err error) Operator[R, S1, S2] {
-		return ApS(
-			setter,
-			FromResult[R](t, err),
-		)
+		return ApS(setter, FromResult[R](t, err))
 	}
 }
 
@@ -656,8 +611,5 @@ func ApEitherS[
 	setter func(T) func(S1) S2,
 	fa Result[T],
 ) Operator[R, S1, S2] {
-	return ApS(
-		setter,
-		FromEither[R](fa),
-	)
+	return ApS(setter, FromEither[R](fa))
 }

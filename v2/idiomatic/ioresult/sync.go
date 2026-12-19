@@ -19,7 +19,6 @@ import (
 	"context"
 )
 
-// WithLock executes the provided IO operation in the scope of a lock
 // WithLock executes an IOResult within the scope of a lock.
 // The lock is acquired before execution and released after (via defer).
 func WithLock[A any](lock IO[context.CancelFunc]) Operator[A, A] {

@@ -198,7 +198,7 @@ func TestChainIOK_Success(t *testing.T) {
 			Of[TestConfig](42),
 			ChainIOK[TestConfig](func(x int) io.IO[string] {
 				return func() string {
-					counter++
+					countEffect(&counter)
 					return fmt.Sprintf("Value: %d", x)
 				}
 			}),
@@ -214,13 +214,13 @@ func TestChainIOK_Success(t *testing.T) {
 			Of[TestConfig](10),
 			ChainIOK[TestConfig](func(x int) io.IO[int] {
 				return func() int {
-					log = append(log, "first")
+					recordEffect(&log, "first")
 					return x + 5
 				}
 			}),
 			ChainIOK[TestConfig](func(x int) io.IO[int] {
 				return func() int {
-					log = append(log, "second")
+					recordEffect(&log, "second")
 					return x * 2
 				}
 			}),
@@ -258,7 +258,7 @@ func TestChainFirstIOK_Success(t *testing.T) {
 			Of[TestConfig](42),
 			ChainFirstIOK[TestConfig](func(x int) io.IO[any] {
 				return func() any {
-					log = append(log, fmt.Sprintf("logged: %d", x))
+					recordEffect(&log, fmt.Sprintf("logged: %d", x))
 					return nil
 				}
 			}),
@@ -274,13 +274,13 @@ func TestChainFirstIOK_Success(t *testing.T) {
 			Of[TestConfig](10),
 			ChainFirstIOK[TestConfig](func(x int) io.IO[any] {
 				return func() any {
-					log = append(log, "first")
+					recordEffect(&log, "first")
 					return nil
 				}
 			}),
 			ChainFirstIOK[TestConfig](func(x int) io.IO[any] {
 				return func() any {
-					log = append(log, "second")
+					recordEffect(&log, "second")
 					return nil
 				}
 			}),
@@ -318,7 +318,7 @@ func TestTapIOK_Success(t *testing.T) {
 			Of[TestConfig](42),
 			TapIOK[TestConfig](func(x int) io.IO[any] {
 				return func() any {
-					log = append(log, fmt.Sprintf("tapped: %d", x))
+					recordEffect(&log, fmt.Sprintf("tapped: %d", x))
 					return nil
 				}
 			}),
@@ -472,7 +472,7 @@ func TestSuspend_Success(t *testing.T) {
 	t.Run("delays evaluation of effect", func(t *testing.T) {
 		counter := 0
 		eff := Suspend(func() Effect[TestConfig, int] {
-			counter++
+			countEffect(&counter)
 			return Of[TestConfig](42)
 		})
 		assert.Equal(t, 0, counter, "should not evaluate immediately")
@@ -507,7 +507,7 @@ func TestTap_Success(t *testing.T) {
 		eff := F.Pipe1(
 			Of[TestConfig](42),
 			Tap(func(x int) Effect[TestConfig, any] {
-				log = append(log, fmt.Sprintf("tapped: %d", x))
+				recordEffect(&log, fmt.Sprintf("tapped: %d", x))
 				return Of[TestConfig, any](nil)
 			}),
 		)
@@ -521,11 +521,11 @@ func TestTap_Success(t *testing.T) {
 		eff := F.Pipe2(
 			Of[TestConfig](10),
 			Tap(func(x int) Effect[TestConfig, any] {
-				log = append(log, "first")
+				recordEffect(&log, "first")
 				return Of[TestConfig, any](nil)
 			}),
 			Tap(func(x int) Effect[TestConfig, any] {
-				log = append(log, "second")
+				recordEffect(&log, "second")
 				return Of[TestConfig, any](nil)
 			}),
 		)
@@ -842,7 +842,7 @@ func TestReadIO_Integration(t *testing.T) {
 			ChainReaderIOK(func(x int) readerio.ReaderIO[TestConfig, int] {
 				return func(cfg TestConfig) io.IO[int] {
 					return func() int {
-						counter++
+						countEffect(&counter)
 						return x * cfg.Multiplier
 					}
 				}

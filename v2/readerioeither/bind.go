@@ -44,7 +44,7 @@ import (
 func Do[R, E, S any](
 	empty S,
 ) ReaderIOEither[R, E, S] {
-	return G.Do[ReaderIOEither[R, E, S]](empty)
+	return Of[R, E](empty)
 }
 
 // Bind attaches the result of a computation to a context [S1] to produce a context [S2].

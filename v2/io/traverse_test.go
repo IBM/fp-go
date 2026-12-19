@@ -206,15 +206,15 @@ func TestSequenceIter(t *testing.T) {
 
 	// 	input := func(yield func(IO[int]) bool) {
 	// 		yield(func() int {
-	// 			executed = append(executed, 1)
+	// 			recordEffect(&executed, 1)
 	// 			return 10
 	// 		})
 	// 		yield(func() int {
-	// 			executed = append(executed, 2)
+	// 			recordEffect(&executed, 2)
 	// 			return 20
 	// 		})
 	// 		yield(func() int {
-	// 			executed = append(executed, 3)
+	// 			recordEffect(&executed, 3)
 	// 			return 30
 	// 		})
 	// 	}

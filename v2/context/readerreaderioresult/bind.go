@@ -107,12 +107,7 @@ func Bind[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return chain.Bind(
-		Chain[R, S1, S2],
-		Map[R, T, S2],
-		setter,
-		f,
-	)
+	return chain.Bind(Chain[R, S1, S2], Map[R, T, S2], setter, f)
 }
 
 // Let attaches a pure computation result to a context [S1] to produce a context [S2].
@@ -134,11 +129,7 @@ func Let[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[R, S1, S2] {
-	return functor.Let(
-		Map[R, S1, S2],
-		setter,
-		f,
-	)
+	return functor.Let(Map[R, S1, S2], setter, f)
 }
 
 // LetTo attaches a constant value to a context [S1] to produce a context [S2].
@@ -157,11 +148,7 @@ func LetTo[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[R, S1, S2] {
-	return functor.LetTo(
-		Map[R, S1, S2],
-		setter,
-		b,
-	)
+	return functor.LetTo(Map[R, S1, S2], setter, b)
 }
 
 // BindTo wraps a value of type T into a context S1 using the provided setter function.
@@ -178,10 +165,7 @@ func LetTo[R, S1, S2, T any](
 func BindTo[R, S1, T any](
 	setter func(T) S1,
 ) Operator[R, T, S1] {
-	return chain.BindTo(
-		Map[R, T, S1],
-		setter,
-	)
+	return chain.BindTo(Map[R, T, S1], setter)
 }
 
 // ApS applies a computation in parallel (applicative style) and attaches its result to the context.
@@ -201,12 +185,7 @@ func ApS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderReaderIOResult[R, T],
 ) Operator[R, S1, S2] {
-	return apply.ApS(
-		Ap[S2, R, T],
-		Map[R, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	return apply.ApS(Ap[S2, R, T], Map[R, S1, func(T) S2], setter, fa)
 }
 
 // ApSL is a lens-based version of [ApS] that uses a lens to focus on a specific field in the context.

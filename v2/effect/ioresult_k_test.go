@@ -33,7 +33,7 @@ import (
 func ioResultCounter(calls *int, err error) ioresult.Kleisli[int, int] {
 	return func(n int) IOResult[int] {
 		return func() Result[int] {
-			*calls++
+			countEffect(calls)
 			if err != nil {
 				return result.Left[int](err)
 			}

@@ -20,16 +20,11 @@ import (
 )
 
 type (
-	ioPointed[A any] struct{}
 	// IOPointed represents the pointed functor type class for IO.
 	// A pointed functor is a functor with the ability to lift a pure value
 	// into the functor context (Of operation).
 	IOPointed[A any] = pointed.Pointed[A, IO[A]]
 )
-
-func (o *ioPointed[A]) Of(a A) IO[A] {
-	return Of(a)
-}
 
 // Pointed returns an instance of the Pointed type class for IO.
 // This provides a structured way to access the Of operation for IO computations.
@@ -39,5 +34,5 @@ func (o *ioPointed[A]) Of(a A) IO[A] {
 //	p := io.Pointed[int]()
 //	result := p.Of(42)
 func Pointed[A any]() IOPointed[A] {
-	return &ioPointed[A]{}
+	return &ioMonad[A, A]{}
 }

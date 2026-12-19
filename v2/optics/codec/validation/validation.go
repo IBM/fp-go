@@ -9,13 +9,30 @@ import (
 	"github.com/IBM/fp-go/v2/either"
 )
 
-// Error implements the error interface for ValidationError.
-// Returns a generic error message indicating this is a validation error.
-// For detailed error information, use String() or Format() methods.
-
 // toError converts the validation error to the error interface
 func toError(v *ValidationError) error {
 	return v
+}
+
+// entryName returns the key of a context entry, falling back to its type name.
+func entryName(entry ContextEntry) string {
+	if entry.Key != "" {
+		return entry.Key
+	}
+	return entry.Type
+}
+
+// contextPath renders a validation context as a dot separated path.
+// It writes into a builder directly: joining a mapped slice allocates the intermediate slice.
+func contextPath(ctx Context) string {
+	var path strings.Builder
+	for i, entry := range ctx {
+		if i > 0 {
+			path.WriteString(".")
+		}
+		path.WriteString(entryName(entry))
+	}
+	return path.String()
 }
 
 // Error implements the error interface for ValidationError.
@@ -45,19 +62,8 @@ func (v *ValidationError) Format(s fmt.State, verb rune) {
 
 	// Build the context path
 	if len(v.Context) > 0 {
-		var path strings.Builder
-		for i, entry := range v.Context {
-			if i > 0 {
-				path.WriteString(".")
-			}
-			if entry.Key != "" {
-				path.WriteString(entry.Key)
-			} else {
-				path.WriteString(entry.Type)
-			}
-		}
 		result.WriteString("at ")
-		result.WriteString(path.String())
+		result.WriteString(contextPath(v.Context))
 		result.WriteString(": ")
 	}
 
@@ -99,18 +105,7 @@ func (v *ValidationError) LogValue() slog.Value {
 
 	// Add context path if available
 	if len(v.Context) > 0 {
-		var path strings.Builder
-		for i, entry := range v.Context {
-			if i > 0 {
-				path.WriteString(".")
-			}
-			if entry.Key != "" {
-				path.WriteString(entry.Key)
-			} else {
-				path.WriteString(entry.Type)
-			}
-		}
-		attrs = append(attrs, slog.String("path", path.String()))
+		attrs = append(attrs, slog.String("path", contextPath(v.Context)))
 	}
 
 	// Add cause if present
@@ -191,23 +186,12 @@ func (ve *validationErrors) String() string {
 // Supports verbs: %s, %v, %+v (with additional details).
 // The exact output format is not a stable contract and may change across versions.
 func (ve *validationErrors) Format(s fmt.State, verb rune) {
-	if len(ve.errors) == 0 {
-		fmt.Fprint(s, "ValidationErrors: no errors")
-		return
-	}
-
-	// For simple format, just show the count
-	if verb == 's' || (verb == 'v' && !s.Flag('+')) {
-		if len(ve.errors) == 1 {
-			fmt.Fprint(s, "ValidationErrors: 1 error")
-		} else {
-			fmt.Fprintf(s, "ValidationErrors: %d errors", len(ve.errors))
-		}
-		return
-	}
-
-	// Verbose format with all details
-	if s.Flag('+') && verb == 'v' {
+	switch {
+	case len(ve.errors) == 0 || verb == 's' || (verb == 'v' && !s.Flag('+')):
+		// For simple format, just show the count
+		fmt.Fprint(s, ve.Error())
+	case verb == 'v':
+		// Verbose format with all details
 		fmt.Fprintf(s, "ValidationErrors (%d):\n", len(ve.errors))
 		for i, err := range ve.errors {
 			fmt.Fprintf(s, "  [%d] ", i)
@@ -300,7 +284,7 @@ func FailureWithError[T any](value any, message string) Reader[error, Reader[Con
 // Success creates a successful validation result.
 // Returns a Right Either containing the validated value.
 func Success[T any](value T) Validation[T] {
-	return either.Of[Errors](value)
+	return Of(value)
 }
 
 // MakeValidationErrors converts a collection of validation errors into a single error.

@@ -44,3 +44,8 @@ func Exec(ctx context.Context, name string, args []string, in []byte) (EX.Comman
 	// return the outputs
 	return P.MakePair(stdOut.Bytes(), stdErr.Bytes()), err
 }
+
+// Command executes a command using [context.Background]
+func Command(name string, args []string, in []byte) (EX.CommandOutput, error) {
+	return Exec(context.Background(), name, args, in)
+}

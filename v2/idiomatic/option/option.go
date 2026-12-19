@@ -36,7 +36,6 @@ package option
 import (
 	"github.com/IBM/fp-go/v2/eq"
 	F "github.com/IBM/fp-go/v2/function"
-	P "github.com/IBM/fp-go/v2/predicate"
 )
 
 // FromPredicate returns a function that creates an Option based on a predicate.
@@ -67,7 +66,11 @@ func FromPredicate[A any](pred func(A) bool) Kleisli[A, A] {
 //
 //go:inline
 func FromZero[A comparable]() Kleisli[A, A] {
-	return FromPredicate(P.IsZero[A]())
+	// fused: one static closure instead of FromPredicate over predicate.IsZero
+	return func(a A) (A, bool) {
+		var zero A
+		return a, zero == a
+	}
 }
 
 // FromNonZero returns a function that creates an Option based on whether a value is non-zero.
@@ -81,7 +84,11 @@ func FromZero[A comparable]() Kleisli[A, A] {
 //
 //go:inline
 func FromNonZero[A comparable]() Kleisli[A, A] {
-	return FromPredicate(P.IsNonZero[A]())
+	// fused: one static closure instead of FromPredicate over predicate.IsNonZero
+	return func(a A) (A, bool) {
+		var zero A
+		return a, zero != a
+	}
 }
 
 // FromEq returns a function that creates an Option based on equality with a given value.
@@ -99,7 +106,13 @@ func FromNonZero[A comparable]() Kleisli[A, A] {
 //
 //go:inline
 func FromEq[A any](pred eq.Eq[A]) func(A) Kleisli[A, A] {
-	return F.Flow2(P.IsEqual(pred), FromPredicate[A])
+	// fused: one closure per value instead of Flow2 over predicate.IsEqual and FromPredicate
+	equals := pred.Equals
+	return func(a A) Kleisli[A, A] {
+		return func(b A) (A, bool) {
+			return b, equals(a, b)
+		}
+	}
 }
 
 // FromNillable converts a pointer to an Option.

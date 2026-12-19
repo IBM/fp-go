@@ -96,11 +96,7 @@ func MonadChainIOK[GEA ~func(E) GIOA, GEB ~func(E) GIOB, GIOA ~func() A, GIOB ~f
 }
 
 func ChainIOK[GEA ~func(E) GIOA, GEB ~func(E) GIOB, GIOA ~func() A, GIOB ~func() B, E, A, B any](f func(A) GIOB) func(GEA) GEB {
-	return FIO.ChainIOK(
-		Chain[GEA, GEB],
-		FromIO[GEB],
-		f,
-	)
+	return F.Bind2nd(MonadChainIOK[GEA, GEB, GIOA, GIOB, E, A, B], f)
 }
 
 func MonadChainFirstIOK[GEA ~func(E) GIOA, GEB ~func(E) GIOB, GIOA ~func() A, GIOB ~func() B, E, A, B any](ma GEA, f func(A) GIOB) GEA {
@@ -113,12 +109,7 @@ func MonadChainFirstIOK[GEA ~func(E) GIOA, GEB ~func(E) GIOB, GIOA ~func() A, GI
 }
 
 func ChainFirstIOK[GEA ~func(E) GIOA, GEB ~func(E) GIOB, GIOA ~func() A, GIOB ~func() B, E, A, B any](f func(A) GIOB) func(GEA) GEA {
-	return FIO.ChainFirstIOK(
-		Chain[GEA, GEA],
-		Map[GEB, GEA],
-		FromIO[GEB],
-		f,
-	)
+	return F.Bind2nd(MonadChainFirstIOK[GEA, GEB, GIOA, GIOB, E, A, B], f)
 }
 
 // Defer creates an IO by creating a brand new IO via a generator function, each time

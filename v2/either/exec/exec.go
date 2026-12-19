@@ -17,10 +17,7 @@
 package exec
 
 import (
-	"context"
-
 	E "github.com/IBM/fp-go/v2/either"
-	"github.com/IBM/fp-go/v2/exec"
 	F "github.com/IBM/fp-go/v2/function"
 	GE "github.com/IBM/fp-go/v2/internal/exec"
 )
@@ -42,9 +39,5 @@ var (
 	//
 	//	result := exec.Command("echo")( []string{"hello"})([]byte{})
 	//	// result is Right(CommandOutput{Stdout: "hello\n", ...})
-	Command = F.Curry3(command)
+	Command = F.Curry3(E.Eitherize3(GE.Command))
 )
-
-func command(name string, args []string, in []byte) E.Either[error, exec.CommandOutput] {
-	return E.TryCatchError(GE.Exec(context.Background(), name, args, in))
-}

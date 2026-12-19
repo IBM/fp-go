@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 
 	CR "github.com/IBM/fp-go/v2/context/reader"
@@ -580,7 +581,7 @@ func TestChainIOK(t *testing.T) {
 	t.Run("skips the IO on failure", func(t *testing.T) {
 		err := errors.New("upstream")
 		calls := 0
-		count := func(n int) io.IO[int] { return func() int { calls++; return n } }
+		count := func(n int) io.IO[int] { return func() int { countEffect(&calls); return n } }
 		res := MonadChainIOK(Left[testState, int](err), count)(state)(t.Context())()
 		assert.Equal(t, RES.Left[P.Pair[testState, int]](err), res)
 		assert.Equal(t, 0, calls)
@@ -599,4 +600,22 @@ func ExampleMonadChainIOK() {
 	m := MonadChainIOK(Of[testState](21), F.Flow2(N.Mul(2), io.Of[int]))
 	fmt.Println(RES.Unwrap(m(testState{counter: 1})(context.Background())()))
 	// Output: Pair[statereaderioresult.testState, int]({1}, 42) <nil>
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

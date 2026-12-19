@@ -44,9 +44,9 @@ func ExampleReverse() {
 		0,
 	)
 	reversed := monoid.Reverse(subMonoid)
-	fmt.Println(subMonoid.Concat(10, 3))  // 10 - 3
-	fmt.Println(reversed.Concat(10, 3))   // 3 - 10
-	fmt.Println(reversed.Empty())         // identity unchanged
+	fmt.Println(subMonoid.Concat(10, 3)) // 10 - 3
+	fmt.Println(reversed.Concat(10, 3))  // 3 - 10
+	fmt.Println(reversed.Empty())        // identity unchanged
 	// Output:
 	// 7
 	// -7
@@ -162,7 +162,7 @@ func ExampleAltMonoid() {
 
 	result1 := m.Concat(O.Some(1), O.Some(2))     // first wins
 	result2 := m.Concat(O.None[int](), O.Some(2)) // fall back to second
-	result3 := m.Concat(O.None[int](), m.Empty())  // both empty
+	result3 := m.Concat(O.None[int](), m.Empty()) // both empty
 
 	fmt.Println(getOrNeg1(result1))
 	fmt.Println(getOrNeg1(result2))
@@ -188,9 +188,9 @@ func ExampleAlternativeMonoid() {
 
 	getOrNeg1 := O.GetOrElse(lazy.Of(-1))
 
-	result1 := m.Concat(O.Some(5), O.Some(3))      // applicative: 5+3
-	result2 := m.Concat(O.None[int](), O.Some(3))  // alt fallback: Some(3)
-	result3 := m.Concat(O.Some(5), O.None[int]())  // alt fallback: Some(5)
+	result1 := m.Concat(O.Some(5), O.Some(3))     // applicative: 5+3
+	result2 := m.Concat(O.None[int](), O.Some(3)) // alt fallback: Some(3)
+	result3 := m.Concat(O.Some(5), O.None[int]()) // alt fallback: Some(5)
 
 	fmt.Println(getOrNeg1(result1))
 	fmt.Println(getOrNeg1(result2))

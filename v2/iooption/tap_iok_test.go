@@ -17,6 +17,7 @@ package iooption
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
@@ -29,7 +30,7 @@ func TestTapIOK(t *testing.T) {
 	t.Run("runs the side effect for Some and keeps the value", func(t *testing.T) {
 		var seen []int
 		record := func(n int) io.IO[string] {
-			return func() string { seen = append(seen, n); return "" }
+			return func() string { recordEffect(&seen, n); return "" }
 		}
 		assert.Equal(t, O.Some(1), TapIOK(record)(Some(1))())
 		assert.Equal(t, O.Some(2), MonadTapIOK(Some(2), record)())
@@ -38,7 +39,7 @@ func TestTapIOK(t *testing.T) {
 
 	t.Run("skips the side effect for None", func(t *testing.T) {
 		calls := 0
-		record := func(n int) io.IO[int] { return func() int { calls++; return n } }
+		record := func(n int) io.IO[int] { return func() int { countEffect(&calls); return n } }
 		assert.Equal(t, O.None[int](), TapIOK(record)(None[int]())())
 		assert.Equal(t, O.None[int](), MonadTapIOK(None[int](), record)())
 		assert.Equal(t, 0, calls)
@@ -57,4 +58,22 @@ func ExampleTapIOK() {
 func ExampleMonadTapIOK() {
 	fmt.Println(MonadTapIOK(None[int](), io.Printf[int]("log: %d\n"))())
 	// Output: None[int]
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

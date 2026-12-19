@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -22,15 +22,11 @@ import (
 )
 
 // MkdirAll create a sequence of directories, see [os.MkdirAll]
-//
-//go:inline
 func MkdirAll(path string, perm os.FileMode) IOResult[string] {
 	return file.MkdirAll(path, perm)
 }
 
 // Mkdir create a directory, see [os.Mkdir]
-//
-//go:inline
 func Mkdir(path string, perm os.FileMode) IOResult[string] {
 	return file.Mkdir(path, perm)
 }

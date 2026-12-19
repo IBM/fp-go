@@ -17,7 +17,7 @@ package generic
 
 import (
 	"maps"
-	"sort"
+	"slices"
 
 	F "github.com/IBM/fp-go/v2/function"
 	RAG "github.com/IBM/fp-go/v2/internal/array"
@@ -57,13 +57,21 @@ func Values[M ~map[K]V, GV ~[]V, K comparable, V any](r M) GV {
 }
 
 func KeysOrd[M ~map[K]V, GK ~[]K, K comparable, V any](o ord.Ord[K]) func(r M) GK {
+	cmp := func(a, b K) int {
+		return o.Compare(a, b)
+	}
 	return func(r M) GK {
 		// fast path
 		if len(r) == 0 {
 			return nil
 		}
-		// full implementation
-		return collectOrd[M, GK](o, r, F.First[K, V])
+		// fused: sorts the keys directly instead of sorted entries plus a projection
+		keys := make(GK, 0, len(r))
+		for k := range r {
+			keys = append(keys, k)
+		}
+		slices.SortFunc(keys, cmp)
+		return keys
 	}
 }
 
@@ -103,6 +111,17 @@ func reduceOrd[M ~map[K]V, K comparable, V, R any](o ord.Ord[K], r M, f func(K, 
 		current = f(pair.Head(t), current, pair.Tail(t))
 	}
 	// done
+	return current
+}
+
+// reduceOrdValues is reduceOrd for a reducer that ignores the key.
+func reduceOrdValues[M ~map[K]V, K comparable, V, R any](o ord.Ord[K], r M, f func(R, V) R, initial R) R {
+	// fused: calls f directly instead of through a key-ignoring adapter
+	entries := toEntriesOrd[M, []pair.Pair[K, V]](o, r)
+	current := initial
+	for _, t := range entries {
+		current = f(current, pair.Tail(t))
+	}
 	return current
 }
 
@@ -386,8 +405,10 @@ func toEntriesOrd[M ~map[K]V, GT ~[]pair.Pair[K, V], K comparable, V any](o ord.
 		entries[idx] = pair.MakePair(k, v)
 		idx++
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		return o.Compare(pair.Head(entries[i]), pair.Head(entries[j])) < 0
+	// slices.SortFunc runs the same algorithm as sort.Slice without the
+	// reflection based swapper
+	slices.SortFunc(entries, func(a, b pair.Pair[K, V]) int {
+		return o.Compare(pair.Head(a), pair.Head(b))
 	})
 	// final entries
 	return entries
@@ -516,11 +537,26 @@ func Singleton[M ~map[K]V, K comparable, V any](k K, v V) M {
 }
 
 func filterMapWithIndex[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](fa M, f func(K, V1) O.Option[V2]) N {
-	return G.ReduceWithIndex(fa, func(key K, n N, value V1) N {
-		return O.MonadFold(f(key, value), F.Constant(n), func(v V2) N {
-			return upsertAtReadWrite(n, key, v)
-		})
-	}, make(N))
+	// fused: one loop, no fold closures per entry; the result size is unknown,
+	// half the input bounds the over-allocation and needs at most one growth
+	result := make(N, len(fa)/2)
+	for k, v := range fa {
+		if b, ok := O.Unwrap(f(k, v)); ok {
+			result[k] = b
+		}
+	}
+	return result
+}
+
+func filterMap[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](fa M, f func(V1) O.Option[V2]) N {
+	// fused: one loop, calls f without a key-ignoring adapter; size hint as in filterMapWithIndex
+	result := make(N, len(fa)/2)
+	for k, v := range fa {
+		if b, ok := O.Unwrap(f(v)); ok {
+			result[k] = b
+		}
+	}
+	return result
 }
 
 func filterWithIndex[M ~map[K]V, K comparable, V any](fa M, f func(K, V) bool) M {
@@ -553,7 +589,9 @@ func FilterMapWithIndex[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](f fu
 
 // FilterMap creates a new map with only the elements for which the transformation function creates a Some
 func FilterMap[M ~map[K]V1, N ~map[K]V2, K comparable, V1, V2 any](f func(V1) O.Option[V2]) func(M) N {
-	return F.Bind2nd(filterMapWithIndex[M, N, K, V1, V2], F.Ignore1of2[K](f))
+	return func(fa M) N {
+		return filterMap[M, N](fa, f)
+	}
 }
 
 // Flatten converts a nested map into a regular map
@@ -607,7 +645,16 @@ func FoldMap[AS ~map[K]A, K comparable, A, B any](m Mo.Monoid[B]) func(func(A) B
 }
 
 func Fold[AS ~map[K]A, K comparable, A any](m Mo.Monoid[A]) func(AS) A {
-	return Reduce[AS](m.Concat, m.Empty())
+	// the empty element is computed once, when the fold is built
+	empty := m.Empty()
+	return func(r AS) A {
+		// fused: direct loop calling the monoid, no method value
+		current := empty
+		for _, a := range r {
+			current = m.Concat(current, a)
+		}
+		return current
+	}
 }
 
 func FoldMapWithIndex[AS ~map[K]A, K comparable, A, B any](m Mo.Monoid[B]) func(func(K, A) B) func(AS) B {
@@ -627,9 +674,10 @@ func ReduceOrdWithIndex[M ~map[K]V, K comparable, V, R any](o ord.Ord[K]) func(f
 }
 
 func ReduceOrd[M ~map[K]V, K comparable, V, R any](o ord.Ord[K]) func(func(R, V) R, R) func(M) R {
-	ro := ReduceOrdWithIndex[M, K, V, R](o)
 	return func(f func(R, V) R, initial R) func(M) R {
-		return ro(F.Ignore1of3[K](f), initial)
+		return func(m M) R {
+			return reduceOrdValues(o, m, f, initial)
+		}
 	}
 }
 

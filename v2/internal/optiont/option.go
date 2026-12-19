@@ -145,6 +145,28 @@ func Alt[LAZY ~func() HKTFA, A, HKTFA any](
 	return fchain(O.Fold(second, F.Flow2(O.Of[A], fof)))
 }
 
+// OrElse recovers from a None by running the lazily provided computation onNone, a Some is
+// passed through unchanged and onNone is not evaluated.
+//
+// Type Parameters:
+//   - A: The value type of the Option
+//   - HKTFA: The outer monad containing an Option[A]
+//
+// Parameters:
+//   - fchain: The curried Chain of the outer monad
+//   - fof: The Of of the outer monad
+//   - onNone: The computation used for None
+//
+// Returns:
+//   - func(HKTFA) HKTFA: An operator that replaces None with the result of onNone
+func OrElse[A, HKTFA any](
+	fchain func(func(O.Option[A]) HKTFA) func(HKTFA) HKTFA,
+	fof func(O.Option[A]) HKTFA,
+	onNone func() HKTFA) func(HKTFA) HKTFA {
+
+	return MatchE(fchain, onNone, F.Flow2(O.Of[A], fof))
+}
+
 func SomeF[A, HKTA, HKTEA any](fmap func(HKTA, func(A) O.Option[A]) HKTEA, fa HKTA) HKTEA {
 	return fmap(fa, O.Some[A])
 }

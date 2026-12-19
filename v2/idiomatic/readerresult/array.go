@@ -16,8 +16,8 @@
 package readerresult
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/array"
+	"github.com/IBM/fp-go/v2/idiomatic/result"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 )
 
 // TraverseArray applies a ReaderResult-returning function to each element of an array,
@@ -34,26 +34,16 @@ import (
 //
 //go:inline
 func TraverseArray[R, A, B any](f Kleisli[R, A, B]) Kleisli[R, []A, []B] {
-	return array.Traverse[[]A](
-		Of[R, []B],
-		Map[R, []B, func(B) []B],
-		Ap[[]B, R, B],
-
-		f,
-	)
+	return func(as []A) ReaderResult[R, []B] {
+		return MonadTraverseArray(as, f)
+	}
 }
 
 // For an empty input array the resulting array is nil, the canonical empty array.
 //
 //go:inline
 func MonadTraverseArray[R, A, B any](as []A, f Kleisli[R, A, B]) ReaderResult[R, []B] {
-	return array.MonadTraverse(
-		Of[R, []B],
-		Map[R, []B, func(B) []B],
-		Ap[[]B, R, B],
-		as,
-		f,
-	)
+	return sequenceArray(INTA.MonadMap[[]A, []ReaderResult[R, B]](as, f))
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the function also receives the element's index.
@@ -71,13 +61,9 @@ func MonadTraverseArray[R, A, B any](as []A, f Kleisli[R, A, B]) ReaderResult[R,
 //
 //go:inline
 func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderResult[R, B]) Kleisli[R, []A, []B] {
-	return array.TraverseWithIndex[[]A](
-		Of[R, []B],
-		Map[R, []B, func(B) []B],
-		Ap[[]B, R, B],
-
-		f,
-	)
+	return func(as []A) ReaderResult[R, []B] {
+		return sequenceArray(INTA.MonadMapWithIndex[[]A, []ReaderResult[R, B]](as, f))
+	}
 }
 
 // SequenceArray converts an array of ReaderResult values into a single ReaderResult of an array.
@@ -98,5 +84,25 @@ func TraverseArrayWithIndex[R, A, B any](f func(int, A) ReaderResult[R, B]) Klei
 //
 //go:inline
 func SequenceArray[R, A any](ma []ReaderResult[R, A]) ReaderResult[R, []A] {
-	return MonadTraverseArray(ma, F.Identity[ReaderResult[R, A]])
+	return sequenceArray(INTA.Clone(ma))
+}
+
+// sequenceArray runs the readers from left to right and stops at the first
+// error, like the sequential Ap fold it replaces; nil for an empty input.
+// fused: the Ap fold costs a Map and an Ap closure and append growth per element
+func sequenceArray[R, B any](fs []ReaderResult[R, B]) ReaderResult[R, []B] {
+	if len(fs) == 0 {
+		return func(R) ([]B, error) { return nil, nil }
+	}
+	return func(r R) ([]B, error) {
+		out := make([]B, len(fs))
+		for i, f := range fs {
+			b, err := f(r)
+			if err != nil {
+				return result.Left[[]B](err)
+			}
+			out[i] = b
+		}
+		return out, nil
+	}
 }

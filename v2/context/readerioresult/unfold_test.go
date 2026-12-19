@@ -152,7 +152,7 @@ func TestUnfold_CancelledContextMidSequence(t *testing.T) {
 func TestUnfold_EarlyTerminationByConsumer(t *testing.T) {
 	calls := 0
 	step := func(n int) ReaderIOResult[Option[Pair[int, int]]] {
-		calls++
+		countEffect(&calls)
 		return Of(option.Some(pair.MakePair(n+1, n)))
 	}
 

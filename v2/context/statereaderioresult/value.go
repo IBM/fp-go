@@ -19,17 +19,15 @@ import (
 	"time"
 
 	RIORES "github.com/IBM/fp-go/v2/context/readerioresult"
-	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/option"
+	"github.com/IBM/fp-go/v2/reader"
 )
 
 // fromContextOperator lifts a context-scoping operator of the underlying
 // ReaderIOResult into an Operator on StateReaderIOResult. The state is threaded
 // through unchanged; only the context seen by the computation is affected.
 func fromContextOperator[S, A any](op RIORES.Operator[Pair[S, A], Pair[S, A]]) Operator[S, A, A] {
-	return func(ma StateReaderIOResult[S, A]) StateReaderIOResult[S, A] {
-		return function.Flow2(ma, op)
-	}
+	return reader.Map[S](op)
 }
 
 // AskValue creates a StateReaderIOResult that reads a typed value stored in the context under key.

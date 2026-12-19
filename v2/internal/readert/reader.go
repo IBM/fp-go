@@ -16,7 +16,6 @@
 package readert
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/apply"
 	"github.com/IBM/fp-go/v2/internal/chain"
 	"github.com/IBM/fp-go/v2/internal/functor"
@@ -27,25 +26,60 @@ import (
 // here we implement the monadic operations using callbacks from
 // higher kinded types, as good a golang allows use to do this
 
+// MonadMap transforms the value of a ReaderT using the map operation of the lower monad.
 func MonadMap[GEA ~func(E) HKTA, GEB ~func(E) HKTB, E, A, B, HKTA, HKTB any](
 	fmap func(HKTA, func(A) B) HKTB,
 	fa GEA,
 	f func(A) B,
 ) GEB {
-	return R.MonadMap[GEA, GEB](fa, F.Bind2nd(fmap, f))
+	return MonadLift2[GEA, GEB](fmap, fa, f)
 }
 
+// Map is the curried version of MonadMap.
 func Map[GEA ~func(E) HKTA, GEB ~func(E) HKTB, E, A, B, HKTA, HKTB any](
 	fmap functor.MapType[A, B, HKTA, HKTB],
 	f func(A) B,
 ) func(GEA) GEB {
-	return F.Pipe2(
-		f,
-		fmap,
-		R.Map[GEA, GEB, E, HKTA, HKTB],
-	)
+	return Lift1[GEA, GEB](fmap(f))
 }
 
+// Lift1 applies a unary operation of the lower monad under the reader, for example a curried
+// operator of the lower monad. op is called when the environment is applied.
+func Lift1[GEA ~func(E) HKTA, GEB ~func(E) HKTB, E, HKTA, HKTB any](
+	op func(HKTA) HKTB,
+) func(GEA) GEB {
+	return func(ma GEA) GEB {
+		return func(r E) HKTB {
+			return op(ma(r))
+		}
+	}
+}
+
+// MonadLift2 applies a binary operation of the lower monad under the reader, with the value
+// computed for the environment as the first argument and x as the second. op is called when the
+// environment is applied, so ma(r) and op run in the same phase as a hand-written
+// func(r) { return op(ma(r), x) }.
+func MonadLift2[GEA ~func(E) HKTA, GEB ~func(E) HKTB, E, X, HKTA, HKTB any](
+	op func(HKTA, X) HKTB,
+	ma GEA,
+	x X,
+) GEB {
+	return func(r E) HKTB {
+		return op(ma(r), x)
+	}
+}
+
+// Lift2 is the curried version of MonadLift2.
+func Lift2[GEA ~func(E) HKTA, GEB ~func(E) HKTB, E, X, HKTA, HKTB any](
+	op func(HKTA, X) HKTB,
+	x X,
+) func(GEA) GEB {
+	return func(ma GEA) GEB {
+		return MonadLift2[GEA, GEB](op, ma, x)
+	}
+}
+
+// MonadChain sequences two ReaderT computations, both run with the same environment.
 func MonadChain[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any](
 	fchain chain.MonadChainType[A, HKTA, HKTB],
 	ma GEA,
@@ -58,6 +92,8 @@ func MonadChain[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any](
 	})
 }
 
+// MonadChainFirst sequences two ReaderT computations, both run with the same environment,
+// and keeps the value of the first one.
 func MonadChainFirst[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any](
 	fchain chain.MonadChainFirstType[A, HKTA, HKTB],
 	ma GEA,
@@ -70,6 +106,7 @@ func MonadChainFirst[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any]
 	})
 }
 
+// Chain is the curried version of MonadChain.
 func Chain[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any](
 	fchain chain.ChainType[A, HKTA, HKTB],
 	f func(A) GEB,
@@ -83,6 +120,7 @@ func Chain[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any](
 	}
 }
 
+// ChainFirst is the curried version of MonadChainFirst.
 func ChainFirst[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any](
 	fchain chain.ChainFirstType[A, HKTA, HKTB],
 	f func(A) GEB,
@@ -96,12 +134,16 @@ func ChainFirst[GEA ~func(E) HKTA, GEB ~func(E) HKTB, A, E, HKTA, HKTB any](
 	}
 }
 
+// MonadOf lifts a value into ReaderT, ignoring the environment.
 func MonadOf[GEA ~func(E) HKTA, E, A, HKTA any](fof pointed.OfType[A, HKTA], a A) GEA {
 	return R.MakeReader(func(_ E) HKTA {
 		return fof(a)
 	})
 }
 
+// MonadAp applies the function produced by fab to the value produced by fa, both run with
+// the same environment. The reader fab is evaluated before fa.
+//
 // HKTFAB = HKT[func(A)B]
 func MonadAp[GEA ~func(E) HKTA, GEB ~func(E) HKTB, GEFAB ~func(E) HKTFAB, E, A, HKTA, HKTB, HKTFAB any](fap func(HKTFAB, HKTA) HKTB, fab GEFAB, fa GEA) GEB {
 	return R.MakeReader(func(r E) HKTB {
@@ -109,6 +151,7 @@ func MonadAp[GEA ~func(E) HKTA, GEB ~func(E) HKTB, GEFAB ~func(E) HKTFAB, E, A, 
 	})
 }
 
+// Ap is the curried version of MonadAp. The reader fa is evaluated before fab.
 func Ap[GEA ~func(E) HKTA, GEB ~func(E) HKTB, GEFAB ~func(E) HKTFAB, E, A, HKTA, HKTB, HKTFAB any](
 	fap apply.ApType[HKTA, HKTB, HKTFAB],
 	fa GEA) func(GEFAB) GEB {
@@ -119,12 +162,44 @@ func Ap[GEA ~func(E) HKTA, GEB ~func(E) HKTB, GEFAB ~func(E) HKTFAB, E, A, HKTA,
 	}
 }
 
-func MonadFromReader[GA ~func(E) A, GEA ~func(E) HKTA, E, A, HKTA any](
-	fof pointed.OfType[A, HKTA], ma GA) GEA {
-	return R.MakeReader(F.Flow2(ma, fof))
+// MonadAlt runs first and, if the lower monad falls back to its alternative, the lazily
+// created second computation, both with the same environment. The second computation is
+// only created when falt evaluates its lazy argument.
+func MonadAlt[LAZY ~func() GEA, GEA ~func(E) HKTA, E, HKTA any](
+	falt func(HKTA, func() HKTA) HKTA,
+	first GEA,
+	second LAZY,
+) GEA {
+	return func(r E) HKTA {
+		return falt(first(r), func() HKTA {
+			return second()(r)
+		})
+	}
 }
 
+// Alt is the curried version of MonadAlt.
+func Alt[LAZY ~func() GEA, GEA ~func(E) HKTA, E, HKTA any](
+	falt func(HKTA, func() HKTA) HKTA,
+	second LAZY,
+) func(GEA) GEA {
+	// direct closure instead of F.Bind13of3, which builds an extra closure per call
+	return func(first GEA) GEA {
+		return MonadAlt(falt, first, second)
+	}
+}
+
+// MonadFromReader lifts a Reader into ReaderT using the of operation of the lower monad.
+func MonadFromReader[GA ~func(E) A, GEA ~func(E) HKTA, E, A, HKTA any](
+	fof pointed.OfType[A, HKTA], ma GA) GEA {
+	return func(r E) HKTA {
+		return fof(ma(r))
+	}
+}
+
+// FromReader is the curried version of MonadFromReader.
 func FromReader[GA ~func(E) A, GEA ~func(E) HKTA, E, A, HKTA any](
 	fof pointed.OfType[A, HKTA]) func(ma GA) GEA {
-	return F.Bind1st(MonadFromReader[GA, GEA, E, A, HKTA], fof)
+	return func(ma GA) GEA {
+		return MonadFromReader[GA, GEA](fof, ma)
+	}
 }

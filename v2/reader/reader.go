@@ -18,7 +18,6 @@ package reader
 import (
 	"github.com/IBM/fp-go/v2/function"
 	I "github.com/IBM/fp-go/v2/identity"
-	"github.com/IBM/fp-go/v2/internal/functor"
 	T "github.com/IBM/fp-go/v2/tuple"
 )
 
@@ -118,7 +117,9 @@ func AsksReader[R, A any](f Kleisli[R, R, A]) Reader[R, A] {
 //
 //go:inline
 func MonadMap[E, A, B any](fa Reader[E, A], f func(A) B) Reader[E, B] {
-	return function.Flow2(fa, f)
+	return func(e E) B {
+		return f(fa(e))
+	}
 }
 
 // MonadMapTo creates a new Reader that completely ignores the first Reader and returns a constant value.
@@ -168,7 +169,9 @@ func MonadMapTo[E, A, B any](_ Reader[E, A], b B) Reader[E, B] {
 //
 //go:inline
 func Map[E, A, B any](f func(A) B) Operator[E, A, B] {
-	return function.Bind2nd(MonadMap[E, A, B], f)
+	return func(fa Reader[E, A]) Reader[E, B] {
+		return MonadMap(fa, f)
+	}
 }
 
 // MapTo creates an operator that completely ignores any Reader and returns a constant value.
@@ -244,7 +247,9 @@ func MonadAp[B, R, A any](fab Reader[R, func(A) B], fa Reader[R, A]) Reader[R, B
 //	getSum := reader.Ap(getY)(getX)
 //	sum := getSum(Config{X: 3, Y: 4}) // 7
 func Ap[B, R, A any](fa Reader[R, A]) Operator[R, func(A) B, B] {
-	return function.Bind2nd(MonadAp[B, R, A], fa)
+	return func(fab Reader[R, func(A) B]) Reader[R, B] {
+		return MonadAp(fab, fa)
+	}
 }
 
 // Of lifts a pure value into the Reader context.
@@ -257,7 +262,8 @@ func Ap[B, R, A any](fa Reader[R, A]) Operator[R, func(A) B, B] {
 //	r := reader.Of[Config]("constant value")
 //	result := r(Config{Host: "any"}) // "constant value"
 func Of[R, A any](a A) Reader[R, A] {
-	return function.Constant1[R](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) A { return a }
 }
 
 // OfLazy converts a lazy computation into a Reader that ignores its environment.
@@ -363,7 +369,9 @@ func MonadChain[R, A, B any](ma Reader[R, A], f Kleisli[R, A, B]) Reader[R, B] {
 //	r := reader.Chain(getUserName)(getUser)
 //	name := r(Config{UserId: 42}) // "User42"
 func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
-	return function.Bind2nd(MonadChain[R, A, B], f)
+	return func(ma Reader[R, A]) Reader[R, B] {
+		return MonadChain(ma, f)
+	}
 }
 
 // MonadChainTo completely ignores the first Reader and returns the second Reader.
@@ -586,7 +594,10 @@ func Read[A, E any](e E) func(Reader[E, A]) A {
 //
 //go:inline
 func MonadFlap[R, B, A any](fab Reader[R, func(A) B], a A) Reader[R, B] {
-	return functor.MonadFlap(MonadMap[R, func(A) B, B], fab, a)
+	// fused: functor.MonadFlap builds a second closure
+	return func(r R) B {
+		return fab(r)(a)
+	}
 }
 
 // Flap takes a value and returns a function that applies a Reader containing a function to that value.
@@ -604,5 +615,7 @@ func MonadFlap[R, B, A any](fab Reader[R, func(A) B], a A) Reader[R, B] {
 //
 //go:inline
 func Flap[R, B, A any](a A) Operator[R, func(A) B, B] {
-	return functor.Flap(Map[R, func(A) B, B], a)
+	return func(fab Reader[R, func(A) B]) Reader[R, B] {
+		return MonadFlap(fab, a)
+	}
 }

@@ -80,12 +80,23 @@ func TestTestClock_Success(t *testing.T) {
 		a := &timer{when: start.Add(time.Second), seq: 2}
 		b := &timer{when: start.Add(time.Second), seq: 1}
 		e := &timer{when: start, seq: 3}
-		due, rest := splitDue([]*timer{a, b, e}, start.Add(time.Second))
-		assert.Empty(t, rest)
 		assert.Equal(t, -1, compareTimers(e, b))
 		assert.Equal(t, -1, compareTimers(b, a))
 		assert.Equal(t, 1, compareTimers(a, b))
-		assert.Len(t, due, 3)
+		assert.Equal(t, 1, compareTimers(a, e))
+	})
+
+	t.Run("only due timers fire, the others stay pending in order", func(t *testing.T) {
+		c := New(start)
+		late, _ := c.After(3 * time.Second)
+		due, _ := c.After(time.Second)
+		later, _ := c.After(4 * time.Second)
+		c.Advance(2 * time.Second)
+		assert.Equal(t, start.Add(time.Second), <-due)
+		assert.False(t, fired(late))
+		assert.False(t, fired(later))
+		assert.Equal(t, []time.Time{start.Add(3 * time.Second), start.Add(4 * time.Second)},
+			[]time.Time{c.pending[0].when, c.pending[1].when})
 	})
 }
 

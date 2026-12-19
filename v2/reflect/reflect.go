@@ -28,19 +28,21 @@ import (
 	F "github.com/IBM/fp-go/v2/function"
 )
 
-func MonadReduceWithIndex[A any](val R.Value, f func(int, A, R.Value) A, initial A) A {
-
-	kind := val.Kind()
-
-	// Check if it supports Len() and Index()
-	if kind != R.Slice && kind != R.Array && kind != R.String {
-		// Not a sequential iterable, return initial
-		return initial
+// length returns the number of elements of a slice, array or string and 0 for any
+// other kind, since only those kinds support Len() and Index()
+func length(val R.Value) int {
+	switch val.Kind() {
+	case R.Slice, R.Array, R.String:
+		return val.Len()
 	}
+	return 0
+}
 
-	count := val.Len()
+// MonadReduceWithIndex is the non-curried version of ReduceWithIndex. It returns initial
+// if val is empty or not a slice, array or string.
+func MonadReduceWithIndex[A any](val R.Value, f func(int, A, R.Value) A, initial A) A {
 	current := initial
-	for i := range count {
+	for i := range length(val) {
 		current = f(i, current, val.Index(i))
 	}
 	return current
@@ -69,9 +71,7 @@ func MonadReduceWithIndex[A any](val R.Value, f func(int, A, R.Value) A, initial
 //	result := sumWithIndex(reflect.ValueOf([]int{10, 20, 30}))
 //	// result = 0 + (0+10) + (1+20) + (2+30) = 63
 func ReduceWithIndex[A any](f func(int, A, R.Value) A, initial A) func(R.Value) A {
-	return func(val R.Value) A {
-		return MonadReduceWithIndex(val, f, initial)
-	}
+	return F.Bind23of3(MonadReduceWithIndex[A])(f, initial)
 }
 
 // Reduce applies a reducer function to each element of a reflect.Value (representing a slice or array),
@@ -124,16 +124,7 @@ func Reduce[A any](f func(A, R.Value) A, initial A) func(R.Value) A {
 //	})
 //	// result = []string{"[0]=10", "[1]=20", "[2]=30"}
 func MonadMapWithIndex[A any](val R.Value, f func(int, R.Value) A) []A {
-
-	kind := val.Kind()
-
-	// Check if it supports Len() and Index()
-	if kind != R.Slice && kind != R.Array && kind != R.String {
-		// Not a sequential iterable, return initial
-		return array.Empty[A]()
-	}
-
-	l := val.Len()
+	l := length(val)
 	if l == 0 {
 		return array.Empty[A]()
 	}

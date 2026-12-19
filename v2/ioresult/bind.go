@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -16,8 +16,8 @@
 package ioresult
 
 import (
-	"github.com/IBM/fp-go/v2/ioeither"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	"github.com/IBM/fp-go/v2/ioeither"
 )
 
 // Do creates an empty context of type [S] to be used with the [Bind] operation.
@@ -30,8 +30,6 @@ import (
 //	    Posts []Post
 //	}
 //	result := ioeither.Do[error](State{})
-//
-//go:inline
 func Do[S any](
 	empty S,
 ) IOResult[S] {
@@ -75,8 +73,6 @@ func Do[S any](
 //	        },
 //	    ),
 //	)
-//
-//go:inline
 func Bind[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[S1, T],
@@ -85,8 +81,6 @@ func Bind[S1, S2, T any](
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
-//
-//go:inline
 func Let[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
@@ -95,8 +89,6 @@ func Let[S1, S2, T any](
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
-//
-//go:inline
 func LetTo[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
@@ -105,8 +97,6 @@ func LetTo[S1, S2, T any](
 }
 
 // BindTo initializes a new state [S1] from a value [T]
-//
-//go:inline
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) Operator[T, S1] {
@@ -146,8 +136,6 @@ func BindTo[S1, T any](
 //	        getPosts,
 //	    ),
 //	)
-//
-//go:inline
 func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa IOResult[T],
@@ -178,8 +166,6 @@ func ApS[S1, S2, T any](
 //	    ioeither.Of[error](Config{Host: "localhost"}),
 //	    ioeither.ApSL(portLens, ioeither.Of[error](8080)),
 //	)
-//
-//go:inline
 func ApSL[S, T any](
 	lens L.Lens[S, T],
 	fa IOResult[T],
@@ -219,8 +205,6 @@ func ApSL[S, T any](
 //	    ioeither.Of[error](Counter{Value: 42}),
 //	    ioeither.BindL(valueLens, increment),
 //	)
-//
-//go:inline
 func BindL[S, T any](
 	lens L.Lens[S, T],
 	f Kleisli[T, T],
@@ -253,8 +237,6 @@ func BindL[S, T any](
 //	    ioeither.Of[error](Counter{Value: 21}),
 //	    ioeither.LetL(valueLens, double),
 //	)
-//
-//go:inline
 func LetL[S, T any](
 	lens L.Lens[S, T],
 	f Endomorphism[T],
@@ -267,7 +249,7 @@ func LetL[S, T any](
 // optics to set nested fields to specific values.
 //
 // The lens parameter provides the setter for a field within the structure S.
-// Unlike LetL which transforms the current valuLetToL simply replaces it with
+// Unlike LetL which transforms the current value, LetToL simply replaces it with
 // the provided constant value b.
 //
 // Example:
@@ -283,11 +265,9 @@ func LetL[S, T any](
 //	)
 //
 //	result := F.Pipe1(
-//	    ioeither.Of[error](Config{Debug: truTimeout: 30}),
+//	    ioeither.Of[error](Config{Debug: true, Timeout: 30}),
 //	    ioeither.LetToL(debugLens, false),
 //	)
-//
-//go:inline
 func LetToL[S, T any](
 	lens L.Lens[S, T],
 	b T,

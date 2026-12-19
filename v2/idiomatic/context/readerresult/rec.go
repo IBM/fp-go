@@ -97,6 +97,7 @@ import (
 //
 //go:inline
 func TailRec[A, B any](f Kleisli[A, Trampoline[A, B]]) Kleisli[A, B] {
+	// direct loop: delegating to context/readerresult.TailRec converts every step and allocates per step
 	return func(a A) ReaderResult[B] {
 		initialReader := f(a)
 		return func(ctx context.Context) (B, error) {

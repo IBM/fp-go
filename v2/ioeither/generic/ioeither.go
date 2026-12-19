@@ -38,12 +38,12 @@ func MakeIO[GA ~func() either.Either[E, A], E, A any](f GA) GA {
 
 // Deprecated:
 func Left[GA ~func() either.Either[E, A], E, A any](l E) GA {
-	return MakeIO(eithert.Left(IO.MonadOf[GA, either.Either[E, A]], l))
+	return eithert.Left(IO.MonadOf[GA, either.Either[E, A]], l)
 }
 
 // Deprecated:
 func Right[GA ~func() either.Either[E, A], E, A any](r A) GA {
-	return MakeIO(eithert.Right(IO.MonadOf[GA, either.Either[E, A]], r))
+	return eithert.Right(IO.MonadOf[GA, either.Either[E, A]], r)
 }
 
 // Deprecated:
@@ -58,12 +58,12 @@ func MonadOf[GA ~func() either.Either[E, A], E, A any](r A) GA {
 
 // Deprecated:
 func LeftIO[GA ~func() either.Either[E, A], GE ~func() E, E, A any](ml GE) GA {
-	return MakeIO(eithert.LeftF(IO.MonadMap[GE, GA, E, either.Either[E, A]], ml))
+	return eithert.LeftF(IO.MonadMap[GE, GA, E, either.Either[E, A]], ml)
 }
 
 // Deprecated:
 func RightIO[GA ~func() either.Either[E, A], GR ~func() A, E, A any](mr GR) GA {
-	return MakeIO(eithert.RightF(IO.MonadMap[GR, GA, A, either.Either[E, A]], mr))
+	return eithert.RightF(IO.MonadMap[GR, GA, A, either.Either[E, A]], mr)
 }
 
 func FromEither[GA ~func() either.Either[E, A], E, A any](e either.Either[E, A]) GA {
@@ -228,9 +228,9 @@ func TryCatch[GA ~func() either.Either[E, A], E, A any](f func() (A, error), onT
 
 // Deprecated:
 func TryCatchError[GA ~func() either.Either[error, A], A any](f func() (A, error)) GA {
-	return MakeIO(func() either.Either[error, A] {
+	return func() either.Either[error, A] {
 		return either.TryCatchError(f())
-	})
+	}
 }
 
 // Memoize computes the value of the provided IO monad lazily but exactly once
@@ -425,10 +425,7 @@ func Flap[GEAB ~func() either.Either[E, func(A) B], GEB ~func() either.Either[E,
 
 // Deprecated:
 func ToIOOption[GA ~func() O.Option[A], GEA ~func() either.Either[E, A], E, A any](ioe GEA) GA {
-	return F.Pipe1(
-		ioe,
-		IO.Map[GEA, GA](either.ToOption[E, A]),
-	)
+	return IO.MonadMap[GEA, GA](ioe, either.ToOption[E, A])
 }
 
 // Deprecated:

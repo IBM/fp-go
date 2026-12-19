@@ -173,7 +173,7 @@ func TestFromIO_Integration(t *testing.T) {
 	t.Run("multiple iterations execute IO multiple times", func(t *testing.T) {
 		counter := 0
 		io := func() int {
-			counter++
+			countEffect(&counter)
 			return counter
 		}
 		seq := FromIO(io)
@@ -318,7 +318,7 @@ func TestFromLazy_Integration(t *testing.T) {
 	t.Run("multiple iterations execute lazy computation multiple times", func(t *testing.T) {
 		counter := 0
 		lazy := func() int {
-			counter++
+			countEffect(&counter)
 			return counter * 10
 		}
 		seq := FromLazy(lazy)
@@ -884,7 +884,7 @@ func TestLazyEvaluation(t *testing.T) {
 	// Iterate only first 2 elements
 	count := 0
 	for range mapped {
-		count++
+		countEffect(&count)
 		if count == 2 {
 			break
 		}
@@ -1337,7 +1337,7 @@ func ExampleSkip_more_than_available() {
 
 	count := 0
 	for range skipped {
-		count++
+		countEffect(&count)
 	}
 	fmt.Printf("Count: %d\n", count)
 	// Output: Count: 0
@@ -1555,7 +1555,7 @@ func TestCollect_Integration(t *testing.T) {
 	t.Run("works with FromIO", func(t *testing.T) {
 		counter := 0
 		io := func() int {
-			counter++
+			countEffect(&counter)
 			return counter * 10
 		}
 		seq := FromIO(io)
@@ -1674,7 +1674,7 @@ func TestMonadChainFirst(t *testing.T) {
 		var seen []int
 		seq := From(10, 20, 30)
 		result := MonadChainFirst(seq, func(x int) Seq[int] {
-			seen = append(seen, x)
+			recordEffect(&seen, x)
 			return Of(x * 2)
 		})
 		toSlice(result)
@@ -1696,7 +1696,7 @@ func TestChainFirst(t *testing.T) {
 	t.Run("returns original elements unchanged", func(t *testing.T) {
 		var seen []int
 		op := ChainFirst(func(x int) Seq[int] {
-			seen = append(seen, x)
+			recordEffect(&seen, x)
 			return Of(0)
 		})
 		result := op(From(1, 2, 3))
@@ -1738,7 +1738,7 @@ func TestMonadChainFirstIOK(t *testing.T) {
 		ioF := func(x int) func() string {
 			return func() string {
 				mu.Lock()
-				executed = append(executed, x)
+				recordEffect(&executed, x)
 				mu.Unlock()
 				return fmt.Sprintf("log-%d", x)
 			}
@@ -1771,7 +1771,7 @@ func TestChainFirstIOK(t *testing.T) {
 		op := ChainFirstIOK(func(x int) func() int {
 			return func() int {
 				mu.Lock()
-				seen = append(seen, x)
+				recordEffect(&seen, x)
 				mu.Unlock()
 				return x * 2
 			}

@@ -88,12 +88,7 @@ func Bind[GRS1 ~func(R) GS1, GRS2 ~func(R) GS2, GRT ~func(R) GT, GS1 ~func() eit
 	setter func(T) func(S1) S2,
 	f func(S1) GRT,
 ) func(GRS1) GRS2 {
-	return C.Bind(
-		Chain[GRS1, GRS2, GS1, GS2, R, E, S1, S2],
-		Map[GRT, GRS2, GT, GS2, R, E, T, S2],
-		setter,
-		f,
-	)
+	return C.Bind(Chain[GRS1, GRS2, GS1, GS2, R, E, S1, S2], Map[GRT, GRS2, GT, GS2, R, E, T, S2], setter, f)
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
@@ -101,11 +96,7 @@ func Let[GRS1 ~func(R) GS1, GRS2 ~func(R) GS2, GS1 ~func() either.Either[E, S1],
 	key func(T) func(S1) S2,
 	f func(S1) T,
 ) func(GRS1) GRS2 {
-	return F.Let(
-		Map[GRS1, GRS2, GS1, GS2, R, E, S1, S2],
-		key,
-		f,
-	)
+	return F.Let(Map[GRS1, GRS2, GS1, GS2, R, E, S1, S2], key, f)
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
@@ -113,21 +104,14 @@ func LetTo[GRS1 ~func(R) GS1, GRS2 ~func(R) GS2, GS1 ~func() either.Either[E, S1
 	key func(B) func(S1) S2,
 	b B,
 ) func(GRS1) GRS2 {
-	return F.LetTo(
-		Map[GRS1, GRS2, GS1, GS2, R, E, S1, S2],
-		key,
-		b,
-	)
+	return F.LetTo(Map[GRS1, GRS2, GS1, GS2, R, E, S1, S2], key, b)
 }
 
 // BindTo initializes a new state [S1] from a value [T]
 func BindTo[GRS1 ~func(R) GS1, GRT ~func(R) GT, GS1 ~func() either.Either[E, S1], GT ~func() either.Either[E, T], R, E, S1, T any](
 	setter func(T) S1,
 ) func(GRT) GRS1 {
-	return C.BindTo(
-		Map[GRT, GRS1, GT, GS1, R, E, T, S1],
-		setter,
-	)
+	return C.BindTo(Map[GRT, GRS1, GT, GS1, R, E, T, S1], setter)
 }
 
 // ApS attaches a value to a context [S1] to produce a context [S2] by considering
@@ -175,10 +159,5 @@ func ApS[GRTS1 ~func(R) GTS1, GRS1 ~func(R) GS1, GRS2 ~func(R) GS2, GRT ~func(R)
 	setter func(T) func(S1) S2,
 	fa GRT,
 ) func(GRS1) GRS2 {
-	return A.ApS(
-		Ap[GRT, GRS2, GRTS1, GT, GS2, GTS1, R, E, T, S2],
-		Map[GRS1, GRTS1, GS1, GTS1, R, E, S1, func(T) S2],
-		setter,
-		fa,
-	)
+	return A.ApS(Ap[GRT, GRS2, GRTS1, GT, GS2, GTS1, R, E, T, S2], Map[GRS1, GRTS1, GS1, GTS1, R, E, S1, func(T) S2], setter, fa)
 }

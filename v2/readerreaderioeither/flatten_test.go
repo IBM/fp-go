@@ -30,7 +30,7 @@ import (
 func TestFlattenIO_Success(t *testing.T) {
 	t.Run("runs the produced IO", func(t *testing.T) {
 		calls := 0
-		m := FlattenIO(Of[exCfg, exReq, string](IO[int](func() int { calls++; return 42 })))
+		m := FlattenIO(Of[exCfg, exReq, string](IO[int](func() int { countEffect(&calls); return 42 })))
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, E.Right[string](42), exRun(m))
 		assert.Equal(t, 1, calls)

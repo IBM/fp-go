@@ -16,7 +16,10 @@
 package readerresult
 
 import (
+	"context"
+
 	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/readereither"
 	G "github.com/IBM/fp-go/v2/readereither/generic"
 )
 
@@ -35,7 +38,7 @@ import (
 func Do[S any](
 	empty S,
 ) ReaderResult[S] {
-	return G.Do[ReaderResult[S]](empty)
+	return readereither.Do[context.Context, error](empty)
 }
 
 // Bind attaches the result of an EFFECTFUL computation to a context [S1] to produce a context [S2].
@@ -95,7 +98,7 @@ func Bind[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[S1, T],
 ) Kleisli[ReaderResult[S1], S2] {
-	return G.Bind[ReaderResult[S1], ReaderResult[S2]](setter, F.Flow2(f, WithContext))
+	return G.Bind[ReaderResult[S1], ReaderResult[S2]](setter, WithContextK(f))
 }
 
 // Let attaches the result of a PURE computation to a context [S1] to produce a context [S2].
@@ -291,7 +294,7 @@ func BindL[S, T any](
 	lens Lens[S, T],
 	f Kleisli[T, T],
 ) Kleisli[ReaderResult[S], S] {
-	return Bind(lens.Set, F.Flow2(lens.Get, F.Flow2(f, WithContext)))
+	return Bind(lens.Set, F.Flow2(lens.Get, f))
 }
 
 // LetL is a variant of Let that uses a lens to focus on a specific field in the state.

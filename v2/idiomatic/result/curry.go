@@ -87,9 +87,7 @@ func Curry4[T1, T2, T3, T4, R any](f func(T1, T2, T3, T4) (R, error)) func(T1) f
 //	uncurried := either.Uncurry0(curried)
 //	result, err := uncurried() // "value", nil
 func Uncurry0[R any](f func() (R, error)) func() (R, error) {
-	return func() (R, error) {
-		return f()
-	}
+	return f
 }
 
 // Uncurry1 converts a function returning (R, error) back to Go's (R, error) style.
@@ -100,9 +98,7 @@ func Uncurry0[R any](f func() (R, error)) func() (R, error) {
 //	uncurried := either.Uncurry1(curried)
 //	result, err := uncurried(42) // "42", nil
 func Uncurry1[T1, R any](f func(T1) (R, error)) func(T1) (R, error) {
-	return func(t1 T1) (R, error) {
-		return f(t1)
-	}
+	return f
 }
 
 // Uncurry2 converts a curried function returning (R, error) back to Go's (R, error) style.

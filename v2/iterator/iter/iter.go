@@ -226,7 +226,9 @@ func MonadMap[A, B any](as Seq[A], f func(A) B) Seq[B] {
 //
 //go:inline
 func Map[A, B any](f func(A) B) Operator[A, B] {
-	return F.Bind2nd(MonadMap[A, B], f)
+	return func(as Seq[A]) Seq[B] {
+		return MonadMap(as, f)
+	}
 }
 
 // MonadMapWithIndex transforms each element in a sequence using a function that also receives the element's index.
@@ -264,7 +266,9 @@ func MonadMapWithIndex[A, B any](as Seq[A], f func(int, A) B) Seq[B] {
 //
 //go:inline
 func MapWithIndex[A, B any](f func(int, A) B) Operator[A, B] {
-	return F.Bind2nd(MonadMapWithIndex[A, B], f)
+	return func(as Seq[A]) Seq[B] {
+		return MonadMapWithIndex(as, f)
+	}
 }
 
 // MonadMapWithKey transforms values in a key-value sequence using a function that receives both key and value.
@@ -296,7 +300,9 @@ func MonadMapWithKey[K, A, B any](as Seq2[K, A], f func(K, A) B) Seq2[K, B] {
 //
 //go:inline
 func MapWithKey[K, A, B any](f func(K, A) B) Operator2[K, A, B] {
-	return F.Bind2nd(MonadMapWithKey[K, A, B], f)
+	return func(as Seq2[K, A]) Seq2[K, B] {
+		return MonadMapWithKey(as, f)
+	}
 }
 
 // MonadFilter returns a sequence containing only elements that satisfy the predicate.
@@ -338,7 +344,9 @@ func MonadFilter[A any](as Seq[A], pred func(A) bool) Seq[A] {
 //
 //go:inline
 func Filter[A any](pred func(A) bool) Operator[A, A] {
-	return F.Bind2nd(MonadFilter[A], pred)
+	return func(as Seq[A]) Seq[A] {
+		return MonadFilter(as, pred)
+	}
 }
 
 // MonadFilterWithIndex filters elements using a predicate that also receives the element's index.
@@ -374,7 +382,9 @@ func MonadFilterWithIndex[A any](as Seq[A], pred func(int, A) bool) Seq[A] {
 //
 //go:inline
 func FilterWithIndex[A any](pred func(int, A) bool) Operator[A, A] {
-	return F.Bind2nd(MonadFilterWithIndex[A], pred)
+	return func(as Seq[A]) Seq[A] {
+		return MonadFilterWithIndex(as, pred)
+	}
 }
 
 // MonadFilterWithKey filters key-value pairs using a predicate that receives both key and value.
@@ -408,7 +418,9 @@ func MonadFilterWithKey[K, A any](as Seq2[K, A], pred func(K, A) bool) Seq2[K, A
 //
 //go:inline
 func FilterWithKey[K, A any](pred func(K, A) bool) Operator2[K, A, A] {
-	return F.Bind2nd(MonadFilterWithKey[K, A], pred)
+	return func(as Seq2[K, A]) Seq2[K, A] {
+		return MonadFilterWithKey(as, pred)
+	}
 }
 
 // MonadFilterMap applies a function that returns an Option to each element,
@@ -459,7 +471,9 @@ func MonadFilterMap[A, B any](as Seq[A], f option.Kleisli[A, B]) Seq[B] {
 //
 //go:inline
 func FilterMap[A, B any](f option.Kleisli[A, B]) Operator[A, B] {
-	return F.Bind2nd(MonadFilterMap[A, B], f)
+	return func(as Seq[A]) Seq[B] {
+		return MonadFilterMap(as, f)
+	}
 }
 
 // MonadFilterMapWithIndex applies a function with index that returns an Option,
@@ -506,7 +520,9 @@ func MonadFilterMapWithIndex[A, B any](as Seq[A], f func(int, A) Option[B]) Seq[
 //
 //go:inline
 func FilterMapWithIndex[A, B any](f func(int, A) Option[B]) Operator[A, B] {
-	return F.Bind2nd(MonadFilterMapWithIndex[A, B], f)
+	return func(as Seq[A]) Seq[B] {
+		return MonadFilterMapWithIndex(as, f)
+	}
 }
 
 // MonadFilterMapWithKey applies a function with key that returns an Option to key-value pairs,
@@ -551,7 +567,9 @@ func MonadFilterMapWithKey[K, A, B any](as Seq2[K, A], f func(K, A) Option[B]) S
 //
 //go:inline
 func FilterMapWithKey[K, A, B any](f func(K, A) Option[B]) Operator2[K, A, B] {
-	return F.Bind2nd(MonadFilterMapWithKey[K, A, B], f)
+	return func(as Seq2[K, A]) Seq2[K, B] {
+		return MonadFilterMapWithKey(as, f)
+	}
 }
 
 // MonadChain maps f over as and flattens the results with deterministic output
@@ -796,7 +814,7 @@ func FlattenPar[A any](mma Seq[Seq[A]]) Seq[A] {
 //
 //go:inline
 func MonadAp[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
-	return MonadChain(fab, F.Bind1st(MonadMap[A, B], fa))
+	return MonadChain(fab, func(f func(A) B) Seq[B] { return MonadMap(fa, f) })
 }
 
 // MonadApSeq applies a sequence of functions to a sequence of values using
@@ -810,7 +828,7 @@ func MonadAp[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
 //
 //go:inline
 func MonadApSeq[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
-	return MonadChainSeq(fab, F.Bind1st(MonadMap[A, B], fa))
+	return MonadChainSeq(fab, func(f func(A) B) Seq[B] { return MonadMap(fa, f) })
 }
 
 // MonadApPar applies a sequence of functions to a sequence of values using
@@ -823,7 +841,7 @@ func MonadApSeq[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
 //
 //go:inline
 func MonadApPar[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
-	return MonadChainPar(fab, F.Bind1st(MonadMap[A, B], fa))
+	return MonadChainPar(fab, func(f func(A) B) Seq[B] { return MonadMap(fa, f) })
 }
 
 // Ap returns an Operator that applies a sequence of functions to fa, the value
@@ -853,7 +871,7 @@ func MonadApPar[B, A any](fab Seq[func(A) B], fa Seq[A]) Seq[B] {
 //
 //go:inline
 func Ap[B, A any](fa Seq[A]) Operator[func(A) B, B] {
-	return Chain(F.Bind1st(MonadMap[A, B], fa))
+	return Chain(func(f func(A) B) Seq[B] { return MonadMap(fa, f) })
 }
 
 // ApSeq returns an operator that applies a sequence of functions to fa using
@@ -866,7 +884,7 @@ func Ap[B, A any](fa Seq[A]) Operator[func(A) B, B] {
 //
 //go:inline
 func ApSeq[B, A any](fa Seq[A]) Operator[func(A) B, B] {
-	return ChainSeq(F.Bind1st(MonadMap[A, B], fa))
+	return ChainSeq(func(f func(A) B) Seq[B] { return MonadMap(fa, f) })
 }
 
 // ApPar returns an operator that applies a sequence of functions to fa using
@@ -879,7 +897,7 @@ func ApSeq[B, A any](fa Seq[A]) Operator[func(A) B, B] {
 //
 //go:inline
 func ApPar[B, A any](fa Seq[A]) Operator[func(A) B, B] {
-	return ChainPar(F.Bind1st(MonadMap[A, B], fa))
+	return ChainPar(func(f func(A) B) Seq[B] { return MonadMap(fa, f) })
 }
 
 // From creates a sequence from a variadic list of elements.
@@ -1315,7 +1333,9 @@ func MonadZip[A, B any](fa Seq[A], fb Seq[B]) Seq2[A, B] {
 //
 //go:inline
 func Zip[A, B any](fb Seq[B]) func(Seq[A]) Seq2[A, B] {
-	return F.Bind2nd(MonadZip[A, B], fb)
+	return func(as Seq[A]) Seq2[A, B] {
+		return MonadZip(as, fb)
+	}
 }
 
 // MonadMapToArray maps each element in a sequence using a function and collects the results into an array.

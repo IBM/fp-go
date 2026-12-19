@@ -39,8 +39,6 @@ import (
 //	    UserService   UserService
 //	}
 //	result := generic.Do[ReaderEither[Env, error, State], Env, error, State](State{})
-//
-//go:inline
 func Do[GS ~func(R) ET.Either[E, S], R, E, S any](
 	empty S,
 ) GS {
@@ -89,8 +87,6 @@ func Do[GS ~func(R) ET.Either[E, S], R, E, S any](
 //	        },
 //	    ),
 //	)
-//
-//go:inline
 func Bind[
 	GS1 ~func(R) ET.Either[E, S1],
 	GS2 ~func(R) ET.Either[E, S2],
@@ -106,7 +102,6 @@ func Bind[
 	)
 }
 
-//go:inline
 func BindReaderK[
 	GS1 ~func(R) ET.Either[E, S1],
 	GS2 ~func(R) ET.Either[E, S2],
@@ -124,7 +119,6 @@ func BindReaderK[
 	)
 }
 
-//go:inline
 func BindEitherK[
 	GS1 ~func(R) ET.Either[E, S1],
 	GS2 ~func(R) ET.Either[E, S2],
@@ -175,7 +169,6 @@ func BindTo[GS1 ~func(R) ET.Either[E, S1], GT ~func(R) ET.Either[E, T], R, E, S1
 	)
 }
 
-//go:inline
 func BindToReader[
 	GS1 ~func(R) ET.Either[E, S1],
 	GT ~func(R) T,
@@ -188,7 +181,6 @@ func BindToReader[
 	)
 }
 
-//go:inline
 func BindToEither[
 	GS1 ~func(R) ET.Either[E, S1],
 	R, E, S1, T any](
@@ -253,7 +245,6 @@ func ApS[GS1 ~func(R) ET.Either[E, S1], GS2 ~func(R) ET.Either[E, S2], GT ~func(
 	)
 }
 
-//go:inline
 func ApReaderS[
 	GS1 ~func(R) ET.Either[E, S1],
 	GS2 ~func(R) ET.Either[E, S2],
@@ -268,7 +259,6 @@ func ApReaderS[
 	)
 }
 
-//go:inline
 func ApEitherS[
 	GS1 ~func(R) ET.Either[E, S1],
 	GS2 ~func(R) ET.Either[E, S2],

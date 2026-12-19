@@ -228,11 +228,12 @@ import (
 //   - [Ask]: For accessing the environment
 //   - [Left]/[Right]: For creating error/success values
 func TailRec[R, E, A, B any](f Kleisli[R, E, A, tailrec.Trampoline[A, B]]) Kleisli[R, E, A, B] {
+	// direct loop: delegating to readerio.TailRec with a Map per step allocates per step
 	return func(a A) ReaderIOEither[R, E, B] {
 		initialReader := f(a)
 		return func(r R) IOEither[E, B] {
 			initialB := initialReader(r)
-			return func() either.Either[E, B] {
+			return func() Either[E, B] {
 				current := initialB()
 				for {
 					rec, e := either.Unwrap(current)

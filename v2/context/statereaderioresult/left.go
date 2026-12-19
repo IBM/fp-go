@@ -67,6 +67,7 @@ func chainFirstLeft[A, S, B any](f Kleisli[S, error, B]) Operator[S, A, A] {
 //
 //go:inline
 func MonadChainLeft[S, A any](ma StateReaderIOResult[S, A], f Kleisli[S, error, A]) StateReaderIOResult[S, A] {
+	// baseline body: ChainLeft(f)(fa) builds an extra closure per call
 	return readert.MonadChain[StateReaderIOResult[S, A], StateReaderIOResult[S, A]](RIOR.MonadChainLeft[context.Context, Pair[S, A]], ma, withContextK(f))
 }
 
@@ -137,6 +138,7 @@ func OrElse[S, A any](onLeft Kleisli[S, error, A]) Operator[S, A, A] {
 //
 //go:inline
 func MonadMapLeft[S, A any](ma StateReaderIOResult[S, A], f Endomorphism[error]) StateReaderIOResult[S, A] {
+	// baseline body: MapLeft(f)(fa) builds an extra closure per call
 	return readert.MonadMap[StateReaderIOResult[S, A], StateReaderIOResult[S, A]](RIORES.MonadMapLeft[Pair[S, A]], ma, f)
 }
 
@@ -188,6 +190,7 @@ func MapLeft[S, A any](f Endomorphism[error]) Operator[S, A, A] {
 //
 //go:inline
 func MonadChainFirstLeft[S, A, B any](ma StateReaderIOResult[S, A], f Kleisli[S, error, B]) StateReaderIOResult[S, A] {
+	// baseline body: ChainFirstLeft(f)(fa) builds an extra closure per call
 	return readert.MonadChainFirst[StateReaderIOResult[S, A], StateReaderIOResult[S, B]](RIOR.MonadChainFirstLeft[Pair[S, A], context.Context, Pair[S, B]], ma, withContextK(f))
 }
 

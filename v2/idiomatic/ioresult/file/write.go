@@ -18,6 +18,8 @@ package file
 import (
 	"io"
 
+	F "github.com/IBM/fp-go/v2/function"
+	I "github.com/IBM/fp-go/v2/identity"
 	"github.com/IBM/fp-go/v2/idiomatic/ioresult"
 )
 
@@ -32,14 +34,7 @@ func onWriteAll[W io.Writer](data []byte) Kleisli[W, []byte] {
 
 // WriteAll uses a generator function to create a stream, writes data to it and closes it
 func WriteAll[W io.WriteCloser](data []byte) Operator[W, []byte] {
-	onWrite := onWriteAll[W](data)
-	return func(onCreate IOResult[W]) IOResult[[]byte] {
-		return ioresult.WithResource[[]byte](
-			onCreate,
-			Close[W])(
-			onWrite,
-		)
-	}
+	return F.Flow2(Write[[]byte, W], I.Flap[IOResult[[]byte]](onWriteAll[W](data)))
 }
 
 // Write uses a generator function to create a stream, writes data to it and closes it
