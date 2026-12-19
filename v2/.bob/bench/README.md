@@ -39,6 +39,7 @@ sh .bob/bench/gate.sh new.txt
 | `reference.txt` | **current reference**, see above |
 | `reference-zero-alloc.txt` | the previous reference: end of the zero-allocation phase (`87506e34`), every operation fused |
 | `middle-ground-inventory.md`, `middle-ground-report.md` | phase E: classification of every fused marker, and the outcome |
+| `tier-gains.md`, `tier2-interleaved-{main,phaseD,phaseE}.txt` | gains per tier, `main` vs phase D vs phase E, with a three-way interleaved Tier 2 timing run |
 | `baseline.txt` | `main` (`d38798a2`) with the Hot benchmarks copied in; windows/amd64, 16 threads. Use only its allocations. |
 | `pr-head.txt`, `pr-head-vs-baseline.txt` | after the pattern overhaul (`5466f5c1`): 2.4× slower, 451 benchmarks with more allocations |
 | `final-vs-baseline.txt` | end of the allocation-fix phase compared with a local run of `main` |

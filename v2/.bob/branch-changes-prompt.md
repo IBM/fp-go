@@ -76,6 +76,8 @@ What changed:
 
 Result (`.bob/bench/middle-ground-report.md`): markers 530 → 194 (all Tier 1, no Tier 2 exception), hand-written Either branches outside `either` 132 → 17 (TailRec, traverse and unfold loops, and the measured unrolled cores above), production code of the stacks at or below `main` except for Tier 1 core code (`readeroption` +28, `statereaderioeither` +2). Tier 1 allocates exactly as in the zero-allocation reference. Tier 2 allocates more than there in 132 benchmarks, but in none more than on `main` (445 allocate fewer than on `main`, 0 more). Timing, in interleaved runs on one machine: Tier 1 core hot benchmarks geomean 0.999 against the phase D code, Tier 2 geomean 0.537 against `main`.
 
+Gains per tier (`.bob/bench/tier-gains.md`): Tier 1 keeps the phase D speed and allocations (Hot/Native 1.19×, allocation sum −73 % against `main`) with unchanged code size. Tier 2 is 3 665 lines shorter than in phase D and 5 453 shorter than on `main`. In a three-way interleaved run its derived hot operations are about 62× slower than the fused phase D bodies (tens to hundreds of ns per run), but still 1.76× faster than `main`, none slower, and they keep half of the allocation reduction of phase D.
+
 # Performance results
 
 All numbers come from `.bob/bench/*.txt`: linux/amd64, AMD Ryzen 7 PRO 7840U, 4 vCPU WSL VM, Go 1.27.5, `run.sh` defaults (`-count 6 -benchtime 200ms`). Each value is the median of 6 runs.

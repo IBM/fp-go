@@ -1,0 +1,378 @@
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/ioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  295448	        77.57 ns/op	      80 B/op	       3 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  152287	       149.1 ns/op	     144 B/op	       5 allocs/op
+BenchmarkHot_MapLeft_Build-4           	  243223	        91.61 ns/op	     112 B/op	       4 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	  154774	       174.4 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  137896	       169.1 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   26083	      1088 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_GetOrElse_Build-4         	  131954	       160.6 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ChainLeft_Build-4         	  163712	       151.2 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_Alt_Build-4               	  126733	       160.4 ns/op	     208 B/op	       8 allocs/op
+BenchmarkHot_ChainEitherK_Build-4      	  136628	       150.2 ns/op	     176 B/op	       6 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  142953	       156.9 ns/op	     200 B/op	       8 allocs/op
+BenchmarkHot_ChainOptionK_Build-4      	   76671	       279.6 ns/op	     384 B/op	      14 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   86726	       278.3 ns/op	     328 B/op	      13 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   63486	       331.1 ns/op	     400 B/op	      13 allocs/op
+BenchmarkHot_WithResource_Build-4      	   67278	       392.2 ns/op	     488 B/op	      16 allocs/op
+BenchmarkHot_Bracket_Build-4           	   82018	       296.6 ns/op	     400 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerio
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  104002	       195.7 ns/op	     232 B/op	       8 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	   96676	       240.3 ns/op	     280 B/op	       9 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	   83767	       283.8 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	   73698	       332.8 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ChainIOK_Exec-4           	  212775	        94.30 ns/op	     120 B/op	       4 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  114843	       175.3 ns/op	     224 B/op	       8 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   97107	       270.9 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   16408	      1316 ns/op	     504 B/op	      19 allocs/op
+BenchmarkHot_WithResource_Build-4      	   49057	       488.2 ns/op	     704 B/op	      23 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   65907	       357.5 ns/op	     504 B/op	      17 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  111952	       208.6 ns/op	     248 B/op	       9 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   56204	       531.5 ns/op	     448 B/op	      16 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/statereaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_DoBindLet_Exec-4   	   70396	       373.8 ns/op	     448 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerreaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	   66501	       339.6 ns/op	     432 B/op	      16 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   77517	       302.2 ns/op	     416 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/state
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  643914	        32.13 ns/op	      24 B/op	       1 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  211350	       117.3 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/iooption
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  238976	        95.12 ns/op	     104 B/op	       4 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  161340	       140.7 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/ioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  302074	        78.76 ns/op	      80 B/op	       3 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  131863	       151.8 ns/op	     144 B/op	       5 allocs/op
+BenchmarkHot_MapLeft_Build-4           	  244573	        85.58 ns/op	     112 B/op	       4 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	  163455	       144.3 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  141298	       150.1 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   23151	      1008 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_GetOrElse_Build-4         	  153284	       145.4 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ChainLeft_Build-4         	  159114	       144.9 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_Alt_Build-4               	  130378	       172.4 ns/op	     208 B/op	       8 allocs/op
+BenchmarkHot_ChainEitherK_Build-4      	  169104	       138.2 ns/op	     176 B/op	       6 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  137307	       183.2 ns/op	     200 B/op	       8 allocs/op
+BenchmarkHot_ChainOptionK_Build-4      	   76915	       300.7 ns/op	     384 B/op	      14 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   88408	       261.2 ns/op	     328 B/op	      13 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   75369	       328.8 ns/op	     400 B/op	      13 allocs/op
+BenchmarkHot_WithResource_Build-4      	   62636	       350.2 ns/op	     488 B/op	      16 allocs/op
+BenchmarkHot_Bracket_Build-4           	   65941	       335.4 ns/op	     400 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerio
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  122481	       225.9 ns/op	     232 B/op	       8 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  110114	       218.5 ns/op	     280 B/op	       9 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	   83038	       316.8 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	   81632	       326.1 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ChainIOK_Exec-4           	  222571	       105.5 ns/op	     120 B/op	       4 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  124206	       177.6 ns/op	     224 B/op	       8 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   80785	       286.4 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   15632	      1445 ns/op	     504 B/op	      19 allocs/op
+BenchmarkHot_WithResource_Build-4      	   39331	       581.1 ns/op	     704 B/op	      23 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   64675	       353.1 ns/op	     504 B/op	      17 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  106442	       228.8 ns/op	     248 B/op	       9 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   43485	       516.7 ns/op	     448 B/op	      16 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/statereaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_DoBindLet_Exec-4   	   57756	       423.8 ns/op	     448 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerreaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	   65011	       351.2 ns/op	     432 B/op	      16 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   62197	       354.1 ns/op	     416 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/state
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  505203	        40.60 ns/op	      24 B/op	       1 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  181651	       121.2 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/iooption
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  212287	       110.6 ns/op	     104 B/op	       4 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  178281	       122.8 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/ioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  278703	        86.94 ns/op	      80 B/op	       3 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  141318	       170.9 ns/op	     144 B/op	       5 allocs/op
+BenchmarkHot_MapLeft_Build-4           	  258576	        90.44 ns/op	     112 B/op	       4 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	  144904	       163.6 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  149929	       151.2 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   19222	      1082 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_GetOrElse_Build-4         	  139867	       145.4 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ChainLeft_Build-4         	  137061	       162.1 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_Alt_Build-4               	  123688	       174.8 ns/op	     208 B/op	       8 allocs/op
+BenchmarkHot_ChainEitherK_Build-4      	  162320	       137.7 ns/op	     176 B/op	       6 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  125504	       179.7 ns/op	     200 B/op	       8 allocs/op
+BenchmarkHot_ChainOptionK_Build-4      	   74814	       321.3 ns/op	     384 B/op	      14 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   77053	       287.0 ns/op	     328 B/op	      13 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   69960	       330.2 ns/op	     400 B/op	      13 allocs/op
+BenchmarkHot_WithResource_Build-4      	   55021	       426.5 ns/op	     488 B/op	      16 allocs/op
+BenchmarkHot_Bracket_Build-4           	   60661	       342.9 ns/op	     400 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerio
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  123404	       192.9 ns/op	     232 B/op	       8 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  100273	       223.0 ns/op	     280 B/op	       9 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  101527	       292.5 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	   77178	       308.3 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ChainIOK_Exec-4           	  195025	       108.7 ns/op	     120 B/op	       4 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  126054	       191.4 ns/op	     224 B/op	       8 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   73602	       339.6 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   14545	      1598 ns/op	     504 B/op	      19 allocs/op
+BenchmarkHot_WithResource_Build-4      	   33312	       820.6 ns/op	     704 B/op	      23 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   64635	       398.7 ns/op	     504 B/op	      17 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  127842	       189.5 ns/op	     248 B/op	       9 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   55886	       433.4 ns/op	     448 B/op	      16 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/statereaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_DoBindLet_Exec-4   	   62612	       337.7 ns/op	     448 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerreaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	   67555	       329.0 ns/op	     432 B/op	      16 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   71096	       341.2 ns/op	     416 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/state
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  624008	        39.15 ns/op	      24 B/op	       1 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  194108	       104.7 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/iooption
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  260253	        87.50 ns/op	     104 B/op	       4 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  164059	       123.2 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/ioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  303759	        67.58 ns/op	      80 B/op	       3 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  160596	       159.2 ns/op	     144 B/op	       5 allocs/op
+BenchmarkHot_MapLeft_Build-4           	  274471	        82.11 ns/op	     112 B/op	       4 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	  160495	       144.4 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  160866	       146.1 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   24506	       929.9 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_GetOrElse_Build-4         	  182746	       126.1 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ChainLeft_Build-4         	  178790	       131.9 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_Alt_Build-4               	  155154	       147.1 ns/op	     208 B/op	       8 allocs/op
+BenchmarkHot_ChainEitherK_Build-4      	  182307	       118.7 ns/op	     176 B/op	       6 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  136414	       166.6 ns/op	     200 B/op	       8 allocs/op
+BenchmarkHot_ChainOptionK_Build-4      	   83120	       319.5 ns/op	     384 B/op	      14 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   80764	       296.0 ns/op	     328 B/op	      13 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   69865	       321.8 ns/op	     400 B/op	      13 allocs/op
+BenchmarkHot_WithResource_Build-4      	   70534	       300.8 ns/op	     488 B/op	      16 allocs/op
+BenchmarkHot_Bracket_Build-4           	   92252	       270.5 ns/op	     400 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerio
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  130590	       156.2 ns/op	     232 B/op	       8 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  118509	       181.9 ns/op	     280 B/op	       9 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	   98712	       258.1 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	   92068	       252.2 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ChainIOK_Exec-4           	  279187	        89.78 ns/op	     120 B/op	       4 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  145809	       158.2 ns/op	     224 B/op	       8 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   92881	       259.6 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   16083	      1294 ns/op	     504 B/op	      19 allocs/op
+BenchmarkHot_WithResource_Build-4      	   53071	       478.5 ns/op	     704 B/op	      23 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   67766	       363.8 ns/op	     504 B/op	      17 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  138387	       187.0 ns/op	     248 B/op	       9 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   52473	       413.4 ns/op	     448 B/op	      16 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/statereaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_DoBindLet_Exec-4   	   64027	       359.0 ns/op	     448 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerreaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	   71052	       367.7 ns/op	     432 B/op	      16 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   73596	       326.1 ns/op	     416 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/state
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  661767	        32.75 ns/op	      24 B/op	       1 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  203527	       115.3 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/iooption
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  267054	        90.61 ns/op	     104 B/op	       4 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  170551	       123.0 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/ioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  273812	        74.31 ns/op	      80 B/op	       3 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  162900	       137.3 ns/op	     144 B/op	       5 allocs/op
+BenchmarkHot_MapLeft_Build-4           	  224688	        94.61 ns/op	     112 B/op	       4 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	  164366	       133.5 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  165957	       142.5 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   24817	      1027 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_GetOrElse_Build-4         	  138891	       144.7 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ChainLeft_Build-4         	  152574	       149.8 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_Alt_Build-4               	  127894	       157.9 ns/op	     208 B/op	       8 allocs/op
+BenchmarkHot_ChainEitherK_Build-4      	  166652	       132.7 ns/op	     176 B/op	       6 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  133698	       156.0 ns/op	     200 B/op	       8 allocs/op
+BenchmarkHot_ChainOptionK_Build-4      	   84939	       271.5 ns/op	     384 B/op	      14 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	  100513	       254.6 ns/op	     328 B/op	      13 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   82974	       309.8 ns/op	     400 B/op	      13 allocs/op
+BenchmarkHot_WithResource_Build-4      	   69746	       329.6 ns/op	     488 B/op	      16 allocs/op
+BenchmarkHot_Bracket_Build-4           	   85509	       256.8 ns/op	     400 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerio
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	   71428	       287.0 ns/op	     232 B/op	       8 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  126326	       192.4 ns/op	     280 B/op	       9 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  106756	       214.1 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	   99848	       265.5 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ChainIOK_Exec-4           	  259432	        84.75 ns/op	     120 B/op	       4 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  145897	       181.9 ns/op	     224 B/op	       8 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   93708	       245.5 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   16753	      1283 ns/op	     504 B/op	      19 allocs/op
+BenchmarkHot_WithResource_Build-4      	   54237	       467.1 ns/op	     704 B/op	      23 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   74188	       323.6 ns/op	     504 B/op	      17 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  118084	       172.7 ns/op	     248 B/op	       9 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   56409	       407.4 ns/op	     448 B/op	      16 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/statereaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_DoBindLet_Exec-4   	   69234	       332.9 ns/op	     448 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerreaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	   66685	       311.5 ns/op	     432 B/op	      16 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   72775	       295.4 ns/op	     416 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/state
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  691278	        37.34 ns/op	      24 B/op	       1 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  194880	       122.3 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/iooption
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  228246	        95.48 ns/op	     104 B/op	       4 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  181070	       124.9 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/ioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  323715	        73.90 ns/op	      80 B/op	       3 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  138670	       149.1 ns/op	     144 B/op	       5 allocs/op
+BenchmarkHot_MapLeft_Build-4           	  274660	        79.77 ns/op	     112 B/op	       4 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	  152113	       146.6 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  162340	       136.0 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   20852	       981.0 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_GetOrElse_Build-4         	  167316	       135.2 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_ChainLeft_Build-4         	  183700	       141.5 ns/op	     184 B/op	       7 allocs/op
+BenchmarkHot_Alt_Build-4               	  146139	       155.3 ns/op	     208 B/op	       8 allocs/op
+BenchmarkHot_ChainEitherK_Build-4      	  186601	       127.6 ns/op	     176 B/op	       6 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  142887	       158.8 ns/op	     200 B/op	       8 allocs/op
+BenchmarkHot_ChainOptionK_Build-4      	   71990	       309.9 ns/op	     384 B/op	      14 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   92208	       246.7 ns/op	     328 B/op	      13 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   85831	       285.8 ns/op	     400 B/op	      13 allocs/op
+BenchmarkHot_WithResource_Build-4      	   66150	       396.2 ns/op	     488 B/op	      16 allocs/op
+BenchmarkHot_Bracket_Build-4           	   71725	       285.6 ns/op	     400 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerio
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4         	  138938	       176.1 ns/op	     232 B/op	       8 allocs/op
+BenchmarkHot_DoBindLet_Exec-4          	  121173	       203.3 ns/op	     280 B/op	       9 allocs/op
+BenchmarkHot_MonadChainFirst_Build-4   	  102552	       206.5 ns/op	     312 B/op	      11 allocs/op
+BenchmarkHot_ChainFirst_Build-4        	   95130	       268.8 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ChainIOK_Exec-4           	  259768	        92.59 ns/op	     120 B/op	       4 allocs/op
+BenchmarkHot_ChainIOK_Build-4          	  148075	       224.1 ns/op	     224 B/op	       8 allocs/op
+BenchmarkHot_ChainFirstIOK_Build-4     	   69620	       331.2 ns/op	     360 B/op	      13 allocs/op
+BenchmarkHot_ApFirst_Build-4           	   14726	      1375 ns/op	     504 B/op	      19 allocs/op
+BenchmarkHot_WithResource_Build-4      	   51852	       496.9 ns/op	     704 B/op	      23 allocs/op
+BenchmarkHot_DoBindLet_Build-4         	   65740	       344.4 ns/op	     504 B/op	      17 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  106353	       197.8 ns/op	     248 B/op	       9 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   53649	       429.9 ns/op	     448 B/op	      16 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/statereaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_DoBindLet_Exec-4   	   64767	       317.5 ns/op	     448 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/readerreaderioeither
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	   63267	       401.0 ns/op	     432 B/op	      16 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	   63267	       323.9 ns/op	     416 B/op	      13 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/state
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  683127	        35.56 ns/op	      24 B/op	       1 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  173257	       117.7 ns/op	     144 B/op	       5 allocs/op
+goos: linux
+goarch: amd64
+pkg: github.com/IBM/fp-go/v2/iooption
+cpu: AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  
+BenchmarkHot_ChainFirst_Exec-4   	  252752	        84.91 ns/op	     104 B/op	       4 allocs/op
+BenchmarkHot_DoBindLet_Exec-4    	  168064	       125.0 ns/op	     144 B/op	       5 allocs/op
