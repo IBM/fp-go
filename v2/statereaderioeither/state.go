@@ -193,18 +193,25 @@ func Flatten[S, R, E, A any](mma StateReaderIOEither[S, R, E, StateReaderIOEithe
 //	fa := statereaderioeither.Of[AppState, Config, error](21)
 //	result := statereaderioeither.MonadAp(fab, fa) // Result contains 42
 func MonadAp[B, S, R, E, A any](fab StateReaderIOEither[S, R, E, func(A) B], fa StateReaderIOEither[S, R, E, A]) StateReaderIOEither[S, R, E, B] {
-	// fused: delegating to readerioeither.MonadChain and MonadMap costs 2 allocs per run and
-	// 3 per build (BenchmarkHot_Ap); fab runs on s, fa on the state produced by fab, both with r
+	// fused: delegating to readerioeither costs 2 allocs per run, 3 per build; either.MonadChain/
+	// MonadMap measured +50% ns/op on BenchmarkHot_Ap_Exec (7.1 -> 10.7 ns, p=0.002, interleaved).
+	// fab runs on s, fa on the state produced by fab, both with r
 	return func(s S) ReaderIOEither[R, E, Pair[S, B]] {
 		mab := fab(s)
 		return func(r R) IOEither[E, Pair[S, B]] {
 			ioab := mab(r)
 			return func() Either[E, Pair[S, B]] {
-				return either.MonadChain(ioab(), func(ab Pair[S, func(A) B]) Either[E, Pair[S, B]] {
-					return either.MonadMap(fa(pair.Head(ab))(r)(), func(p Pair[S, A]) Pair[S, B] {
-						return pair.MakePair(pair.Head(p), pair.Tail(ab)(pair.Tail(p)))
-					})
-				})
+				eab := ioab()
+				ab, e := either.Unwrap(eab)
+				if either.IsLeft(eab) {
+					return either.Left[Pair[S, B]](e)
+				}
+				ea := fa(pair.Head(ab))(r)()
+				p, e := either.Unwrap(ea)
+				if either.IsLeft(ea) {
+					return either.Left[Pair[S, B]](e)
+				}
+				return either.Right[E](pair.MakePair(pair.Head(p), pair.Tail(ab)(pair.Tail(p))))
 			}
 		}
 	}
