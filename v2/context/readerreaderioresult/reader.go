@@ -126,8 +126,9 @@ func cancelled[A any](ctx context.Context) Result[A] {
 //go:inline
 func MonadChain[R, A, B any](fa ReaderReaderIOResult[R, A], f Kleisli[R, A, B]) ReaderReaderIOResult[R, B] {
 	// fused: readert.MonadChain over RIOE.MonadChain builds a Kleisli closure per environment and
-	// the RIOE.WithContextK closures per run; like there, f(a)(r) is built when the IO runs and
-	// ctx is checked before it is applied and before its IO runs
+	// the RIOE.WithContextK closures per run; the same delegation in readerreaderioeither.MonadChain
+	// measured +1 alloc (32 B) and ~30x ns/op on BenchmarkHot_Chain_Exec. Like there, f(a)(r) is
+	// built when the IO runs and ctx is checked before it is applied and before its IO runs
 	return func(r R) ReaderIOResult[context.Context, B] {
 		rioa := fa(r)
 		return func(ctx context.Context) IOResult[B] {
