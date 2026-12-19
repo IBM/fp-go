@@ -78,8 +78,17 @@ func LeftReaderIO[C, A, R, E any](me ReaderIO[R, E]) ReaderReaderIOEither[R, C, 
 //
 //go:inline
 func MonadMap[R, C, E, A, B any](fa ReaderReaderIOEither[R, C, E, A], f func(A) B) ReaderReaderIOEither[R, C, E, B] {
+	// fused: delegating to readerioeither.MonadMap measured +29% ns/op on BenchmarkHot_Map_Exec
+	// (1.29 -> 1.67 ns, benchstat p=0.002, interleaved runs); fa is applied to both environments
+	// eagerly, f runs when the IO runs
 	return func(r R) ReaderIOEither[C, E, B] {
-		return RIOE.MonadMap(fa(r), f)
+		rioa := fa(r)
+		return func(c C) IOEither[E, B] {
+			ioa := rioa(c)
+			return func() Either[E, B] {
+				return either.MonadMap(ioa(), f)
+			}
+		}
 	}
 }
 
