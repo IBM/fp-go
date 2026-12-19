@@ -1,5 +1,7 @@
 # Remaining allocations of BenchmarkHot_* (final.txt)
 
+Phase E (middle ground) note: the classes below are binding only for **Tier 1** (the primitives and the core set, `tier1-regex.txt`). Tier 1 allocations are unchanged in the current `reference.txt`, except that `context/readerreaderioresult` `Ap_Build`/`Ap_Exec` dropped from 24/23 to 18/17 allocs (616/592 B/op). Tier 2 operations (ChainFirst, Bind/Let, Bracket, the Chain*K families, ...) are derived again and allocate what their derivation costs, at most as much as on `main`; rows of Tier 2 benchmarks in the table show the zero-allocation numbers, the current ones are in `reference.txt`. The 132 Tier 2 benchmarks that allocate more than in the zero-allocation reference are listed in `middle-ground-report.md`.
+
 Classes as in .bob/zero-alloc-prompt.md "Allocation floor". Representative pprof
 (-sample_index=alloc_objects -list) lines per class:
 
@@ -24,8 +26,8 @@ Classes as in .bob/zero-alloc-prompt.md "Allocation floor". Representative pprof
 | array | Sort1000 | 3 | 1 | 8192 | 1 (result collection or formatted error the caller asked for) |
 | array | TraverseOption10 | 1 | 1 | 80 | 1 (result) + 2 (user Kleisli) |
 | array | Uniq1000 | 7 | 4 | 8520 | 1 (result collection or formatted error the caller asked for) |
-| context/readerreaderioresult | Ap_Build | 55 | 24 | 760 | 4 (parallel Ap: goroutine + one result slot) |
-| context/readerreaderioresult | Ap_Exec | 48 | 23 | 736 | 4 (parallel Ap: goroutine + one result slot) |
+| context/readerreaderioresult | Ap_Build | 55 | 18 | 616 | 4 (parallel Ap: goroutine + one result slot) |
+| context/readerreaderioresult | Ap_Exec | 48 | 17 | 592 | 4 (parallel Ap: goroutine + one result slot) |
 | context/readerreaderioresult | Left_Pipeline_Exec | 31 | 4 | 128 | 3 (returned/curried closure escapes: no inlining inside closures of imported generic instantiations) |
 | context/readerreaderioresult | Pipeline_Build | 59 | 4 | 112 | 3 (returned/curried closure escapes: no inlining inside closures of imported generic instantiations) |
 | context/readerreaderioresult | Pipeline_Exec | 37 | 4 | 112 | 3 (returned/curried closure escapes: no inlining inside closures of imported generic instantiations) |

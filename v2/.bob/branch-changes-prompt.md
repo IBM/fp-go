@@ -10,7 +10,7 @@ You are working on fp-go/v2 (module `github.com/IBM/fp-go/v2`, working directory
 - Allocations: 275 of the 425 hot benchmarks run at 0 allocs/op, up from 102. No hot benchmark allocates more than on `main`.
 - Distance to plain Go: the library is now on average 1.05× its hand-written `BenchmarkNative_*` twin, and 356 of the 436 twinned hot benchmarks are within 1.5×.
 
-# The four phases, what changed and why
+# The five phases, what changed and why
 
 ## Phase A: point-free clean-ups (2026-12-01 to 12-15, 38 commits, `17a4a2e6`..`563923e4`)
 
@@ -58,6 +58,23 @@ Result: no benchmark above the baseline any more, and the speed was roughly back
 - The remaining allocations are classified in `.bob/bench/remaining-allocs.md`.
 
 Why: the baseline is only the ceiling, and the target is the physical floor: zero allocations and plain-Go speed, without giving up the patterns. The derivation moves to compile time, where the compiler can inline static calls, instead of running as chains of function values at run time.
+
+## Phase E: middle ground (2026-12-18, 34 commits from `95cfc613`, prompt `.bob/middle-ground-prompt.md`)
+
+Phase D had made the library fast by fusing almost every operation into one hand-written closure: 530 `// fused`/`// direct` markers in 40 packages, 132 hand-written Either branches (`either.Unwrap` + `if either.IsLeft`) outside `either`, `internal/statet` used by no package, seven copies of the `ioref` lock sequence, and 11 000 lines of `fused_laws_test.go` that held the copies in place. Every copy was a place where a fix had to be repeated. Phase E introduced **two tiers**:
+
+- **Tier 1, performance wins:** the data types, `io`, `reader`, the shared cores (`internal/common`, `internal/parallel`, `tailrec`, `number`, the loops of `array`, `record`, `iterator/iter`), and the **core set** of every other package (literal constructors, `MonadMap`, `MonadChain`, `MonadAp`, `TailRec`, the traverse loop). The fused code stays. A core primitive of a stack delegates one layer down instead of unrolling to the Either fields, unless that costs a measured allocation or a benchstat-significant slowdown; the measurement then goes into the `// fused:` comment.
+- **Tier 2, reuse wins:** everything else is derived through the `internal/` transformers and type-class helpers, the package's own operations, or the layer below. Allocations are allowed up to `main`.
+
+What changed:
+
+- `internal/statet` was rewritten (direct calls, continuations built once, `ChainFirst`, `Asks`, `Local`, `Get`/`Gets`/`Modify`, `FromState`, `WithResource`, `Uncurry`) and is again the source of `state`, `stateio` and `statereaderioeither`; `context/statereaderioresult` reaches it through `statereaderioeither` and only keeps its own `ctx.Err()` core. `internal/readert` gained `Lift1`/`MonadLift2`/`Lift2`, `internal/array` `Clone`, `internal/record` `UnzipMap`/`FromArrays`. All have their own law tests.
+- `ioref` has one locked read-modify-write core (`modify`), and the seven `Modify*` variants are built on it.
+- The core primitives that unrolled through two or three layers delegate one layer down (33 sites in `.bob/bench/middle-ground-inventory.md`). Kept unrolled, with the measurement in the comment: `readerreaderioeither.MonadMap` (+29 % ns/op when delegated) and `MonadChain` (+1 alloc, ~30×), `context/readerreaderioresult.MonadChain`, `readeriooption.MonadChain` (+10 %), `statereaderioeither.MonadAp` (+50 % with `either.MonadChain`), and `context/statereaderioresult.MonadChain`/`MonadAp` (2× ns/op).
+- The 313 Tier 2 sites of the inventory were replaced by their derivation, mostly by restoring the derivation of phase C or `main`. Their pins in `fused_laws_test.go` and their 0-alloc guards were deleted (11 073 → 7 746 and 5 518 → 4 370 lines); law and behavioural tests were kept.
+- One Tier 1 fix that phase E itself needed: `context/readerioresult.withCancelCauseFunc`, part of the parallel `Ap`, had gone through Tier 2 helpers and cost 26 allocations per run; it is one direct closure again.
+
+Result (`.bob/bench/middle-ground-report.md`): markers 530 → 194 (all Tier 1, no Tier 2 exception), hand-written Either branches outside `either` 132 → 17 (TailRec, traverse and unfold loops, and the measured unrolled cores above), production code of the stacks at or below `main` except for Tier 1 core code (`readeroption` +28, `statereaderioeither` +2). Tier 1 allocates exactly as in the zero-allocation reference. Tier 2 allocates more than there in 132 benchmarks, but in none more than on `main` (445 allocate fewer than on `main`, 0 more). Timing, in interleaved runs on one machine: Tier 1 core hot benchmarks geomean 0.999 against the phase D code, Tier 2 geomean 0.537 against `main`.
 
 # Performance results
 
@@ -123,19 +140,20 @@ Benchmarks that seem to allocate more than in `baseline.txt` are not regressions
 
 # Benchmark reference for future assessments
 
-`.bob/bench/reference.txt` is a full run of `sh .bob/bench/run.sh` of the code of `87506e34`. It covers 60 packages and 1 563 benchmarks, 981 of them at 0 allocs/op and 284 of the 436 hot ones. Its environment, and the 9 packages that had to be re-run because of host load, are in `.bob/bench/README.md`. It is the reference for all future work: new work must not allocate more than it, and timings are compared against a local re-run of its commit. Against a local run of `main`, it is 4.5× faster over 1 116 benchmarks and 13× faster over the 425 hot ones. Its absolute timings are about 1.16× slower than `final.txt` because of background load on the host. Allocations are identical.
+`.bob/bench/reference.txt` is a full run of `sh .bob/bench/run.sh` of the code of `f38756bb`, with the three packages whose Tier 1 cores were restored afterwards re-run on `1002fb6a`, the end of phase E. It covers 60 packages and 1 563 benchmarks, 888 of them at 0 allocs/op and 213 of the 436 hot ones. Its environment is in `.bob/bench/README.md`. The previous reference, every operation fused, is kept as `reference-zero-alloc.txt`; the Tier 1 benchmarks allocate exactly as there.
 
-- allocs/op and B/op do not depend on the machine. Gate them directly against `reference.txt` with `go run .bob/bench/allocgate/main.go .bob/bench/reference.txt new.txt`, which exits 1 on any regression. It ignores the non-deterministic benchmarks listed above.
-- ns/op depends on the machine and the load. On a different machine, or when the host is busy, re-run the reference commit with `MODDIR` (see `.bob/bench/README.md`) and compare both runs with `benchstat`.
-- The historic files stay where they are: `baseline.txt` (`main`), `pr-head.txt` (overhaul), `start.txt`, `native.txt` and `final.txt` (zero-alloc phase), and the `*-vs-*.txt` comparisons.
+- allocs/op and B/op do not depend on the machine. `sh .bob/bench/gate.sh new.txt` runs both gates: Tier 1 (selected by `tier1-regex.txt`) against `reference.txt`, and everything against `baseline.txt` (`main`). It exits 1 on any regression and ignores the non-deterministic benchmarks listed above.
+- ns/op depends on the machine and the load. Re-run the reference commit (Tier 1) and `d38798a2` (Tier 2 ceiling) with `MODDIR` (see `.bob/bench/README.md`) and compare with `benchstat`. On a loaded host, alternate the two trees per repetition.
+- The historic files stay where they are: `baseline.txt` (`main`), `pr-head.txt` (overhaul), `start.txt`, `native.txt` and `final.txt` (zero-alloc phase), `reference-zero-alloc.txt`, and the `*-vs-*.txt` comparisons.
 
 # What every future change must keep
 
-1. Public API identical (`apidiff`). Behaviour identical (laziness, order, short-circuit, nil/empty, cancellation, parallel `Ap`).
-2. Primitives (`MonadMap`, `MonadChain`, `MonadAp`, `MonadFold`, `Of`, `TailRec`, the traverse core) are written directly. Everything else calls them statically inside one closure. Never derive at run time through `F.Bind*`/`F.Flow*`/`F.Pipe*` or a type-class helper that takes `func` parameters.
-3. Every fused body has a `// fused:` (or `// direct loop:`) comment and a pin in `fused_laws_test.go` or `ctor_laws_test.go`. Do not "simplify" it back into a point-free derivation. The comment says what that derivation would cost.
-4. Every 0-alloc hot path has an `AllocsPerRun` guard in `alloc_test.go`. Every hot benchmark family has a `Native` twin.
-5. Test fixtures that record effects are race-safe, and order assertions use the sequential variants.
-6. Allocations never exceed `reference.txt`, and timings do not regress against it (benchstat p < 0.05).
+1. Public API identical (`apidiff`). Behaviour identical (laziness, order and phase, short-circuit, which `Left` wins, nil/empty, cancellation, resource release, parallel `Ap`).
+2. Two tiers. Tier 1 (data types, `io`, `reader`, shared cores, and the core set of every package: constructors, `MonadMap`, `MonadChain`, `MonadAp`, `TailRec`, the traverse loop) is written directly; the curried form is one closure over the `Monad` form. Tier 2 (everything else) is derived through the `internal/` transformers and type-class helpers, the package's own operations, or the layer below. Do not fuse Tier 2 operations, and do not derive Tier 1 operations at run time.
+3. A core primitive of a stack delegates one layer down. It is unrolled only with a measured reason in its `// fused:` comment. Every fused body is pinned in `fused_laws_test.go` or `ctor_laws_test.go`; do not "simplify" it into a derivation.
+4. A closure shape that appears in two packages becomes a transformer in `internal/` with its own law tests.
+5. Every 0-alloc Tier 1 hot path has an `AllocsPerRun` guard in `alloc_test.go`. Every hot benchmark family has a `Native` twin.
+6. Test fixtures that record effects are race-safe, and order assertions use the sequential variants.
+7. Two gates: Tier 1 allocations never exceed `reference.txt` and Tier 1 timings do not regress against a local run of the reference commit (benchstat p < 0.05); no benchmark allocates more than `baseline.txt` or runs slower than a local run of `main`.
 
 The skills turn this into procedures: `.bob/skills/fp-go-hot-path/SKILL.md` for writing or changing library code, and `.bob/skills/fp-go-benchmark/SKILL.md` for measuring it.

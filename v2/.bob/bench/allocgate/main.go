@@ -110,10 +110,11 @@ func main() {
 	btol := flag.Float64("btol", 0.05, "relative B/op tolerance for benchmarks that allocate (maps, goroutines and timers vary slightly)")
 	only := flag.String("only", "", "only check benchmarks whose \"pkg name\" matches this regexp")
 	// Not deterministic, so not gated by default: HeterogeneousHttpRequests makes
-	// network calls, the isPrime samples draw their data from a time-seeded random
-	// source, and LoggingCallbacks_Logging writes into an unbounded bytes.Buffer
-	// whose amortised growth depends on b.N.
-	ignore := flag.String("ignore", `BenchmarkHeterogeneousHttpRequests|_isPrime$|BenchmarkLoggingCallbacks_Logging$`,
+	// network calls, the isPrime and isEven samples draw their data from a
+	// time-seeded random source (the size of the filtered result varies), and
+	// LoggingCallbacks_Logging writes into an unbounded bytes.Buffer whose
+	// amortised growth depends on b.N.
+	ignore := flag.String("ignore", `BenchmarkHeterogeneousHttpRequests|_isPrime$|_isEven$|BenchmarkLoggingCallbacks_Logging$`,
 		"skip benchmarks whose \"pkg name\" matches this regexp")
 	flag.Parse()
 	if flag.NArg() != 2 {
