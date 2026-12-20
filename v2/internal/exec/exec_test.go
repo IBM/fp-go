@@ -17,6 +17,7 @@ package exec
 
 import (
 	"context"
+	osexec "os/exec"
 	"testing"
 
 	EX "github.com/IBM/fp-go/v2/exec"
@@ -24,6 +25,7 @@ import (
 )
 
 func TestExec_Success(t *testing.T) {
+	requireSh(t)
 	t.Run("passes stdin and captures stdout and stderr", func(t *testing.T) {
 		out, err := Exec(context.Background(), "sh", []string{"-c", "cat; echo err >&2"}, []byte("hello"))
 		assert.NoError(t, err)
@@ -33,6 +35,7 @@ func TestExec_Success(t *testing.T) {
 }
 
 func TestExec_Failure(t *testing.T) {
+	requireSh(t)
 	t.Run("non zero exit wraps outputs into the error", func(t *testing.T) {
 		out, err := Exec(context.Background(), "sh", []string{"-c", "echo out; echo bad >&2; exit 3"}, nil)
 		assert.EqualError(t, err, "command execution of [sh][[-c echo out; echo bad >&2; exit 3]] failed, stdout [out\n], stderr [bad\n], cause [exit status 3]")
@@ -61,4 +64,11 @@ func TestCommand_Failure(t *testing.T) {
 		_, err := Command("fp-go-does-not-exist", nil, nil)
 		assert.ErrorContains(t, err, "command execution of [fp-go-does-not-exist][[]] failed")
 	})
+}
+
+func requireSh(t *testing.T) {
+	t.Helper()
+	if _, err := osexec.LookPath("sh"); err != nil {
+		t.Skip("sh not available")
+	}
 }

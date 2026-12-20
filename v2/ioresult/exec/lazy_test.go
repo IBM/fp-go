@@ -17,6 +17,7 @@ package exec
 
 import (
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"testing"
 
@@ -26,6 +27,9 @@ import (
 
 func TestCommand_EdgeCases(t *testing.T) {
 	t.Run("is lazy and runs the command once per execution", func(t *testing.T) {
+		if _, err := osexec.LookPath("sh"); err != nil {
+			t.Skip("sh not available")
+		}
 		marker := filepath.Join(t.TempDir(), "marker")
 		cmd := Command("sh")([]string{"-c", "echo x >> \"$0\"", marker})(nil)
 		assert.NoFileExists(t, marker)
@@ -40,6 +44,9 @@ func TestCommand_EdgeCases(t *testing.T) {
 
 func TestCommand_Failure(t *testing.T) {
 	t.Run("non zero exit fails", func(t *testing.T) {
+		if _, err := osexec.LookPath("sh"); err != nil {
+			t.Skip("sh not available")
+		}
 		cmd := Command("sh")([]string{"-c", "exit 1"})(nil)
 		assert.True(t, E.IsLeft(cmd()))
 	})
