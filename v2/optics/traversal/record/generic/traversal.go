@@ -26,9 +26,5 @@ func FromRecord[MA ~map[K]A, MB ~map[K]B, K comparable, A, B, HKTB, HKTAB, HKTRB
 	fmap func(func(MB) func(B) MB) func(HKTRB) HKTAB,
 	fap func(HKTB) func(HKTAB) HKTRB,
 ) G.Traversal[MA, A, HKTRB, HKTB] {
-	return func(f func(A) HKTB) func(s MA) HKTRB {
-		return func(s MA) HKTRB {
-			return R.MonadTraverse(fof, fmap, fap, s, f)
-		}
-	}
+	return R.MakeTraversable[MA](fof, fmap, fap)
 }

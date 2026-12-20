@@ -17,9 +17,6 @@
 package exec
 
 import (
-	"context"
-
-	"github.com/IBM/fp-go/v2/exec"
 	"github.com/IBM/fp-go/v2/idiomatic/result"
 	GE "github.com/IBM/fp-go/v2/internal/exec"
 )
@@ -41,9 +38,5 @@ var (
 	//
 	//	result := exec.Command("echo")( []string{"hello"})([]byte{})
 	//	// result is Right(CommandOutput{Stdout: "hello\n", ...})
-	Command = result.Curry3(command)
+	Command = result.Curry3(GE.Command)
 )
-
-func command(name string, args []string, in []byte) (exec.CommandOutput, error) {
-	return GE.Exec(context.Background(), name, args, in)
-}

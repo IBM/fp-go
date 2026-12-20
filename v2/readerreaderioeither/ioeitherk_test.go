@@ -35,7 +35,7 @@ type ioeKRRIOE = ReaderReaderIOEither[ioeKOuter, ioeKInner, error, int]
 func ioeKCounter(calls *int, err error) IOE.Kleisli[error, int, int] {
 	return func(n int) IOEither[error, int] {
 		return func() E.Either[error, int] {
-			*calls++
+			countEffect(calls)
 			if err != nil {
 				return E.Left[int](err)
 			}

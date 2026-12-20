@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -21,7 +21,6 @@ import (
 	IORH "github.com/IBM/fp-go/v2/ioresult/http"
 )
 
-//go:inline
 func Requester(builder *R.Builder) IORH.Requester {
 	return IOEHB.Requester(builder)
 }

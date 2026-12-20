@@ -17,8 +17,6 @@ package identity
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/chain"
-	"github.com/IBM/fp-go/v2/internal/functor"
 )
 
 // MonadAp applies a function to a value in the Identity monad context.
@@ -40,7 +38,8 @@ func MonadAp[B, A any](fab func(A) B, fa A) B {
 // Implements the Fantasy Land Apply specification:
 // https://github.com/fantasyland/fantasy-land?tab=readme-ov-file#apply
 func Ap[B, A any](fa A) Operator[func(A) B, B] {
-	return function.Bind2nd(MonadAp[B, A], fa)
+	// fused: function.Bind2nd goes through MonadAp as a function value
+	return func(fab func(A) B) B { return fab(fa) }
 }
 
 // MonadMap transforms a value using a function in the Identity monad context.
@@ -123,7 +122,9 @@ func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
 //
 // This is the uncurried version of ChainFirst.
 func MonadChainFirst[A, B any](fa A, f Kleisli[A, B]) A {
-	return chain.MonadChainFirst(MonadChain[A, A], MonadMap[B, A], fa, f)
+	// fused: chain.MonadChainFirst builds a Kleisli and a Constant1 closure
+	f(fa)
+	return fa
 }
 
 // ChainFirst executes a computation for its effect but returns the original value.
@@ -131,7 +132,11 @@ func MonadChainFirst[A, B any](fa A, f Kleisli[A, B]) A {
 //
 // This is the curried version of MonadChainFirst, useful for composition with Pipe.
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return chain.ChainFirst(Chain[A, A], Map[B, A], f)
+	// fused: chain.ChainFirst builds a Kleisli and a Constant1 closure per call
+	return func(fa A) A {
+		f(fa)
+		return fa
+	}
 }
 
 // MonadFlap applies a value to a function, flipping the normal application order.
@@ -139,7 +144,8 @@ func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
 //
 // This is the uncurried version of Flap.
 func MonadFlap[B, A any](fab func(A) B, a A) B {
-	return functor.MonadFlap(MonadMap[func(A) B, B], fab, a)
+	// fused: functor.MonadFlap builds a flap closure
+	return fab(a)
 }
 
 // Flap applies a value to a function, flipping the normal application order.
@@ -150,7 +156,8 @@ func MonadFlap[B, A any](fab func(A) B, a A) B {
 //
 //go:inline
 func Flap[B, A any](a A) Operator[func(A) B, B] {
-	return functor.Flap(Map[func(A) B, B], a)
+	// fused: functor.Flap goes through Map as a function value
+	return func(fab func(A) B) B { return fab(a) }
 }
 
 // Extract extracts the value from the Identity monad.

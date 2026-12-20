@@ -167,7 +167,7 @@ func Sleep(ctx context.Context, d time.Duration) error {
 	}
 	c := FromContext(ctx)
 	if IsReal(c) {
-		// fast path, avoids allocating the stop function
+		// fast path, avoids allocating the stop function of After
 		t := time.NewTimer(d)
 		defer t.Stop()
 		return wait(ctx, t.C)

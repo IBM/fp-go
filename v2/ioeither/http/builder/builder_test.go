@@ -73,10 +73,10 @@ func TestBuilderWithoutBody(t *testing.T) {
 	req := getRequest(t, Requester(F.Pipe2(
 		R.Default,
 		R.WithURL("https://api.example.com/users"),
-		R.WithMethod("GET"),
+		R.WithMethod(http.MethodGet),
 	)))
 
-	assert.Equal(t, "GET", req.Method)
+	assert.Equal(t, http.MethodGet, req.Method)
 	assert.Equal(t, "https://api.example.com/users", req.URL.String())
 	assert.Equal(t, http.NoBody, req.Body)
 	assert.Empty(t, req.Header.Get(HD.ContentLength))
@@ -89,11 +89,11 @@ func TestBuilderWithBody(t *testing.T) {
 	req := getRequest(t, Requester(F.Pipe3(
 		R.Default,
 		R.WithURL("https://api.example.com/users"),
-		R.WithMethod("POST"),
+		R.WithMethod(http.MethodPost),
 		R.WithBytes(bodyData),
 	)))
 
-	assert.Equal(t, "POST", req.Method)
+	assert.Equal(t, http.MethodPost, req.Method)
 	assert.Equal(t, "24", req.Header.Get(HD.ContentLength))
 
 	data, err := io.ReadAll(req.Body)
@@ -109,7 +109,7 @@ func TestBuilderWithBodyRepeatable(t *testing.T) {
 	requester := Requester(F.Pipe3(
 		R.Default,
 		R.WithURL("https://api.example.com/users"),
-		R.WithMethod("POST"),
+		R.WithMethod(http.MethodPost),
 		R.WithBytes(bodyData),
 	))
 

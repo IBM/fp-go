@@ -16,7 +16,7 @@
 package result
 
 import (
-	"github.com/IBM/fp-go/v2/internal/catch"
+	"errors"
 )
 
 // CatchAs recovers from errors of type E.
@@ -46,7 +46,16 @@ import (
 //
 //go:inline
 func CatchAs[E error, A any](f Kleisli[E, A]) Operator[A, A] {
-	return OrElse(catch.OnMatchI(catch.ErrorAs[E], f))
+	// fused: one closure instead of OrElse over catch.OnMatchI and catch.ErrorAs
+	return func(a A, err error) (A, error) {
+		if err != nil {
+			if e, ok := errorAs[E](err); ok {
+				return f(e)
+			}
+			return Left[A](err)
+		}
+		return Of(a)
+	}
 }
 
 // CatchIs recovers from errors that match target.
@@ -70,7 +79,16 @@ func CatchAs[E error, A any](f Kleisli[E, A]) Operator[A, A] {
 //
 //go:inline
 func CatchIs[A any](target error, f Kleisli[error, A]) Operator[A, A] {
-	return OrElse(catch.OnMatchI(catch.ErrorIs(target), f))
+	// fused: one closure instead of OrElse over catch.OnMatchI and catch.ErrorIs
+	return func(a A, err error) (A, error) {
+		if err != nil {
+			if errors.Is(err, target) {
+				return f(err)
+			}
+			return Left[A](err)
+		}
+		return Of(a)
+	}
 }
 
 // MapErrorAs transforms errors of type E.
@@ -97,7 +115,16 @@ func CatchIs[A any](target error, f Kleisli[error, A]) Operator[A, A] {
 //
 //go:inline
 func MapErrorAs[E error, A any](f func(E) error) Operator[A, A] {
-	return catch.MapErrorAs(MapLeft[A], f)
+	// fused: one closure instead of MapLeft over catch.MapAs
+	return func(a A, err error) (A, error) {
+		if err != nil {
+			if e, ok := errorAs[E](err); ok {
+				return Left[A](f(e))
+			}
+			return Left[A](err)
+		}
+		return Of(a)
+	}
 }
 
 // TapErrorAs runs a function for its side effect when the input is
@@ -127,5 +154,20 @@ func MapErrorAs[E error, A any](f func(E) error) Operator[A, A] {
 //
 //go:inline
 func TapErrorAs[E error, A, B any](f Kleisli[E, B]) Operator[A, A] {
-	return TapLeft[A](catch.OnMatchI(catch.ErrorAs[E], f))
+	// fused: one closure instead of TapLeft over catch.OnMatchI and catch.ErrorAs
+	return func(a A, err error) (A, error) {
+		if err != nil {
+			if e, ok := errorAs[E](err); ok {
+				_, _ = f(e)
+			}
+			return Left[A](err)
+		}
+		return Of(a)
+	}
+}
+
+// errorAs returns the E found in the chain of err, like catch.ErrorAs.
+func errorAs[E error](err error) (e E, ok bool) {
+	ok = errors.As(err, &e)
+	return
 }

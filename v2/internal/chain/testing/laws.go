@@ -53,9 +53,7 @@ func AssertAssociativity[HKTA, HKTB, HKTC, A, B, C any](t *testing.T,
 
 		left := chainbc(chainab(fa, afb), bfc)
 
-		right := chainac(fa, func(a A) HKTC {
-			return chainbc(afb(a), bfc)
-		})
+		right := chainac(fa, F.Flow2(afb, F.Bind2nd(chainbc, bfc)))
 
 		return assert.True(t, eq.Equals(left, right), "Chain associativity")
 	}
@@ -84,9 +82,7 @@ func ChainAssertAssociativity[HKTA, HKTB, HKTC, HKTAB, HKTAC, HKTBC, A, B, C any
 
 		left := chainbc.Chain(bfc)(chainab.Chain(afb)(fa))
 
-		right := chainac.Chain(func(a A) HKTC {
-			return chainbc.Chain(bfc)(afb(a))
-		})(fa)
+		right := chainac.Chain(F.Flow2(afb, chainbc.Chain(bfc)))(fa)
 
 		return assert.True(t, eq.Equals(left, right), "Chain associativity")
 	}

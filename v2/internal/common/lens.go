@@ -21,6 +21,11 @@ type (
 		// n is the end-user-facing name of the lens (e.g. "Person.Name").
 		// It is returned by String() and LogValue().
 		n string
+
+		// parts holds the names of the operands of a composed lens. When it is
+		// set, the name is n[parts[0] -> parts[1]], assembled only when it is
+		// displayed, so that composing lenses does not format strings.
+		parts *[2]lensTag
 	}
 
 	// Lens is a functional reference to a subpart of a data structure.
@@ -80,7 +85,18 @@ type (
 		// Set returns a function that updates the focused value in structure S.
 		// The returned function takes a structure S and returns a new structure S
 		// with the focused value updated to a. The original structure is never modified.
+		//
+		// Lenses are immutable values: Modify and composition use the setter the
+		// lens was constructed with, so assigning a different function to Set on
+		// a copy of a lens built by MakeLens is not seen by them. Construct a new
+		// lens instead.
 		Set func(a A) Endomorphism[S]
+
+		// set is the uncurried form of Set, set.set(s, a) == Set(a)(s). It is
+		// nil for lenses created from a curried setter (or as a literal), in
+		// which case Set is used. Composition and Modify use it to avoid
+		// building an endomorphism per update.
+		set lensSetter[S, A]
 	}
 
 	// LensKleisli represents a function that takes a value of type A and returns a Lens[S, B].
@@ -215,7 +231,7 @@ func lensSetCopyCurried[SET ~func(A) Endomorphism[*S], S, A any](setter SET) fun
 //
 //go:inline
 func MakeLens[GET ~func(S) A, SET ~func(S, A) S, S, A any](get GET, set SET) Lens[S, A] {
-	return MakeLensCurried(get, F.Bind2of2(set))
+	return MakeLensWithName(get, set, "Lens")
 }
 
 // MakeLensWithName creates a [Lens] with a custom name for debugging and logging.
@@ -261,7 +277,7 @@ func MakeLens[GET ~func(S) A, SET ~func(S, A) S, S, A any](get GET, set SET) Len
 //
 //go:inline
 func MakeLensWithName[GET ~func(S) A, SET ~func(S, A) S, S, A any](get GET, set SET, name string) Lens[S, A] {
-	return MakeLensCurriedWithName(get, F.Bind2of2(set), name)
+	return Lens[S, A]{lensTag: makeLensName(name), Get: get, Set: F.Bind2of2(set), set: uncurriedSetter[S, A](set)}
 }
 
 // MakeLensCurried creates a [Lens] with a curried setter F.
@@ -303,7 +319,7 @@ func MakeLensCurried[GET ~func(S) A, SET ~func(A) Endomorphism[S], S, A any](get
 }
 
 func makeLensName(name string) lensTag {
-	return lensTag{name}
+	return lensTag{n: name}
 }
 
 // MakeLensCurriedWithName creates a [Lens] with a curried setter and a custom name.
@@ -351,7 +367,7 @@ func makeLensName(name string) lensTag {
 //
 //go:inline
 func MakeLensCurriedWithName[GET ~func(S) A, SET ~func(A) Endomorphism[S], S, A any](get GET, set SET, name string) Lens[S, A] {
-	return Lens[S, A]{makeLensName(name), get, set}
+	return Lens[S, A]{lensTag: makeLensName(name), Get: get, Set: set}
 }
 
 // MakeLensCurriedRefWithName creates a [Lens] for pointer-based structures with a curried setter
@@ -378,7 +394,7 @@ func MakeLensCurriedWithName[GET ~func(S) A, SET ~func(A) Endomorphism[S], S, A 
 //
 //go:inline
 func MakeLensCurriedRefWithName[GET ~func(*S) A, SET ~func(A) Endomorphism[*S], S, A any](get GET, set SET, name string) Lens[*S, A] {
-	return Lens[*S, A]{makeLensName(name), get, lensSetCopyCurried(set)}
+	return Lens[*S, A]{lensTag: makeLensName(name), Get: get, Set: lensSetCopyCurried(set)}
 }
 
 // MakeLensRef creates a [Lens] for pointer-based structures.
@@ -918,7 +934,83 @@ func lensCompose[GET ~func(S) B, SET ~func(B) func(S) S, S, A, B any](
 //
 //go:inline
 func LensComposeLens[S, A, B any](ab Lens[A, B]) LensOperator[S, A, B] {
-	return lensCompose(MakeLensCurriedWithName[func(S) B, func(B) func(S) S], ab)
+	return func(sa Lens[S, A]) Lens[S, B] {
+		return lensComposeLens(sa, ab)
+	}
+}
+
+// lensComposeLens composes sa with ab. The composed setter calls the
+// uncurried setters of both lenses directly when they are known; otherwise it
+// is built from the curried setters exactly like the generic composition
+// Join(Flow3(sa.Get, ab.Set(b), sa.Set)).
+func lensComposeLens[S, A, B any](sa Lens[S, A], ab Lens[A, B]) Lens[S, B] {
+	saset, ok1 := sa.set.(uncurriedSetter[S, A])
+	abset, ok2 := ab.set.(uncurriedSetter[A, B])
+	if !ok1 || !ok2 {
+		return lensComposeCurried(sa, ab)
+	}
+	// fused: one record of the operands shared by method values, no
+	// endomorphism per update and the name is assembled lazily
+	c := &lensComposed[S, A, B]{saget: sa.Get, saset: saset, abget: ab.Get, abset: abset, tags: [2]lensTag{sa.lensTag, ab.lensTag}}
+	return Lens[S, B]{
+		lensTag: lensTag{n: "LensCompose", parts: &c.tags},
+		// a closure instead of the method value c.get saves the method value wrapper frame per Get
+		Get: func(s S) B { return c.abget(c.saget(s)) },
+		Set: c.setCurried,
+		set: c,
+	}
+}
+
+// lensSetter is the uncurried setter of a lens. Both implementations are
+// pointer shaped, so storing them in the interface does not allocate.
+type lensSetter[S, A any] interface {
+	set(s S, a A) S
+}
+
+// uncurriedSetter adapts an uncurried setter function to lensSetter.
+type uncurriedSetter[S, A any] func(s S, a A) S
+
+func (f uncurriedSetter[S, A]) set(s S, a A) S {
+	return f(s, a)
+}
+
+// lensComposed holds the operands of a composition of two lenses with
+// uncurried setters.
+type lensComposed[S, A, B any] struct {
+	saget func(S) A
+	saset uncurriedSetter[S, A]
+	abget func(A) B
+	abset uncurriedSetter[A, B]
+	tags  [2]lensTag
+}
+
+func (c *lensComposed[S, A, B]) set(s S, b B) S {
+	return c.saset(s, c.abset(c.saget(s), b))
+}
+
+func (c *lensComposed[S, A, B]) setCurried(b B) Endomorphism[S] {
+	return func(s S) S {
+		return c.set(s, b)
+	}
+}
+
+// lensComposeCurried composes two lenses of which at least one only has a
+// curried setter.
+func lensComposeCurried[S, A, B any](sa Lens[S, A], ab Lens[A, B]) Lens[S, B] {
+	saget, saset := sa.Get, sa.Set
+	abget, abset := ab.Get, ab.Set
+	return Lens[S, B]{
+		lensTag: lensTag{n: "LensCompose", parts: &[2]lensTag{sa.lensTag, ab.lensTag}},
+		Get: func(s S) B {
+			return abget(saget(s))
+		},
+		Set: func(b B) Endomorphism[S] {
+			setb := abset(b)
+			return func(s S) S {
+				return saset(setb(saget(s)))(s)
+			}
+		},
+	}
 }
 
 // LensComposeLensRef combines two lenses for pointer-based structures.
@@ -1207,11 +1299,21 @@ func LensIMap[S any, AB ~func(A) B, BA ~func(B) A, A, B any](ab AB, ba BA) LensO
 //   - Modify: Package-level function for use in pipelines
 //   - Set: For setting a constant value instead of transforming
 func (la Lens[S, A]) Modify(f Endomorphism[A]) Endomorphism[S] {
-	return endomorphism.Join(F.Flow3(
-		la.Get,
-		f,
-		la.Set,
-	))
+	get := la.Get
+	if set := la.set; set != nil {
+		// fused: uncurried setter, no endomorphism per update
+		return func(s S) S {
+			return set.set(s, f(get(s)))
+		}
+	}
+	return lensModifyCurried(get, f, la.Set)
+}
+
+// lensModifyCurried is Join(Flow3(get, f, set)) for a curried setter.
+func lensModifyCurried[S, A any](get func(S) A, f Endomorphism[A], set func(A) Endomorphism[S]) Endomorphism[S] {
+	return func(s S) S {
+		return set(f(get(s)))(s)
+	}
 }
 
 // LensComposeIso transforms the focus of a Lens[S, A] using an Iso[A, B], producing a Lens[S, B].

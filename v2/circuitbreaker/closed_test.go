@@ -1,6 +1,7 @@
 package circuitbreaker
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -462,7 +463,7 @@ func TestAddToSlice(t *testing.T) {
 		count := 0
 		for _, t := range result {
 			if t.Equal(baseTime) {
-				count++
+				countEffect(&count)
 			}
 		}
 		assert.Equal(t, 2, count, "should have 2 instances of the duplicate timestamp")
@@ -1047,4 +1048,22 @@ func addErrorAt(ct time.Time) func(ClosedState) ClosedState {
 // addSuccessAt records a success at the given time
 func addSuccessAt(ct time.Time) func(ClosedState) ClosedState {
 	return F.Bind2nd(ClosedState.AddSuccess, ct)
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

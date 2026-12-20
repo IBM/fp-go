@@ -632,7 +632,7 @@ func ExampleConcatBuf_early_termination() {
 
 	count := 0
 	for range result {
-		count++
+		countEffect(&count)
 		if count >= 3 {
 			break
 		}
@@ -861,7 +861,7 @@ func TestConcatAll_EarlyTermination(t *testing.T) {
 
 		count := 0
 		for range ConcatAll[int](8)(outer) {
-			count++
+			countEffect(&count)
 			if count >= 5 {
 				break
 			}
@@ -1285,7 +1285,7 @@ func ExampleConcatAll_early_termination() {
 	outer := From(From(1, 2, 3, 4, 5), From(6, 7, 8, 9, 10))
 	count := 0
 	for range ConcatAll[int](8)(outer) {
-		count++
+		countEffect(&count)
 		if count >= 3 {
 			break
 		}
@@ -1407,15 +1407,15 @@ func TestConcatAllSeq_EarlyTermination(t *testing.T) {
 func TestConcatAllSeq_IsSequential(t *testing.T) {
 	var order []string
 	seq1 := func(yield func(int) bool) {
-		order = append(order, "seq1-start")
+		recordEffect(&order, "seq1-start")
 		yield(1)
 		yield(2)
-		order = append(order, "seq1-end")
+		recordEffect(&order, "seq1-end")
 	}
 	seq2 := func(yield func(int) bool) {
-		order = append(order, "seq2-start")
+		recordEffect(&order, "seq2-start")
 		yield(3)
-		order = append(order, "seq2-end")
+		recordEffect(&order, "seq2-end")
 	}
 
 	_ = toSlice(ConcatAllSeq[int]()(From[Seq[int]](seq1, seq2)))
@@ -1790,7 +1790,7 @@ func TestConcatAllPar_Race_ProducerConsumerContention(t *testing.T) {
 	}
 	count := 0
 	for range ConcatAllPar[int](8)(From(seqs...)) {
-		count++
+		countEffect(&count)
 	}
 	assert.Equal(t, 8*50, count)
 	assert.Equal(t, int64(8*50), totalEmitted.Load())
@@ -1815,7 +1815,7 @@ func TestConcatAllPar_Race_DoneClosedConcurrently(t *testing.T) {
 			}
 			count := 0
 			for range ConcatAllPar[int](4)(From[Seq[int]](makeInf, makeInf, makeInf)) {
-				count++
+				countEffect(&count)
 				if count == 10 {
 					break
 				}
@@ -1891,12 +1891,12 @@ func TestConcatAll_RoutingSemantics(t *testing.T) {
 	t.Run("bufSize=1 is sequential: seq[n+1] starts only after seq[n] ends", func(t *testing.T) {
 		var order []string
 		seq1 := func(yield func(int) bool) {
-			order = append(order, "seq1-start")
+			recordEffect(&order, "seq1-start")
 			yield(1)
-			order = append(order, "seq1-end")
+			recordEffect(&order, "seq1-end")
 		}
 		seq2 := func(yield func(int) bool) {
-			order = append(order, "seq2-start")
+			recordEffect(&order, "seq2-start")
 			yield(2)
 		}
 		_ = toSlice(ConcatAll[int](1)(From[Seq[int]](seq1, seq2)))
@@ -1996,7 +1996,7 @@ func ExampleConcatAllSeq_early_termination() {
 	outer := From(From(1, 2, 3, 4, 5), From(6, 7, 8))
 	count := 0
 	for range ConcatAllSeq[int]()(outer) {
-		count++
+		countEffect(&count)
 		if count >= 3 {
 			break
 		}

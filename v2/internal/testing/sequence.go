@@ -17,6 +17,7 @@ package testing
 
 import (
 	"fmt"
+	"math/bits"
 	"testing"
 
 	EQ "github.com/IBM/fp-go/v2/eq"
@@ -24,6 +25,7 @@ import (
 	"github.com/IBM/fp-go/v2/internal/array"
 	"github.com/IBM/fp-go/v2/internal/functor"
 	"github.com/IBM/fp-go/v2/internal/pointed"
+	S "github.com/IBM/fp-go/v2/string"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -43,13 +45,8 @@ func SequenceArrayTest[
 
 	return func(count int) func(t *testing.T) {
 
-		exp := make([]string, count)
-		good := make([]HKTA, count)
-		for i := range count {
-			val := fmt.Sprintf("TestData %d", i)
-			exp[i] = val
-			good[i] = pa.Of(val)
-		}
+		exp := array.MakeBy[[]string](count, S.Format[int]("TestData %d"))
+		good := array.MonadMap[[]string, []HKTA](exp, pa.Of)
 
 		return func(t *testing.T) {
 			res := F.Pipe2(
@@ -85,19 +82,10 @@ func SequenceArrayErrorTest[
 
 	return func(count int) func(t *testing.T) {
 
-		expGood := make([]string, count)
-		good := make([]HKTA, count)
-		expBad := make([]error, count)
-		bad := make([]HKTA, count)
-
-		for i := range count {
-			goodVal := fmt.Sprintf("TestData %d", i)
-			badVal := fmt.Errorf("ErrorData %d", i)
-			expGood[i] = goodVal
-			good[i] = pa.Of(goodVal)
-			expBad[i] = badVal
-			bad[i] = left(badVal)
-		}
+		expGood := array.MakeBy[[]string](count, S.Format[int]("TestData %d"))
+		good := array.MonadMap[[]string, []HKTA](expGood, pa.Of)
+		expBad := array.MakeBy[[]error](count, func(i int) error { return fmt.Errorf("ErrorData %d", i) })
+		bad := array.MonadMap[[]error, []HKTA](expBad, left)
 
 		total := 1 << count
 
@@ -115,23 +103,15 @@ func SequenceArrayErrorTest[
 			for i := 1; i < total; i++ {
 				// run the test
 				t.Run(fmt.Sprintf("Bitmask test %d", i), func(t1 *testing.T) {
-					// the actual
-					act := make([]HKTA, count)
-					// the expected error
-					var exp error
-					// prepare the values bases on the bit mask
-					mask := 1
-					for j := range count {
-						if (i & mask) == 0 {
-							act[j] = good[j]
-						} else {
-							act[j] = bad[j]
-							if exp == nil {
-								exp = expBad[j]
-							}
+					// the actual values, bad where the bit mask is set
+					act := array.MakeBy[[]HKTA](count, func(j int) HKTA {
+						if i&(1<<j) == 0 {
+							return good[j]
 						}
-						mask <<= 1
-					}
+						return bad[j]
+					})
+					// the expected error is the one at the lowest set bit
+					exp := expBad[bits.TrailingZeros(uint(i))]
 					// test the good case
 					res := F.Pipe2(
 						act,

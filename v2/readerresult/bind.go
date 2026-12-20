@@ -16,12 +16,11 @@
 package readerresult
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	RRI "github.com/IBM/fp-go/v2/idiomatic/readerresult"
 	RI "github.com/IBM/fp-go/v2/idiomatic/result"
 	L "github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/reader"
-	G "github.com/IBM/fp-go/v2/readereither/generic"
+	RE "github.com/IBM/fp-go/v2/readereither"
 	"github.com/IBM/fp-go/v2/result"
 )
 
@@ -39,12 +38,10 @@ import (
 //	    ConfigService ConfigService
 //	}
 //	result := readereither.Do[Env, error](State{})
-//
-//go:inline
 func Do[R, S any](
 	empty S,
 ) ReaderResult[R, S] {
-	return G.Do[ReaderResult[R, S]](empty)
+	return RE.Do[R, error](empty)
 }
 
 // Bind attaches the result of a computation to a context [S1] to produce a context [S2].
@@ -89,13 +86,11 @@ func Do[R, S any](
 //	        },
 //	    ),
 //	)
-//
-//go:inline
 func Bind[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return G.Bind[ReaderResult[R, S1], ReaderResult[R, S2]](setter, f)
+	return RE.Bind(setter, f)
 }
 
 // BindI attaches the result of an idiomatic computation to a context [S1] to produce a context [S2].
@@ -129,8 +124,6 @@ func Bind[R, S1, S2, T any](
 //	        getUser,
 //	    ),
 //	)
-//
-//go:inline
 func BindI[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f RRI.Kleisli[R, S1, T],
@@ -139,32 +132,26 @@ func BindI[R, S1, S2, T any](
 }
 
 // Let attaches the result of a computation to a context [S1] to produce a context [S2]
-//
-//go:inline
 func Let[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[R, S1, S2] {
-	return G.Let[ReaderResult[R, S1], ReaderResult[R, S2]](setter, f)
+	return RE.Let[R, error](setter, f)
 }
 
 // LetTo attaches the a value to a context [S1] to produce a context [S2]
-//
-//go:inline
 func LetTo[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[R, S1, S2] {
-	return G.LetTo[ReaderResult[R, S1], ReaderResult[R, S2]](setter, b)
+	return RE.LetTo[R, error](setter, b)
 }
 
 // BindTo initializes a new state [S1] from a value [T]
-//
-//go:inline
 func BindTo[R, S1, T any](
 	setter func(T) S1,
 ) Operator[R, T, S1] {
-	return G.BindTo[ReaderResult[R, S1], ReaderResult[R, T]](setter)
+	return RE.BindTo[R, error](setter)
 }
 
 // ApS attaches a value to a context [S1] to produce a context [S2] by considering
@@ -208,13 +195,11 @@ func BindTo[R, S1, T any](
 //	        getConfig,
 //	    ),
 //	)
-//
-//go:inline
 func ApS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa ReaderResult[R, T],
 ) Operator[R, S1, S2] {
-	return G.ApS[ReaderResult[R, S1], ReaderResult[R, S2]](setter, fa)
+	return RE.ApS(setter, fa)
 }
 
 // ApIS attaches a value from an idiomatic ReaderResult to a context [S1] to produce a context [S2].
@@ -246,8 +231,6 @@ func ApS[R, S1, S2, T any](
 //	        getUser,
 //	    ),
 //	)
-//
-//go:inline
 func ApIS[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa RRI.ReaderResult[R, T],
@@ -285,13 +268,11 @@ func ApIS[R, S1, S2, T any](
 //	    readereither.Of[Env, error](State{}),
 //	    readereither.ApSL(configLens, getConfig),
 //	)
-//
-//go:inline
 func ApSL[R, S, T any](
 	lens L.Lens[S, T],
 	fa ReaderResult[R, T],
 ) Operator[R, S, S] {
-	return ApS(lens.Set, fa)
+	return RE.ApSL(lens, fa)
 }
 
 // ApISL attaches a value from an idiomatic ReaderResult to a context using a lens-based setter.
@@ -322,13 +303,11 @@ func ApSL[R, S, T any](
 //	    readerresult.Of[Env](State{}),
 //	    readerresult.ApISL(configLens, getConfig),
 //	)
-//
-//go:inline
 func ApISL[R, S, T any](
 	lens L.Lens[S, T],
 	fa RRI.ReaderResult[R, T],
 ) Operator[R, S, S] {
-	return ApS(lens.Set, FromReaderResultI(fa))
+	return ApSL(lens, FromReaderResultI(fa))
 }
 
 // BindL is a variant of Bind that uses a lens to focus on a specific part of the context.
@@ -363,13 +342,11 @@ func ApISL[R, S, T any](
 //	        })
 //	    }),
 //	)
-//
-//go:inline
 func BindL[R, S, T any](
 	lens L.Lens[S, T],
 	f Kleisli[R, T, T],
 ) Operator[R, S, S] {
-	return Bind(lens.Set, F.Flow2(lens.Get, f))
+	return RE.BindL(lens, f)
 }
 
 // BindIL is a variant of BindI that uses a lens to focus on a specific part of the context.
@@ -403,13 +380,11 @@ func BindL[R, S, T any](
 //	    readerresult.Do[Env](State{}),
 //	    readerresult.BindIL(userLens, updateUser),
 //	)
-//
-//go:inline
 func BindIL[R, S, T any](
 	lens L.Lens[S, T],
 	f RRI.Kleisli[R, T, T],
 ) Operator[R, S, S] {
-	return Bind(lens.Set, F.Flow3(lens.Get, f, FromReaderResultI[R, T]))
+	return BindL(lens, fromReaderResultKleisliI(f))
 }
 
 // LetL is a variant of Let that uses a lens to focus on a specific part of the context.
@@ -439,13 +414,11 @@ func BindIL[R, S, T any](
 //	        return cfg
 //	    }),
 //	)
-//
-//go:inline
 func LetL[R, S, T any](
 	lens L.Lens[S, T],
 	f Endomorphism[T],
 ) Operator[R, S, S] {
-	return Let[R](lens.Set, F.Flow2(lens.Get, f))
+	return RE.LetL[R, error](lens, f)
 }
 
 // LetToL is a variant of LetTo that uses a lens to focus on a specific part of the context.
@@ -472,13 +445,11 @@ func LetL[R, S, T any](
 //	    readereither.Do[any, error](State{}),
 //	    readereither.LetToL(configLens, newConfig),
 //	)
-//
-//go:inline
 func LetToL[R, S, T any](
 	lens L.Lens[S, T],
 	b T,
 ) Operator[R, S, S] {
-	return LetTo[R](lens.Set, b)
+	return RE.LetToL[R, error](lens, b)
 }
 
 // BindReaderK lifts a Reader Kleisli arrow into a ReaderResult context and binds it to the state.
@@ -513,21 +484,18 @@ func LetToL[R, S, T any](
 //	        getConfigPath,
 //	    ),
 //	)
-//
-//go:inline
 func BindReaderK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f reader.Kleisli[R, S1, T],
 ) Operator[R, S1, S2] {
-	return G.BindReaderK[ReaderResult[R, S1], ReaderResult[R, S2]](setter, f)
+	return RE.BindReaderK[R, error](setter, f)
 }
 
-//go:inline
 func BindEitherK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f result.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return G.BindEitherK[ReaderResult[R, S1], ReaderResult[R, S2]](setter, f)
+	return RE.BindEitherK[R](setter, f)
 }
 
 // BindEitherIK lifts an idiomatic Result Kleisli arrow into a ReaderResult context and binds it to the state.
@@ -559,13 +527,11 @@ func BindEitherK[R, S1, S2, T any](
 //	        parseValue,
 //	    ),
 //	)
-//
-//go:inline
 func BindEitherIK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f RI.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return BindEitherK[R](setter, fromResultKleisliI(f))
+	return BindEitherK[R](setter, result.Eitherize1(f))
 }
 
 // BindResultK lifts a Result Kleisli arrow into a ReaderResult context and binds it to the state.
@@ -600,25 +566,21 @@ func BindEitherIK[R, S1, S2, T any](
 //	        parseValue,
 //	    ),
 //	)
-//
-//go:inline
 func BindResultK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f result.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return G.BindEitherK[ReaderResult[R, S1], ReaderResult[R, S2]](setter, f)
+	return BindEitherK[R](setter, f)
 }
 
 // BindResultIK is an alias for BindEitherIK.
 // It lifts an idiomatic Result Kleisli arrow into a ReaderResult context and binds it to the state.
 // The function f returns (T, error) in Go's idiomatic style.
-//
-//go:inline
 func BindResultIK[R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f RI.Kleisli[S1, T],
 ) Operator[R, S1, S2] {
-	return BindResultK[R](setter, fromResultKleisliI(f))
+	return BindEitherIK[R](setter, f)
 }
 
 // BindToReader initializes a new state S1 from a Reader[R, T] computation.
@@ -648,21 +610,18 @@ func BindResultIK[R, S1, S2, T any](
 //	        return State{Config: path}
 //	    }),
 //	)
-//
-//go:inline
 func BindToReader[
 	R, S1, T any](
 	setter func(T) S1,
 ) func(Reader[R, T]) ReaderResult[R, S1] {
-	return G.BindToReader[ReaderResult[R, S1], Reader[R, T]](setter)
+	return RE.BindToReader[R, error](setter)
 }
 
-//go:inline
 func BindToEither[
 	R, S1, T any](
 	setter func(T) S1,
 ) func(Result[T]) ReaderResult[R, S1] {
-	return G.BindToEither[ReaderResult[R, S1]](setter)
+	return RE.BindToEither[R, error](setter)
 }
 
 // BindToEitherI initializes a new state S1 from an idiomatic (value, error) pair.
@@ -683,8 +642,6 @@ func BindToEither[
 //	        return State{Value: value}
 //	    },
 //	)(value, err)
-//
-//go:inline
 func BindToEitherI[
 	R, S1, T any](
 	setter func(T) S1,
@@ -721,19 +678,15 @@ func BindToEitherI[
 //	        return State{Value: value}
 //	    }),
 //	)
-//
-//go:inline
 func BindToResult[
 	R, S1, T any](
 	setter func(T) S1,
 ) func(Result[T]) ReaderResult[R, S1] {
-	return G.BindToEither[ReaderResult[R, S1]](setter)
+	return BindToEither[R](setter)
 }
 
 // BindToResultI is an alias for BindToEitherI.
 // It initializes a new state S1 from an idiomatic (value, error) pair.
-//
-//go:inline
 func BindToResultI[
 	R, S1, T any](
 	setter func(T) S1,
@@ -780,23 +733,20 @@ func BindToResultI[
 //	        getDefaultHost,
 //	    ),
 //	)
-//
-//go:inline
 func ApReaderS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa Reader[R, T],
 ) Operator[R, S1, S2] {
-	return G.ApReaderS[ReaderResult[R, S1], ReaderResult[R, S2]](setter, fa)
+	return RE.ApReaderS[R, error](setter, fa)
 }
 
-//go:inline
 func ApEitherS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa Result[T],
 ) Operator[R, S1, S2] {
-	return G.ApEitherS[ReaderResult[R, S1], ReaderResult[R, S2]](setter, fa)
+	return RE.ApEitherS[R](setter, fa)
 }
 
 // ApEitherIS attaches a value from an idiomatic (value, error) pair to a context [S1] to produce a context [S2].
@@ -821,8 +771,6 @@ func ApEitherS[
 //	        },
 //	    )(value, err),
 //	)
-//
-//go:inline
 func ApEitherIS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
@@ -869,20 +817,16 @@ func ApEitherIS[
 //	        parseValue2,
 //	    ),
 //	)
-//
-//go:inline
 func ApResultS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa Result[T],
 ) Operator[R, S1, S2] {
-	return G.ApEitherS[ReaderResult[R, S1], ReaderResult[R, S2]](setter, fa)
+	return ApEitherS[R](setter, fa)
 }
 
 // ApResultIS is an alias for ApEitherIS.
 // It attaches a value from an idiomatic (value, error) pair to a context [S1] to produce a context [S2].
-//
-//go:inline
 func ApResultIS[
 	R, S1, S2, T any](
 	setter func(T) func(S1) S2,

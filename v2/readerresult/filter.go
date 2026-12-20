@@ -55,8 +55,6 @@ import "github.com/IBM/fp-go/v2/either"
 //
 //	cfg2 := Config{MaxValue: 10}
 //	result2 := validateMax(cfg2)(cfg2) // Left(error: "42 exceeds max 10")
-//
-//go:inline
 func FilterOrElse[R, A any](pred Predicate[A], onFalse func(A) error) Operator[R, A, A] {
 	return ChainEitherK[R](either.FromPredicate(pred, onFalse))
 }

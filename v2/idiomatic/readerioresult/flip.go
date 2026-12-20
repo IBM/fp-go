@@ -126,10 +126,7 @@ func Sequence[R1, R2, A any](ma ReaderIOResult[R2, ReaderIOResult[R1, A]]) reade
 //	result, err := sequenced(cfg)(10)()
 //	// result: 50, err: nil
 func SequenceReader[R1, R2, A any](ma ReaderIOResult[R2, Reader[R1, A]]) reader.Kleisli[R2, R1, IOResult[A]] {
-	return readert.SequenceReader(
-		ioresult.Map,
-		ma,
-	)
+	return readert.SequenceReader(ioresult.Map, ma)
 }
 
 // Traverse transforms a ReaderIOResult computation by applying a Kleisli arrow that introduces
@@ -253,9 +250,5 @@ func Traverse[R2, R1, A, B any](
 func TraverseReader[R2, R1, A, B any](
 	f reader.Kleisli[R1, A, B],
 ) func(ReaderIOResult[R2, A]) Kleisli[R2, R1, B] {
-	return readert.TraverseReader[ReaderIOResult[R2, A]](
-		ioresult.Map,
-		ioresult.Map,
-		f,
-	)
+	return readert.TraverseReader[ReaderIOResult[R2, A]](ioresult.Map, ioresult.Map, f)
 }

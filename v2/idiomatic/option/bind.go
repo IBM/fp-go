@@ -16,7 +16,6 @@
 package option
 
 import (
-	"github.com/IBM/fp-go/v2/function"
 	L "github.com/IBM/fp-go/v2/internal/common"
 )
 
@@ -272,9 +271,16 @@ func BindL[S, T any](
 	lens L.Lens[S, T],
 	f Kleisli[T, T],
 ) Operator[S, S] {
-	return Bind(lens.Set, func(s S) (T, bool) {
-		return f(lens.Get(s))
-	})
+	// fused: one closure instead of Bind over a getter closure
+	return func(s S, sok bool) (r S, rok bool) {
+		if sok {
+			t, tok := f(lens.Get(s))
+			if tok {
+				return Of(lens.Set(t)(s))
+			}
+		}
+		return
+	}
 }
 
 // LetL attaches the result of a pure computation to a context using a lens-based setter.
@@ -314,7 +320,14 @@ func LetL[S, T any](
 	lens L.Lens[S, T],
 	f Endomorphism[T],
 ) Operator[S, S] {
-	return Let(lens.Set, function.Flow2(lens.Get, f))
+	mod := lens.Modify(f)
+	// fused: Lens.Modify instead of Let over the curried setter and Flow2(lens.Get, f)
+	return func(s S, sok bool) (r S, rok bool) {
+		if sok {
+			return Of(mod(s))
+		}
+		return
+	}
 }
 
 // LetToL attaches a constant value to a context using a lens-based setter.

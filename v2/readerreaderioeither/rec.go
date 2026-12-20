@@ -49,6 +49,7 @@ import (
 //   - readerioeither.TailRec: Tail recursion with a single environment
 //   - Chain: Sequences computations without loop semantics
 func TailRec[R, C, E, A, B any](f Kleisli[R, C, E, A, Trampoline[A, B]]) Kleisli[R, C, E, A, B] {
+	// direct loop: the point-free form via readerioeither.TailRec allocates per call and step
 	return func(a A) ReaderReaderIOEither[R, C, E, B] {
 		return func(r R) ReaderIOEither[C, E, B] {
 			return func(c C) IOEither[E, B] {

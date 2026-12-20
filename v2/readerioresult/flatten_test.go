@@ -36,7 +36,7 @@ func fromCtxValue(c testContext) int { return c.value }
 func TestFlattenIO_Success(t *testing.T) {
 	t.Run("runs the produced IO", func(t *testing.T) {
 		calls := 0
-		m := FlattenIO(Of[testContext](IO[int](func() int { calls++; return 42 })))
+		m := FlattenIO(Of[testContext](IO[int](func() int { countEffect(&calls); return 42 })))
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, result.Of(42), m(testContext{})())
 		assert.Equal(t, 1, calls)
@@ -86,7 +86,7 @@ func TestFromReaderResult_Failure(t *testing.T) {
 func TestFromLazy_Success(t *testing.T) {
 	t.Run("evaluates lazily", func(t *testing.T) {
 		calls := 0
-		m := FromLazy[testContext](func() int { calls++; return 42 })
+		m := FromLazy[testContext](func() int { countEffect(&calls); return 42 })
 		assert.Equal(t, 0, calls)
 		assert.Equal(t, result.Of(42), m(testContext{})())
 		assert.Equal(t, 1, calls)

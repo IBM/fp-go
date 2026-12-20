@@ -17,24 +17,20 @@ package ioresult
 
 import (
 	"encoding/json"
-	"log"
 
-	"github.com/IBM/fp-go/v2/idiomatic/result"
+	B "github.com/IBM/fp-go/v2/bytes"
+	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/io"
 )
 
 // LogJSON converts the argument to pretty printed JSON and then logs it via the format string
 // Can be used with [ChainFirst]
 func LogJSON[A any](prefix string) Kleisli[A, any] {
 	return func(a A) IOResult[any] {
-		// convert to a string
-		b, jsonerr := json.MarshalIndent(a, "", "  ")
-		// log this
-		return func() (any, error) {
-			if jsonerr != nil {
-				return result.Left[any](jsonerr)
-			}
-			log.Printf(prefix, string(b))
-			return result.Of[any](b)
-		}
+		return F.Pipe2(
+			FromResult(json.MarshalIndent(a, "", "  ")),
+			ChainFirstIOK(F.Flow2(B.ToString, io.Logf[string](prefix))),
+			Map(F.ToAny[[]byte]),
+		)
 	}
 }

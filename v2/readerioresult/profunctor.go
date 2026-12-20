@@ -53,7 +53,7 @@ func ProMap[R, A, D, B any](f func(D) R, g func(A) B) Kleisli[D, ReaderIOResult[
 
 // deprecated: Use [ProMap] instead. This function is kept for backward compatibility
 func Promap[R, A, D, B any](f func(D) R, g func(A) B) Kleisli[D, ReaderIOResult[R, A], B] {
-	return Promap(f, g)
+	return RIOE.Promap[R, error](f, g)
 }
 
 // ContraMap changes the value of the local environment during the execution of a ReaderIOResult.

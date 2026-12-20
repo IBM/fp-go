@@ -15,10 +15,6 @@
 
 package result
 
-import (
-	L "github.com/IBM/fp-go/v2/internal/common"
-)
-
 // Do creates an empty context of type S to be used with the Bind operation.
 // This is the starting point for do-notation style computations.
 //
@@ -326,7 +322,7 @@ func LetL[S, T any](
 	lens Lens[S, T],
 	f Endomorphism[T],
 ) Operator[S, S] {
-	mod := L.LensModify[S](f)(lens)
+	mod := lens.Modify(f)
 	return func(s S, err error) (S, error) {
 		if err != nil {
 			return Left[S](err)

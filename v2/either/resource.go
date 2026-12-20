@@ -15,8 +15,6 @@
 
 package either
 
-import C "github.com/IBM/fp-go/v2/internal/common"
-
 // WithResource constructs a function that creates a resource, operates on it, and then releases it.
 // This ensures proper resource cleanup even if operations fail.
 // The resource is released immediately after the operation completes.
@@ -45,5 +43,21 @@ func WithResource[A, E, R, ANY any](
 	onCreate func() Either[E, R],
 	onRelease Kleisli[E, R, ANY],
 ) Kleisli[E, Kleisli[E, R, A], A] {
-	return C.EitherWithResource[A, E, R, ANY](onCreate, onRelease)
+	return func(f Kleisli[E, R, A]) Either[E, A] {
+		er := onCreate()
+		r, e := Unwrap(er)
+		if IsLeft(er) {
+			return Left[A](e)
+		}
+		ea := f(r)
+		en := onRelease(r)
+		a, e := Unwrap(ea)
+		if IsLeft(ea) {
+			return Left[A](e)
+		}
+		if _, e := Unwrap(en); IsLeft(en) {
+			return Left[A](e)
+		}
+		return Right[E](a)
+	}
 }

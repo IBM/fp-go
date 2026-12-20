@@ -16,7 +16,7 @@
 package readerresult
 
 import (
-	G "github.com/IBM/fp-go/v2/readereither/generic"
+	RE "github.com/IBM/fp-go/v2/readereither"
 )
 
 // TraverseArray applies a ReaderResult-returning function to each element of an array,
@@ -30,10 +30,8 @@ import (
 //	// result(db) returns result.Result[[]User] with all users or first error
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func TraverseArray[L, A, B any](f Kleisli[L, A, B]) Kleisli[L, []A, []B] {
-	return G.TraverseArray[ReaderResult[L, B], ReaderResult[L, []B], []A](f)
+	return RE.TraverseArray(f)
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the function also receives the element's index.
@@ -48,10 +46,8 @@ func TraverseArray[L, A, B any](f Kleisli[L, A, B]) Kleisli[L, []A, []B] {
 //	result := readerresult.TraverseArrayWithIndex[Config](processItem)(items)
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func TraverseArrayWithIndex[L, A, B any](f func(int, A) ReaderResult[L, B]) Kleisli[L, []A, []B] {
-	return G.TraverseArrayWithIndex[ReaderResult[L, B], ReaderResult[L, []B], []A](f)
+	return RE.TraverseArrayWithIndex(f)
 }
 
 // SequenceArray converts an array of ReaderResult values into a single ReaderResult of an array.
@@ -69,8 +65,6 @@ func TraverseArrayWithIndex[L, A, B any](f func(int, A) ReaderResult[L, B]) Klei
 //	// result(cfg) returns result.Of([]int{1, 2, 3})
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func SequenceArray[L, A any](ma []ReaderResult[L, A]) ReaderResult[L, []A] {
-	return G.SequenceArray[ReaderResult[L, A], ReaderResult[L, []A]](ma)
+	return RE.SequenceArray(ma)
 }

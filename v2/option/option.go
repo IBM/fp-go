@@ -32,7 +32,13 @@ import (
 //
 //go:inline
 func FromPredicate[A any](pred Predicate[A]) Kleisli[A, A] {
-	return common.OptionFromPredicate(pred)
+	// fused: direct closure instead of F.Bind2nd over a helper
+	return func(a A) Option[A] {
+		if pred(a) {
+			return Some(a)
+		}
+		return None[A]()
+	}
 }
 
 //go:inline
@@ -158,7 +164,10 @@ func MonadAp[B, A any](fab Option[func(A) B], fa Option[A]) Option[B] {
 //
 //go:inline
 func Ap[B, A any](fa Option[A]) Operator[func(A) B, B] {
-	return common.OptionAp[B, A](fa)
+	// fused: one closure (no Constant1 branch), so calls through the operator inline
+	return func(fab Option[func(A) B]) Option[B] {
+		return MonadAp(fab, fa)
+	}
 }
 
 // MonadMap applies a function to the value inside an Option.
@@ -273,7 +282,10 @@ func TryCatch[A any](f func() (A, error)) Option[A] {
 //
 //go:inline
 func Fold[A, B any](onNone func() B, onSome func(a A) B) func(Option[A]) B {
-	return common.OptionFold(onNone, onSome)
+	// fused: common.OptionFold builds the operator with F.Bind23of3
+	return func(ma Option[A]) B {
+		return MonadFold(ma, onNone, onSome)
+	}
 }
 
 // MonadGetOrElse extracts the value from an Option or returns a default value.
@@ -286,7 +298,11 @@ func Fold[A, B any](onNone func() B, onSome func(a A) B) func(Option[A]) B {
 //
 //go:inline
 func MonadGetOrElse[A any](fa Option[A], onNone func() A) A {
-	return common.OptionMonadGetOrElse(fa, onNone)
+	// fused: no Fold with an Identity callback
+	if a, ok := Unwrap(fa); ok {
+		return a
+	}
+	return onNone()
 }
 
 // GetOrElse returns a function that extracts the value from an Option or returns a default.
@@ -299,7 +315,9 @@ func MonadGetOrElse[A any](fa Option[A], onNone func() A) A {
 //
 //go:inline
 func GetOrElse[A any](onNone func() A) func(Option[A]) A {
-	return common.OptionGetOrElse(onNone)
+	return func(fa Option[A]) A {
+		return MonadGetOrElse(fa, onNone)
+	}
 }
 
 // MonadChain applies a function that returns an Option to the value inside an Option.
@@ -312,7 +330,11 @@ func GetOrElse[A any](onNone func() A) func(Option[A]) A {
 //
 //go:inline
 func MonadChain[A, B any](fa Option[A], f Kleisli[A, B]) Option[B] {
-	return common.OptionMonadChain(fa, f)
+	// fused: no Fold with a None callback
+	if a, ok := Unwrap(fa); ok {
+		return f(a)
+	}
+	return None[B]()
 }
 
 // Chain returns a function that applies an Option-returning function to an Option value.
@@ -325,7 +347,9 @@ func MonadChain[A, B any](fa Option[A], f Kleisli[A, B]) Option[B] {
 //
 //go:inline
 func Chain[A, B any](f Kleisli[A, B]) Operator[A, B] {
-	return common.OptionChain(f)
+	return func(fa Option[A]) Option[B] {
+		return MonadChain(fa, f)
+	}
 }
 
 // MonadChainTo ignores the first Option and returns the second Option.
@@ -349,7 +373,10 @@ func MonadChainTo[A, B any](ma Option[A], mb Option[B]) Option[B] {
 //
 //go:inline
 func ChainTo[A, B any](mb Option[B]) Operator[A, B] {
-	return common.OptionChainTo[A, B](mb)
+	// fused: one closure (no Constant1 branch), so calls through the operator inline
+	return func(ma Option[A]) Option[B] {
+		return MonadChainTo(ma, mb)
+	}
 }
 
 // MonadChainFirst applies a function that returns an Option but keeps the original value.
@@ -363,7 +390,11 @@ func ChainTo[A, B any](mb Option[B]) Operator[A, B] {
 //
 //go:inline
 func MonadChainFirst[A, B any](ma Option[A], f Kleisli[A, B]) Option[A] {
-	return common.OptionMonadChainFirst(ma, f)
+	// fused: chain.MonadChainFirst composes MonadChain and MonadMap with a closure per run
+	if a, ok := Unwrap(ma); ok && IsSome(f(a)) {
+		return ma
+	}
+	return None[A]()
 }
 
 // ChainFirst returns a function that applies an Option-returning function but keeps the original value.
@@ -378,7 +409,9 @@ func MonadChainFirst[A, B any](ma Option[A], f Kleisli[A, B]) Option[A] {
 //
 //go:inline
 func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
-	return common.OptionChainFirst(f)
+	return func(ma Option[A]) Option[A] {
+		return MonadChainFirst(ma, f)
+	}
 }
 
 // Flatten removes one level of nesting from a nested Option.
@@ -392,7 +425,11 @@ func ChainFirst[A, B any](f Kleisli[A, B]) Operator[A, A] {
 //
 //go:inline
 func Flatten[A any](mma Option[Option[A]]) Option[A] {
-	return common.OptionFlatten(mma)
+	// fused: no MonadChain with an Identity callback
+	if ma, ok := Unwrap(mma); ok {
+		return ma
+	}
+	return None[A]()
 }
 
 // MonadAlt returns the first Option if it's Some, otherwise returns the alternative.
@@ -405,7 +442,11 @@ func Flatten[A any](mma Option[Option[A]]) Option[A] {
 //
 //go:inline
 func MonadAlt[A any](fa Option[A], that func() Option[A]) Option[A] {
-	return common.OptionMonadAlt(fa, that)
+	// fused: no Fold with an Of callback
+	if IsSome(fa) {
+		return fa
+	}
+	return that()
 }
 
 // Alt returns a function that provides an alternative Option if the input is None.
@@ -418,7 +459,9 @@ func MonadAlt[A any](fa Option[A], that func() Option[A]) Option[A] {
 //
 //go:inline
 func Alt[A any](that func() Option[A]) Operator[A, A] {
-	return common.OptionAlt(that)
+	return func(fa Option[A]) Option[A] {
+		return MonadAlt(fa, that)
+	}
 }
 
 // MonadSequence2 sequences two Options and applies a function to their values.
@@ -577,5 +620,5 @@ func Zero[A any]() Option[A] {
 //
 //go:inline
 func ChainNone[A any](onNone func() Option[A]) Operator[A, A] {
-	return common.OptionChainOptionNone(onNone)
+	return Alt(onNone)
 }

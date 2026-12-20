@@ -18,7 +18,7 @@ package readerioresult
 import (
 	"time"
 
-	"github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/ioresult"
 	"github.com/IBM/fp-go/v2/reader"
@@ -622,14 +622,20 @@ func Tap[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, A] {
 //
 //go:inline
 func Right[R, A any](a A) ReaderIOResult[R, A] {
-	return RIOE.Right[R, error](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) IOResult[A] {
+		return func() Result[A] { return either.Right[error](a) }
+	}
 }
 
 // Left creates a failed ReaderIOResult with the given error.
 //
 //go:inline
 func Left[R, A any](e error) ReaderIOResult[R, A] {
-	return RIOE.Left[R, A](e)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) IOResult[A] {
+		return func() Result[A] { return either.Left[A](e) }
+	}
 }
 
 // ThrowError creates a failed ReaderIOResult with the given error.
@@ -645,7 +651,10 @@ func ThrowError[R, A any](e error) ReaderIOResult[R, A] {
 //
 //go:inline
 func Of[R, A any](a A) ReaderIOResult[R, A] {
-	return RIOE.Of[R, error](a)
+	// fused: a literal instead of delegating, one call level less keeps Kleisli arrows that return it inlinable
+	return func(R) IOResult[A] {
+		return func() Result[A] { return either.Right[error](a) }
+	}
 }
 
 // Flatten removes one level of nesting from a nested ReaderIOResult.
@@ -1056,14 +1065,14 @@ func TapLeftIOK[A, R, B any](f io.Kleisli[error, B]) Operator[R, A, A] {
 //
 //go:inline
 func Delay[R, A any](delay time.Duration) Operator[R, A, A] {
-	return function.Bind2nd(function.Flow2[ReaderIOResult[R, A]], io.Delay[Result[A]](delay))
+	return RIOE.Delay[R, error, A](delay)
 }
 
 // After creates an operation that passes after the given [time.Time]
 //
 //go:inline
 func After[R, A any](timestamp time.Time) Operator[R, A, A] {
-	return function.Bind2nd(function.Flow2[ReaderIOResult[R, A]], io.After[Result[A]](timestamp))
+	return RIOE.After[R, error, A](timestamp)
 }
 
 // ReadIOEither executes a ReaderIOResult computation by providing an environment

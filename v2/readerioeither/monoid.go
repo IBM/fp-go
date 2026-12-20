@@ -36,12 +36,7 @@ type (
 //
 // Returns a Monoid for ReaderIOEither[R, E, A].
 func ApplicativeMonoid[R, E, A any](m monoid.Monoid[A]) Monoid[R, E, A] {
-	return monoid.ApplicativeMonoid(
-		Of[R, E, A],
-		Map[R, E, A, func(A) A],
-		Ap[A, R, E, A],
-		m,
-	)
+	return monoid.ApplicativeMonoid(Of[R, E, A], Map[R, E, A, func(A) A], Ap[A, R, E, A], m)
 }
 
 // ApplicativeMonoidSeq returns a [Monoid] that concatenates [ReaderIOEither] instances via their applicative.
@@ -52,12 +47,7 @@ func ApplicativeMonoid[R, E, A any](m monoid.Monoid[A]) Monoid[R, E, A] {
 //
 // Returns a Monoid for ReaderIOEither[R, E, A] with sequential execution.
 func ApplicativeMonoidSeq[R, E, A any](m monoid.Monoid[A]) Monoid[R, E, A] {
-	return monoid.ApplicativeMonoid(
-		Of[R, E, A],
-		Map[R, E, A, func(A) A],
-		F.Curry2(F.Swap(MonadApSeq[R, E, A, A])),
-		m,
-	)
+	return monoid.ApplicativeMonoid(Of[R, E, A], Map[R, E, A, func(A) A], F.Curry2(F.Swap(MonadApSeq[R, E, A, A])), m)
 }
 
 // ApplicativeMonoidPar returns a [Monoid] that concatenates [ReaderIOEither] instances via their applicative.
@@ -68,12 +58,7 @@ func ApplicativeMonoidSeq[R, E, A any](m monoid.Monoid[A]) Monoid[R, E, A] {
 //
 // Returns a Monoid for ReaderIOEither[R, E, A] with parallel execution.
 func ApplicativeMonoidPar[R, E, A any](m monoid.Monoid[A]) Monoid[R, E, A] {
-	return monoid.ApplicativeMonoid(
-		Of[R, E, A],
-		Map[R, E, A, func(A) A],
-		F.Curry2(F.Swap(MonadApPar[R, E, A, A])),
-		m,
-	)
+	return monoid.ApplicativeMonoid(Of[R, E, A], Map[R, E, A, func(A) A], F.Curry2(F.Swap(MonadApPar[R, E, A, A])), m)
 }
 
 // AlternativeMonoid is the alternative [Monoid] for [ReaderIOEither].
@@ -85,13 +70,7 @@ func ApplicativeMonoidPar[R, E, A any](m monoid.Monoid[A]) Monoid[R, E, A] {
 //
 // Returns a Monoid for ReaderIOEither[R, E, A] with alternative semantics.
 func AlternativeMonoid[R, E, A any](m monoid.Monoid[A]) Monoid[R, E, A] {
-	return monoid.AlternativeMonoid(
-		Of[R, E, A],
-		Map[R, E, A, func(A) A],
-		Ap[A, R, E, A],
-		Alt[R, E, A],
-		m,
-	)
+	return monoid.AlternativeMonoid(Of[R, E, A], Map[R, E, A, func(A) A], Ap[A, R, E, A], Alt[R, E, A], m)
 }
 
 // AltMonoid is the alternative [Monoid] for a [ReaderIOEither].
@@ -103,8 +82,5 @@ func AlternativeMonoid[R, E, A any](m monoid.Monoid[A]) Monoid[R, E, A] {
 //
 // Returns a Monoid for ReaderIOEither[R, E, A] with Alt-based combination.
 func AltMonoid[R, E, A any](zero lazy.Lazy[ReaderIOEither[R, E, A]]) Monoid[R, E, A] {
-	return monoid.AltMonoid(
-		zero,
-		Alt[R, E, A],
-	)
+	return monoid.AltMonoid(zero, Alt[R, E, A])
 }

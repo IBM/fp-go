@@ -22,11 +22,14 @@
 package testclock
 
 import (
+	"cmp"
 	"slices"
 	"sync"
 	"time"
 
+	A "github.com/IBM/fp-go/v2/array"
 	"github.com/IBM/fp-go/v2/clock"
+	"github.com/IBM/fp-go/v2/pair"
 )
 
 type (
@@ -139,7 +142,7 @@ func (c *TestClock) BlockUntil(n int) {
 func (c *TestClock) setLocked(now time.Time) {
 	c.now = now
 
-	due, rest := splitDue(c.pending, now)
+	due, rest := pair.Unpack(A.Partition(func(t *timer) bool { return t.when.After(now) })(c.pending))
 	if len(due) == 0 {
 		return
 	}
@@ -152,23 +155,7 @@ func (c *TestClock) setLocked(now time.Time) {
 	c.changed.Broadcast()
 }
 
-func splitDue(timers []*timer, now time.Time) (due, rest []*timer) {
-	for _, t := range timers {
-		if t.when.After(now) {
-			rest = append(rest, t)
-		} else {
-			due = append(due, t)
-		}
-	}
-	return due, rest
-}
-
+// compareTimers orders timers by due time, then by start order
 func compareTimers(a, b *timer) int {
-	if c := a.when.Compare(b.when); c != 0 {
-		return c
-	}
-	if a.seq < b.seq {
-		return -1
-	}
-	return 1
+	return cmp.Or(a.when.Compare(b.when), cmp.Compare(a.seq, b.seq))
 }

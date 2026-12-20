@@ -70,7 +70,7 @@ func TestApplicativeMonoidSeqEffectOrder(t *testing.T) {
 	var log []string
 	emit := func(s string) IOResult[string] {
 		return func() (string, error) {
-			log = append(log, s)
+			recordEffect(&log, s)
 			return s, nil
 		}
 	}
@@ -89,7 +89,7 @@ func TestAltSemigroupOrder(t *testing.T) {
 	var log []string
 	emit := func(s string) IOResult[string] {
 		return func() (string, error) {
-			log = append(log, s)
+			recordEffect(&log, s)
 			return s, nil
 		}
 	}

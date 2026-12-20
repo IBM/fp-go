@@ -16,15 +16,19 @@
 package cli
 
 import (
-	"context"
 	"fmt"
-	"log"
 	"os"
-	"path/filepath"
+	"slices"
+	"strings"
 
+	A "github.com/IBM/fp-go/v2/array"
+	N "github.com/IBM/fp-go/v2/number"
+	S "github.com/IBM/fp-go/v2/string"
 	C "github.com/urfave/cli/v3"
 )
 
+// createCombinations returns all ascending selections of n - len(prev) values
+// of all, each appended to prev.
 func createCombinations(n int, all, prev []int) [][]int {
 	l := len(prev)
 	if l == n {
@@ -41,254 +45,59 @@ func createCombinations(n int, all, prev []int) [][]int {
 	return res
 }
 
+// remaining returns the positions in [1, total] that are not part of comb.
 func remaining(comb []int, total int) []int {
-	var res []int
-	mp := make(map[int]int)
-	for _, idx := range comb {
-		mp[idx] = idx
-	}
-	for i := 1; i <= total; i++ {
-		_, ok := mp[i]
-		if !ok {
-			res = append(res, i)
-		}
-	}
-	return res
+	return A.Filter(func(i int) bool { return !slices.Contains(comb, i) })(A.MakeBy(total, N.Inc[int]))
+}
+
+// seqOf renders format for every index and joins the results with sep.
+func seqOf(format, sep string, idx []int) string {
+	return strings.Join(A.Map(S.Format[int](format))(idx), sep)
 }
 
 func generateCombSingleBind(f *os.File, comb [][]int, total int) {
 	for _, c := range comb {
 		// remaining indexes
 		rem := remaining(c, total)
+		name := seqOf("%d", "", c)
+		all := seq("T%d", ", ", 1, total)
+		remTypes := seqOf("T%d", ", ", rem)
 
 		// bind function
-		fmt.Fprintf(f, "\n// Bind")
-		for _, idx := range c {
-			fmt.Fprintf(f, "%d", idx)
-		}
-		fmt.Fprintf(f, "of%d takes a function with %d parameters and returns a new function with %d parameters that will bind these parameters to the positions [", total, total, len(c))
-		for i, idx := range c {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "%d", idx)
-		}
-		fmt.Fprintf(f, "] of the original function.\n// The return value of is a function with the remaining %d parameters at positions [", len(rem))
-		for i, idx := range rem {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "%d", idx)
-		}
-		fmt.Fprintf(f, "] of the original function.\n")
-		fmt.Fprintf(f, "func Bind")
-		for _, idx := range c {
-			fmt.Fprintf(f, "%d", idx)
-		}
-		fmt.Fprintf(f, "of%d[F ~func(", total)
-		for i := range total {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", i+1)
-		}
-		fmt.Fprintf(f, ") R")
-		for i := range total {
-			fmt.Fprintf(f, ", T%d", i+1)
-		}
-		fmt.Fprintf(f, ", R any](f F) func(")
-		for i, idx := range c {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", idx)
-		}
-		fmt.Fprintf(f, ") func(")
-		for i, idx := range rem {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", idx)
-		}
-		fmt.Fprintf(f, ") R {\n")
-
-		fmt.Fprintf(f, "  return func(")
-
-		for i, idx := range c {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "t%d T%d", idx, idx)
-		}
-		fmt.Fprintf(f, ") func(")
-		for i, idx := range rem {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", idx)
-		}
-		fmt.Fprintf(f, ") R {\n")
-
-		fmt.Fprintf(f, "    return func(")
-		for i, idx := range rem {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "t%d T%d", idx, idx)
-		}
-		fmt.Fprintf(f, ") R {\n")
-
-		fmt.Fprintf(f, "      return f(")
-		for i := 1; i <= total; i++ {
-			if i > 1 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "t%d", i)
-		}
-		fmt.Fprintf(f, ")\n")
-
-		fmt.Fprintf(f, "    }\n")
-		fmt.Fprintf(f, "  }\n")
-		fmt.Fprintf(f, "}\n")
+		fmt.Fprintf(f, "\n// Bind%sof%d takes a function with %d parameters and returns a new function with %d parameters that will bind these parameters to the positions [%s] of the original function.\n", name, total, total, len(c), seqOf("%d", ", ", c))
+		fmt.Fprintf(f, "// The return value of is a function with the remaining %d parameters at positions [%s] of the original function.\n", len(rem), seqOf("%d", ", ", rem))
+		fmt.Fprintf(f, "func Bind%sof%d[F ~func(%s) R%s, R any](f F) func(%s) func(%s) R {\n", name, total, all, seq(", T%d", "", 1, total), seqOf("T%d", ", ", c), remTypes)
+		fmt.Fprintf(f, "  return func(%s) func(%s) R {\n", seqOf("t%[1]d T%[1]d", ", ", c), remTypes)
+		fmt.Fprintf(f, "    return func(%s) R {\n", seqOf("t%[1]d T%[1]d", ", ", rem))
+		fmt.Fprintf(f, "      return f(%s)\n    }\n  }\n}\n", seq("t%d", ", ", 1, total))
 
 		// ignore function
-		fmt.Fprintf(f, "\n// Ignore")
-		for _, idx := range c {
-			fmt.Fprintf(f, "%d", idx)
-		}
-		fmt.Fprintf(f, "of%d takes a function with %d parameters and returns a new function with %d parameters that will ignore the values at positions [", total, len(rem), total)
-		for i, idx := range c {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "%d", idx)
-		}
-		fmt.Fprintf(f, "] and pass the remaining %d parameters to the original function\n", len(rem))
-		fmt.Fprintf(f, "func Ignore")
-		for _, idx := range c {
-			fmt.Fprintf(f, "%d", idx)
-		}
-		fmt.Fprintf(f, "of%d[", total)
-		// start with the undefined parameters
-		for i, idx := range c {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", idx)
-		}
+		fmt.Fprintf(f, "\n// Ignore%sof%d takes a function with %d parameters and returns a new function with %d parameters that will ignore the values at positions [%s] and pass the remaining %d parameters to the original function\n", name, total, len(rem), total, seqOf("%d", ", ", c), len(rem))
+		ignored := seqOf("T%d", ", ", c)
 		if len(c) > 0 {
-			fmt.Fprintf(f, " any, ")
+			ignored += " any, "
 		}
-		fmt.Fprintf(f, "F ~func(")
-		for i, idx := range rem {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", idx)
-		}
-		fmt.Fprintf(f, ") R")
-		for _, idx := range rem {
-			fmt.Fprintf(f, ", T%d", idx)
-		}
-		fmt.Fprintf(f, ", R any](f F) func(")
-		for i := range total {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "T%d", i+1)
-		}
-		fmt.Fprintf(f, ") R {\n")
-
-		fmt.Fprintf(f, "  return func(")
-		for i := range total {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "t%d T%d", i+1, i+1)
-		}
-		fmt.Fprintf(f, ") R {\n")
-		fmt.Fprintf(f, "      return f(")
-		for i, idx := range rem {
-			if i > 0 {
-				fmt.Fprintf(f, ", ")
-			}
-			fmt.Fprintf(f, "t%d", idx)
-		}
-		fmt.Fprintf(f, ")\n")
-
-		fmt.Fprintf(f, "  }\n")
-		fmt.Fprintf(f, "}\n")
-
+		fmt.Fprintf(f, "func Ignore%sof%d[%sF ~func(%s) R%s, R any](f F) func(%s) R {\n", name, total, ignored, remTypes, seqOf(", T%d", "", rem), all)
+		fmt.Fprintf(f, "  return func(%s) R {\n", seq("t%[1]d T%[1]d", ", ", 1, total))
+		fmt.Fprintf(f, "      return f(%s)\n  }\n}\n", seqOf("t%d", ", ", rem))
 	}
 }
 
 func generateSingleBind(f *os.File, total int) {
-
 	fmt.Fprintf(f, "// Combinations for a total of %d arguments\n", total)
-
 	// construct the indexes
-	all := make([]int, total)
-	for i := range total {
-		all[i] = i + 1
-	}
+	all := A.MakeBy(total, N.Inc[int])
 	// for all permutations of a certain length
 	for j := range total {
 		// get combinations of that size
-		comb := createCombinations(j+1, all, []int{})
-		generateCombSingleBind(f, comb, total)
+		generateCombSingleBind(f, createCombinations(j+1, all, []int{}), total)
 	}
 }
 
-func generateBind(f *os.File, i int) {
-	for j := 1; j < i; j++ {
-		generateSingleBind(f, j)
-	}
-}
-
-func generateBindHelpers(filename string, count int) error {
-	dir, err := os.Getwd()
-	if err != nil {
-		return err
-	}
-	absDir, err := filepath.Abs(dir)
-	if err != nil {
-		return err
-	}
-	pkg := filepath.Base(absDir)
-	f, err := os.Create(filepath.Clean(filename))
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	// log
-	log.Printf("Generating code in [%s] for package [%s] with [%d] repetitions ...", filename, pkg, count)
-
-	// some header
-	fmt.Fprintln(f, "// Code generated by go generate; DO NOT EDIT.")
-	fmt.Fprintln(f, "// This file was generated by robots.")
-	fmt.Fprintln(f)
-
-	fmt.Fprintf(f, "package %s\n", pkg)
-
-	generateBind(f, count)
-
-	return nil
-}
-
+// BindCommand creates the command that generates the Bind and Ignore helpers of package function.
 func BindCommand() *C.Command {
-	return &C.Command{
-		Name:        "bind",
-		Usage:       "generate code for binder functions etc",
-		Description: "Code generation for bind, etc",
-		Flags: []C.Flag{
-			flagCount,
-			flagFilename,
-		},
-		Action: func(ctx context.Context, cmd *C.Command) error {
-			return generateBindHelpers(
-				cmd.String(keyFilename),
-				cmd.Int(keyCount),
-			)
-		},
-	}
+	return generatorCommand("bind", "generate code for binder functions etc", "Code generation for bind, etc", false, func(f, _ *os.File, pkg string, count int) {
+		writeHeader(f, "\n", pkg, "\n")
+		arities(f, 1, count-1, generateSingleBind)
+	})
 }

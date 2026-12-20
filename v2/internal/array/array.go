@@ -93,6 +93,17 @@ func EmptyToNil[GA ~[]A, A any](as GA) GA {
 	return as
 }
 
+// Clone returns a copy of as, or nil if as is empty. The sequences of the
+// effect stacks use it to snapshot their input when they are built.
+func Clone[GA ~[]A, A any](as GA) GA {
+	if len(as) == 0 {
+		return nil
+	}
+	out := make(GA, len(as))
+	copy(out, as)
+	return out
+}
+
 func IsNil[GA ~[]A, A any](as GA) bool {
 	return as == nil
 }

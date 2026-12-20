@@ -22,20 +22,10 @@ type (
 		e E
 		l bool
 	}
-
-	// EitherKleisli represents a Kleisli arrow for the Either monad.
-	// It's a function from A to Either[E, B], used for composing operations that may fail.
-	EitherKleisli[E, A, B any] = func(A) Either[E, B]
-
-	// EitherOperator represents a function that transforms one Either into another.
-	// It takes an Either[E, A] and produces an Either[E, B].
-	EitherOperator[E, A, B any] = EitherKleisli[E, Either[E, A], B]
-
-	EitherTraversable[E, A, B, GA, GB any] = func(EitherKleisli[E, A, B]) EitherKleisli[E, GA, GB]
 )
 
 // EitherIsLeft tests if the Either is a Left value.
-// Rather use [EitherFold] or [EitherMonadFold] if you need to access the values.
+// Rather use [EitherMonadFold] if you need to access the values.
 // Inverse is [EitherIsRight].
 //
 // Example:
@@ -49,7 +39,7 @@ func EitherIsLeft[E, A any](val Either[E, A]) bool {
 }
 
 // EitherIsRight tests if the Either is a Right value.
-// Rather use [EitherFold] or [EitherMonadFold] if you need to access the values.
+// Rather use [EitherMonadFold] if you need to access the values.
 // Inverse is [EitherIsLeft].
 //
 // Example:
@@ -117,4 +107,150 @@ func EitherMonadFold[E, A, B any](ma Either[E, A], onLeft func(e E) B, onRight f
 //go:inline
 func EitherUnwrap[E, A any](ma Either[E, A]) (A, E) {
 	return ma.a, ma.e
+}
+
+// The primitives below read the fields of [Either] directly. They are the
+// direct implementations behind either.MonadMap, either.MonadChain and so on.
+// Accessing the fields here (instead of through IsLeft/Unwrap in package
+// either) keeps their inline cost low enough that they inline into their
+// callers, which in turn lets closures passed to them stay on the stack.
+// Do not rewrite them point-free: every layer of indirection allocates.
+
+// EitherMonadMap applies f to the Right value.
+func EitherMonadMap[E, A, B any](fa Either[E, A], f func(A) B) Either[E, B] {
+	if fa.l {
+		return Either[E, B]{l: true, e: fa.e}
+	}
+	return Either[E, B]{a: f(fa.a)}
+}
+
+// EitherMonadMapTo replaces the Right value with b.
+func EitherMonadMapTo[E, A, B any](fa Either[E, A], b B) Either[E, B] {
+	if fa.l {
+		return Either[E, B]{l: true, e: fa.e}
+	}
+	return Either[E, B]{a: b}
+}
+
+// EitherMonadBiMap applies f to the Left value or g to the Right value.
+func EitherMonadBiMap[E1, E2, A, B any](fa Either[E1, A], f func(E1) E2, g func(A) B) Either[E2, B] {
+	if fa.l {
+		return Either[E2, B]{l: true, e: f(fa.e)}
+	}
+	return Either[E2, B]{a: g(fa.a)}
+}
+
+// EitherMonadMapLeft applies f to the Left value.
+func EitherMonadMapLeft[E1, A, E2 any](fa Either[E1, A], f func(E1) E2) Either[E2, A] {
+	if fa.l {
+		return Either[E2, A]{l: true, e: f(fa.e)}
+	}
+	return Either[E2, A]{a: fa.a}
+}
+
+// EitherMonadChain applies f to the Right value.
+func EitherMonadChain[E, A, B any](fa Either[E, A], f func(A) Either[E, B]) Either[E, B] {
+	if fa.l {
+		return Either[E, B]{l: true, e: fa.e}
+	}
+	return f(fa.a)
+}
+
+// EitherMonadChainLeft applies f to the Left value.
+func EitherMonadChainLeft[EA, EB, A any](fa Either[EA, A], f func(EA) Either[EB, A]) Either[EB, A] {
+	if fa.l {
+		return f(fa.e)
+	}
+	return Either[EB, A]{a: fa.a}
+}
+
+// EitherMonadChainFirst runs f on the Right value and keeps the original value
+// unless f fails.
+func EitherMonadChainFirst[E, A, B any](ma Either[E, A], f func(A) Either[E, B]) Either[E, A] {
+	if ma.l {
+		return ma
+	}
+	if fb := f(ma.a); fb.l {
+		return Either[E, A]{l: true, e: fb.e}
+	}
+	return ma
+}
+
+// EitherMonadAp applies the function in fab to the value in fa. The Left of
+// fab wins over the Left of fa.
+func EitherMonadAp[B, E, A any](fab Either[E, func(A) B], fa Either[E, A]) Either[E, B] {
+	if fab.l {
+		return Either[E, B]{l: true, e: fab.e}
+	}
+	if fa.l {
+		return Either[E, B]{l: true, e: fa.e}
+	}
+	return Either[E, B]{a: fab.a(fa.a)}
+}
+
+// EitherFlatten removes one level of nesting.
+func EitherFlatten[E, A any](mma Either[E, Either[E, A]]) Either[E, A] {
+	if mma.l {
+		return Either[E, A]{l: true, e: mma.e}
+	}
+	return mma.a
+}
+
+// EitherSwap exchanges the Left and Right channels.
+func EitherSwap[E, A any](val Either[E, A]) Either[A, E] {
+	if val.l {
+		return Either[A, E]{a: val.e}
+	}
+	return Either[A, E]{l: true, e: val.a}
+}
+
+// EitherGetOrElse returns the Right value or onLeft applied to the Left value.
+func EitherGetOrElse[E, A any](ma Either[E, A], onLeft func(E) A) A {
+	if ma.l {
+		return onLeft(ma.e)
+	}
+	return ma.a
+}
+
+// EitherMonadAlt returns fa if it is a Right, otherwise the result of that.
+func EitherMonadAlt[E1, E2, A any](fa Either[E1, A], that func() Either[E2, A]) Either[E2, A] {
+	if fa.l {
+		return that()
+	}
+	return Either[E2, A]{a: fa.a}
+}
+
+// EitherMonadSequence2 applies f to two Right values, short-circuiting on the
+// first Left.
+func EitherMonadSequence2[E, T1, T2, R any](e1 Either[E, T1], e2 Either[E, T2], f func(T1, T2) Either[E, R]) Either[E, R] {
+	if e1.l {
+		return Either[E, R]{l: true, e: e1.e}
+	}
+	if e2.l {
+		return Either[E, R]{l: true, e: e2.e}
+	}
+	return f(e1.a, e2.a)
+}
+
+// EitherMonadSequence3 applies f to three Right values, short-circuiting on
+// the first Left.
+func EitherMonadSequence3[E, T1, T2, T3, R any](e1 Either[E, T1], e2 Either[E, T2], e3 Either[E, T3], f func(T1, T2, T3) Either[E, R]) Either[E, R] {
+	if e1.l {
+		return Either[E, R]{l: true, e: e1.e}
+	}
+	if e2.l {
+		return Either[E, R]{l: true, e: e2.e}
+	}
+	if e3.l {
+		return Either[E, R]{l: true, e: e3.e}
+	}
+	return f(e1.a, e2.a, e3.a)
+}
+
+// EitherMonadFlap applies the function in fab to a.
+func EitherMonadFlap[E, B, A any](fab Either[E, func(A) B], a A) Either[E, B] {
+	if fab.l {
+		return Either[E, B]{l: true, e: fab.e}
+	}
+	return Either[E, B]{a: fab.a(a)}
 }

@@ -175,7 +175,7 @@ func TestChainReaderIOK_Success(t *testing.T) {
 			ChainReaderIOK(func(n int) readerio.ReaderIO[TestConfig, int] {
 				return func(cfg TestConfig) io.IO[int] {
 					return func() int {
-						counter++
+						countEffect(&counter)
 						return n * cfg.Multiplier
 					}
 				}
@@ -193,7 +193,7 @@ func TestChainReaderIOK_Success(t *testing.T) {
 			ChainReaderIOK(func(n int) readerio.ReaderIO[TestConfig, int] {
 				return func(cfg TestConfig) io.IO[int] {
 					return func() int {
-						log = append(log, fmt.Sprintf("add: %d", n))
+						recordEffect(&log, fmt.Sprintf("add: %d", n))
 						return n + cfg.Multiplier
 					}
 				}
@@ -201,7 +201,7 @@ func TestChainReaderIOK_Success(t *testing.T) {
 			ChainReaderIOK(func(n int) readerio.ReaderIO[TestConfig, int] {
 				return func(cfg TestConfig) io.IO[int] {
 					return func() int {
-						log = append(log, fmt.Sprintf("multiply: %d", n))
+						recordEffect(&log, fmt.Sprintf("multiply: %d", n))
 						return n * cfg.Multiplier
 					}
 				}
@@ -311,7 +311,7 @@ func TestChainReaderIOK_Integration(t *testing.T) {
 			ChainReaderIOK(func(n int) readerio.ReaderIO[TestConfig, int] {
 				return func(cfg TestConfig) io.IO[int] {
 					return func() int {
-						log = append(log, fmt.Sprintf("processing: %d", n))
+						recordEffect(&log, fmt.Sprintf("processing: %d", n))
 						return n * cfg.Multiplier
 					}
 				}
@@ -336,7 +336,7 @@ func TestChainReaderIOK_Integration(t *testing.T) {
 			ChainReaderIOK(func(n int) readerio.ReaderIO[TestConfig, int] {
 				return func(cfg TestConfig) io.IO[int] {
 					return func() int {
-						log = append(log, fmt.Sprintf("value: %d", n))
+						recordEffect(&log, fmt.Sprintf("value: %d", n))
 						return n * cfg.Multiplier
 					}
 				}
@@ -381,7 +381,7 @@ func TestFromThunk_Success(t *testing.T) {
 		counter := 0
 		thunk := func(ctx context.Context) io.IO[result.Result[int]] {
 			return func() result.Result[int] {
-				counter++
+				countEffect(&counter)
 				return result.Of(counter)
 			}
 		}
@@ -454,7 +454,7 @@ func TestChainThunkK_Success(t *testing.T) {
 		logAndAdd := func(n int) readerioresult.ReaderIOResult[int] {
 			return func(ctx context.Context) io.IO[result.Result[int]] {
 				return func() result.Result[int] {
-					log = append(log, fmt.Sprintf("add: %d", n))
+					recordEffect(&log, fmt.Sprintf("add: %d", n))
 					return result.Of(n + 10)
 				}
 			}
@@ -463,7 +463,7 @@ func TestChainThunkK_Success(t *testing.T) {
 		logAndMultiply := func(n int) readerioresult.ReaderIOResult[int] {
 			return func(ctx context.Context) io.IO[result.Result[int]] {
 				return func() result.Result[int] {
-					log = append(log, fmt.Sprintf("multiply: %d", n))
+					recordEffect(&log, fmt.Sprintf("multiply: %d", n))
 					return result.Of(n * 2)
 				}
 			}
@@ -600,7 +600,7 @@ func TestChainThunkK_Integration(t *testing.T) {
 		logAndProcess := func(n int) readerioresult.ReaderIOResult[int] {
 			return func(ctx context.Context) io.IO[result.Result[int]] {
 				return func() result.Result[int] {
-					log = append(log, fmt.Sprintf("processing: %d", n))
+					recordEffect(&log, fmt.Sprintf("processing: %d", n))
 					return result.Of(n * 3)
 				}
 			}
@@ -631,7 +631,7 @@ func TestChainThunkK_Integration(t *testing.T) {
 		logValue := func(n int) readerio.ReaderIO[TestConfig, int] {
 			return func(cfg TestConfig) io.IO[int] {
 				return func() int {
-					log = append(log, fmt.Sprintf("reader-io: %d", n))
+					recordEffect(&log, fmt.Sprintf("reader-io: %d", n))
 					return n * 2
 				}
 			}
@@ -640,7 +640,7 @@ func TestChainThunkK_Integration(t *testing.T) {
 		processThunk := func(n int) readerioresult.ReaderIOResult[string] {
 			return func(ctx context.Context) io.IO[result.Result[string]] {
 				return func() result.Result[string] {
-					log = append(log, fmt.Sprintf("thunk: %d", n))
+					recordEffect(&log, fmt.Sprintf("thunk: %d", n))
 					return result.Of(fmt.Sprintf("Result: %d", n))
 				}
 			}
@@ -714,7 +714,7 @@ func TestChainFirstThunkK_Success(t *testing.T) {
 		logValue := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("log: %d", n))
+					recordEffect(&log, fmt.Sprintf("log: %d", n))
 					return result.Of[any](nil)
 				}
 			}
@@ -927,7 +927,7 @@ func TestChainFirstThunkK_Integration(t *testing.T) {
 		logValue := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("value: %d", n))
+					recordEffect(&log, fmt.Sprintf("value: %d", n))
 					return result.Of[any](nil)
 				}
 			}
@@ -952,7 +952,7 @@ func TestChainFirstThunkK_Integration(t *testing.T) {
 		logSideEffect := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("side-effect: %d", n))
+					recordEffect(&log, fmt.Sprintf("side-effect: %d", n))
 					return result.Of[any](nil)
 				}
 			}
@@ -961,7 +961,7 @@ func TestChainFirstThunkK_Integration(t *testing.T) {
 		transformValue := func(n int) readerioresult.ReaderIOResult[string] {
 			return func(ctx context.Context) io.IO[result.Result[string]] {
 				return func() result.Result[string] {
-					log = append(log, fmt.Sprintf("transform: %d", n))
+					recordEffect(&log, fmt.Sprintf("transform: %d", n))
 					return result.Of(fmt.Sprintf("Result: %d", n))
 				}
 			}
@@ -992,7 +992,7 @@ func TestChainFirstThunkK_Integration(t *testing.T) {
 		logReaderIO := func(n int) readerio.ReaderIO[TestConfig, int] {
 			return func(cfg TestConfig) io.IO[int] {
 				return func() int {
-					log = append(log, fmt.Sprintf("reader-io: %d", n))
+					recordEffect(&log, fmt.Sprintf("reader-io: %d", n))
 					return n * 2
 				}
 			}
@@ -1001,7 +1001,7 @@ func TestChainFirstThunkK_Integration(t *testing.T) {
 		logThunk := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("thunk: %d", n))
+					recordEffect(&log, fmt.Sprintf("thunk: %d", n))
 					return result.Of[any](nil)
 				}
 			}
@@ -1029,7 +1029,7 @@ func TestTapThunkK_Success(t *testing.T) {
 		logValue := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("tapped: %d", n))
+					recordEffect(&log, fmt.Sprintf("tapped: %d", n))
 					return result.Of[any](nil)
 				}
 			}
@@ -1053,7 +1053,7 @@ func TestTapThunkK_Success(t *testing.T) {
 			return func(n int) readerioresult.ReaderIOResult[any] {
 				return func(ctx context.Context) io.IO[result.Result[any]] {
 					return func() result.Result[any] {
-						log = append(log, fmt.Sprintf("%s: %d", step, n))
+						recordEffect(&log, fmt.Sprintf("%s: %d", step, n))
 						return result.Of[any](nil)
 					}
 				}
@@ -1151,7 +1151,7 @@ func TestTapThunkK_EdgeCases(t *testing.T) {
 		tap1 := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, "tap1")
+					recordEffect(&log, "tap1")
 					return result.Of[any](nil)
 				}
 			}
@@ -1160,7 +1160,7 @@ func TestTapThunkK_EdgeCases(t *testing.T) {
 		tap2 := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, "tap2")
+					recordEffect(&log, "tap2")
 					return result.Of[any](nil)
 				}
 			}
@@ -1169,7 +1169,7 @@ func TestTapThunkK_EdgeCases(t *testing.T) {
 		tap3 := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, "tap3")
+					recordEffect(&log, "tap3")
 					return result.Of[any](nil)
 				}
 			}
@@ -1195,7 +1195,7 @@ func TestTapThunkK_Integration(t *testing.T) {
 		logStart := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("Starting computation with: %d", n))
+					recordEffect(&log, fmt.Sprintf("Starting computation with: %d", n))
 					return result.Of[any](nil)
 				}
 			}
@@ -1204,7 +1204,7 @@ func TestTapThunkK_Integration(t *testing.T) {
 		logIntermediate := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("Intermediate result: %d", n))
+					recordEffect(&log, fmt.Sprintf("Intermediate result: %d", n))
 					return result.Of[any](nil)
 				}
 			}
@@ -1213,7 +1213,7 @@ func TestTapThunkK_Integration(t *testing.T) {
 		logFinal := func(s string) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("Final result: %s", s))
+					recordEffect(&log, fmt.Sprintf("Final result: %s", s))
 					return result.Of[any](nil)
 				}
 			}
@@ -1248,7 +1248,7 @@ func TestTapThunkK_Integration(t *testing.T) {
 		logValue := func(n int) readerioresult.ReaderIOResult[any] {
 			return func(ctx context.Context) io.IO[result.Result[any]] {
 				return func() result.Result[any] {
-					log = append(log, fmt.Sprintf("value: %d", n))
+					recordEffect(&log, fmt.Sprintf("value: %d", n))
 					return result.Of[any](nil)
 				}
 			}
@@ -1473,7 +1473,7 @@ func TestAsks_Integration(t *testing.T) {
 			ChainReaderIOK(func(prefix string) readerio.ReaderIO[TestConfig, string] {
 				return func(cfg TestConfig) io.IO[string] {
 					return func() string {
-						log = append(log, "executed")
+						recordEffect(&log, "executed")
 						return fmt.Sprintf("%s:%d", prefix, cfg.Multiplier)
 					}
 				}

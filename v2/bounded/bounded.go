@@ -23,19 +23,11 @@ type Bounded[T any] interface {
 	Bottom() T
 }
 
+// bounded reuses the Equals and Compare methods of the embedded Ord
 type bounded[T any] struct {
-	c func(x, y T) int
-	e func(x, y T) bool
+	ord.Ord[T]
 	t T
 	b T
-}
-
-func (b bounded[T]) Equals(x, y T) bool {
-	return b.e(x, y)
-}
-
-func (b bounded[T]) Compare(x, y T) int {
-	return b.c(x, y)
 }
 
 func (b bounded[T]) Top() T {
@@ -48,7 +40,7 @@ func (b bounded[T]) Bottom() T {
 
 // MakeBounded creates an instance of a bounded type
 func MakeBounded[T any](o ord.Ord[T], t, b T) Bounded[T] {
-	return bounded[T]{c: o.Compare, e: o.Equals, t: t, b: b}
+	return bounded[T]{o, t, b}
 }
 
 // Clamp returns a function that clamps against the bounds defined in the bounded type

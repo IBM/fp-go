@@ -19,12 +19,28 @@ import (
 	"context"
 
 	RIORES "github.com/IBM/fp-go/v2/context/readerioresult"
+	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/function"
-	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/pair"
 	"github.com/IBM/fp-go/v2/result"
 	SRIOE "github.com/IBM/fp-go/v2/statereaderioeither"
 )
+
+// cancelCause is the result of a continuation that is not run because ctx is
+// done.
+//
+// The generic derivations of Chain, Ap, Bind, ApS, ChainLeft and ChainFirstLeft
+// went through RIORES.MonadChain and RIORES.WithContextK, so every continuation
+// m is wrapped in RIORES.WithContext: m is built from the state first, then, if
+// ctx is done before m is applied to ctx or before the IO of m runs, the
+// continuation yields context.Cause(ctx) instead. The fused bodies spell these
+// two checks out inline in their IO (a helper taking m is too expensive to
+// inline because of the interface calls, and the reader and IO of m would then
+// escape) and call cancelCause once for the cold path, which keeps each IO
+// within the inlining budget for closures.
+func cancelCause[A any](ctx context.Context) Result[A] {
+	return result.Left[A](context.Cause(ctx))
+}
 
 // Left creates a StateReaderIOResult that represents a failed computation with the given error.
 // The error value is immediately available and does not depend on state or context.
@@ -34,7 +50,7 @@ import (
 //	result := statereaderioresult.Left[AppState, string](errors.New("validation failed"))
 //	// Returns a failed computation that ignores state and context
 func Left[S, A any](e error) StateReaderIOResult[S, A] {
-	return function.Constant1[S](RIORES.Left[Pair[S, A]](e))
+	return SRIOE.Left[S, context.Context, A](e)
 }
 
 // Right creates a StateReaderIOResult that represents a successful computation with the given value.
@@ -45,7 +61,7 @@ func Left[S, A any](e error) StateReaderIOResult[S, A] {
 //	result := statereaderioresult.Right[AppState](42)
 //	// Returns a successful computation containing 42
 func Right[S, A any](a A) StateReaderIOResult[S, A] {
-	return statet.Of[StateReaderIOResult[S, A]](RIORES.Of[Pair[S, A]], a)
+	return SRIOE.Right[S, context.Context, error](a)
 }
 
 // Of creates a StateReaderIOResult that represents a successful computation with the given value.
@@ -72,11 +88,7 @@ func Of[S, A any](a A) StateReaderIOResult[S, A] {
 //	    N.Mul(2),
 //	) // Result contains 42
 func MonadMap[S, A, B any](fa StateReaderIOResult[S, A], f func(A) B) StateReaderIOResult[S, B] {
-	return statet.MonadMap[StateReaderIOResult[S, A], StateReaderIOResult[S, B]](
-		RIORES.MonadMap[Pair[S, A], Pair[S, B]],
-		fa,
-		f,
-	)
+	return SRIOE.MonadMap(fa, f)
 }
 
 // Map is the curried version of [MonadMap].
@@ -87,10 +99,7 @@ func MonadMap[S, A, B any](fa StateReaderIOResult[S, A], f func(A) B) StateReade
 //	double := statereaderioresult.Map[AppState](N.Mul(2))
 //	result := function.Pipe1(statereaderioresult.Of[AppState](21), double)
 func Map[S, A, B any](f func(A) B) Operator[S, A, B] {
-	return statet.Map[StateReaderIOResult[S, A], StateReaderIOResult[S, B]](
-		RIORES.Map[Pair[S, A], Pair[S, B]],
-		f,
-	)
+	return SRIOE.Map[S, context.Context, error](f)
 }
 
 // MonadChain sequences two computations, passing the result of the first to a function
@@ -106,11 +115,31 @@ func Map[S, A, B any](f func(A) B) Operator[S, A, B] {
 //	    },
 //	)
 func MonadChain[S, A, B any](fa StateReaderIOResult[S, A], f Kleisli[S, A, B]) StateReaderIOResult[S, B] {
-	return statet.MonadChain(
-		RIORES.MonadChain[Pair[S, A], Pair[S, B]],
-		fa,
-		f,
-	)
+	// fused: statet.MonadChain over RIORES.MonadChain builds closures per run; unlike
+	// SRIOE.MonadChain the continuation keeps the cancellation check of RIORES.WithContextK.
+	// Measured: either.MonadChain instead of the field-level branch doubles ns/op of
+	// BenchmarkHot_Chain_Exec/Build (6.9 -> 13.7 ns, benchstat p=0.002)
+	return func(s S) ReaderIOResult[Pair[S, B]] {
+		m := fa(s)
+		return func(ctx context.Context) IOResult[Pair[S, B]] {
+			ioe := m(ctx)
+			return func() Result[Pair[S, B]] {
+				ep := ioe()
+				p, e := either.Unwrap(ep)
+				if either.IsLeft(ep) {
+					return result.Left[Pair[S, B]](e)
+				}
+				next := f(pair.Tail(p))(pair.Head(p))
+				// nested checks with one cold call keep this IO within the closure inlining budget
+				if ctx.Err() == nil {
+					if io := next(ctx); ctx.Err() == nil {
+						return io()
+					}
+				}
+				return cancelCause[Pair[S, B]](ctx)
+			}
+		}
+	}
 }
 
 // Chain is the curried version of [MonadChain].
@@ -123,10 +152,9 @@ func MonadChain[S, A, B any](fa StateReaderIOResult[S, A], f Kleisli[S, A, B]) S
 //	})
 //	result := function.Pipe1(statereaderioresult.Of[AppState](42), stringify)
 func Chain[S, A, B any](f Kleisli[S, A, B]) Operator[S, A, B] {
-	return statet.Chain[StateReaderIOResult[S, A]](
-		RIORES.Chain[Pair[S, A], Pair[S, B]],
-		f,
-	)
+	return func(fa StateReaderIOResult[S, A]) StateReaderIOResult[S, B] {
+		return MonadChain(fa, f)
+	}
 }
 
 // Flatten removes one level of nesting from a StateReaderIOResult that produces
@@ -162,22 +190,44 @@ func Flatten[S, A any](mma StateReaderIOResult[S, StateReaderIOResult[S, A]]) St
 //	fa := statereaderioresult.Of[AppState](21)
 //	result := statereaderioresult.MonadAp(fab, fa) // Result contains 42
 func MonadAp[B, S, A any](fab StateReaderIOResult[S, func(A) B], fa StateReaderIOResult[S, A]) StateReaderIOResult[S, B] {
-	return statet.MonadAp[StateReaderIOResult[S, A], StateReaderIOResult[S, B]](
-		RIORES.MonadMap[Pair[S, A], Pair[S, B]],
-		RIORES.MonadChain[Pair[S, func(A) B], Pair[S, B]],
-		fab,
-		fa,
-	)
+	// fused: statet.MonadAp over RIORES.MonadChain builds closures per run; unlike
+	// SRIOE.MonadAp running fa keeps the cancellation check of RIORES.WithContextK.
+	// Measured: either.MonadChain/MonadMap instead of the field-level branches doubles
+	// ns/op of BenchmarkHot_Ap_Exec (10.5 -> 23.2 ns, benchstat p=0.002)
+	return func(s S) ReaderIOResult[Pair[S, B]] {
+		mab := fab(s)
+		return func(ctx context.Context) IOResult[Pair[S, B]] {
+			ioab := mab(ctx)
+			return func() Result[Pair[S, B]] {
+				eab := ioab()
+				ab, e := either.Unwrap(eab)
+				if either.IsLeft(eab) {
+					return result.Left[Pair[S, B]](e)
+				}
+				next := fa(pair.Head(ab))
+				// nested checks with one cold call keep this IO within the closure inlining budget
+				if ctx.Err() == nil {
+					if io := next(ctx); ctx.Err() == nil {
+						ea := io()
+						p, e := either.Unwrap(ea)
+						if either.IsLeft(ea) {
+							return result.Left[Pair[S, B]](e)
+						}
+						return result.Of(pair.MakePair(pair.Head(p), pair.Tail(ab)(pair.Tail(p))))
+					}
+				}
+				return cancelCause[Pair[S, B]](ctx)
+			}
+		}
+	}
 }
 
 // Ap is the curried version of [MonadAp].
 // Returns a function that applies a wrapped function to the given wrapped value.
 func Ap[B, S, A any](fa StateReaderIOResult[S, A]) Operator[S, func(A) B, B] {
-	return statet.Ap[StateReaderIOResult[S, A], StateReaderIOResult[S, B], StateReaderIOResult[S, func(A) B]](
-		RIORES.Map[Pair[S, A], Pair[S, B]],
-		RIORES.Chain[Pair[S, func(A) B], Pair[S, B]],
-		fa,
-	)
+	return func(fab StateReaderIOResult[S, func(A) B]) StateReaderIOResult[S, B] {
+		return MonadAp(fab, fa)
+	}
 }
 
 // FromReaderIOResult lifts a ReaderIOResult into a StateReaderIOResult.
@@ -188,46 +238,43 @@ func Ap[B, S, A any](fa StateReaderIOResult[S, A]) Operator[S, func(A) B, B] {
 //	riores := readerioresult.Of(42)
 //	result := statereaderioresult.FromReaderIOResult[AppState](riores)
 func FromReaderIOResult[S, A any](fa ReaderIOResult[A]) StateReaderIOResult[S, A] {
-	return statet.FromF[StateReaderIOResult[S, A]](
-		RIORES.MonadMap[A],
-		fa,
-	)
+	return SRIOE.FromReaderIOEither[S](fa)
 }
 
 // FromIOResult lifts an IOResult into a StateReaderIOResult.
 // The state is passed through unchanged and the context is ignored.
 func FromIOResult[S, A any](fa IOResult[A]) StateReaderIOResult[S, A] {
-	return FromReaderIOResult[S](RIORES.FromIOResult(fa))
+	return SRIOE.FromIOEither[S, context.Context](fa)
 }
 
 // FromState lifts a State computation into a StateReaderIOResult.
 // The computation cannot fail (uses the error type).
 func FromState[S, A any](sa State[S, A]) StateReaderIOResult[S, A] {
-	return statet.FromState[StateReaderIOResult[S, A]](RIORES.Of[Pair[S, A]], sa)
+	return SRIOE.FromState[context.Context, error](sa)
 }
 
 // FromIO lifts an IO computation into a StateReaderIOResult.
 // The state is passed through unchanged and the context is ignored.
 func FromIO[S, A any](fa IO[A]) StateReaderIOResult[S, A] {
-	return FromReaderIOResult[S](RIORES.FromIO(fa))
+	return SRIOE.FromIO[S, context.Context, error](fa)
 }
 
 // FromReader lifts a Reader on context.Context into a StateReaderIOResult.
 // The computation cannot fail and the state is passed through unchanged.
 func FromReader[S, A any](fa Reader[context.Context, A]) StateReaderIOResult[S, A] {
-	return FromReaderIOResult[S](RIORES.FromReader(fa))
+	return SRIOE.FromReader[S, error](fa)
 }
 
 // FromReaderIO lifts a ReaderIO on context.Context into a StateReaderIOResult.
 // The computation cannot fail and the state is passed through unchanged.
 func FromReaderIO[S, A any](fa RIORES.ReaderIO[A]) StateReaderIOResult[S, A] {
-	return FromReaderIOResult[S](RIORES.FromReaderIO(fa))
+	return SRIOE.FromReaderIO[S, error](fa)
 }
 
 // FromReaderResult lifts a ReaderResult on context.Context into a StateReaderIOResult.
 // A failed result fails the computation; the state is passed through unchanged.
 func FromReaderResult[S, A any](fa RIORES.ReaderResult[A]) StateReaderIOResult[S, A] {
-	return FromReaderIOResult[S](RIORES.FromReaderResult(fa))
+	return SRIOE.FromReaderEither[S](fa)
 }
 
 // FromResult lifts a Result into a StateReaderIOResult.
@@ -237,7 +284,7 @@ func FromReaderResult[S, A any](fa RIORES.ReaderResult[A]) StateReaderIOResult[S
 //
 //	result := statereaderioresult.FromResult[AppState](result.Of(42))
 func FromResult[S, A any](ma Result[A]) StateReaderIOResult[S, A] {
-	return result.Fold(Left[S, A], Right[S, A])(ma)
+	return SRIOE.FromEither[S, context.Context](ma)
 }
 
 // Combinators
@@ -298,11 +345,7 @@ func Local[S, A, R any](f pair.Kleisli[context.CancelFunc, R, context.Context]) 
 //
 // To read a single context value, prefer [AskValue].
 func Asks[S, A any](f func(context.Context) StateReaderIOResult[S, A]) StateReaderIOResult[S, A] {
-	return func(s S) ReaderIOResult[Pair[S, A]] {
-		return func(ctx context.Context) IOResult[Pair[S, A]] {
-			return f(ctx)(s)(ctx)
-		}
-	}
+	return SRIOE.Asks(f)
 }
 
 // FromResultK lifts a Result-returning function into a Kleisli arrow for StateReaderIOResult.
@@ -315,34 +358,22 @@ func Asks[S, A any](f func(context.Context) StateReaderIOResult[S, A]) StateRead
 //	}
 //	kleisli := statereaderioresult.FromResultK[AppState](validate)
 func FromResultK[S, A, B any](f func(A) Result[B]) Kleisli[S, A, B] {
-	return function.Flow2(
-		f,
-		FromResult[S, B],
-	)
+	return SRIOE.FromEitherK[S, context.Context](f)
 }
 
 // FromIOK lifts an IO-returning function into a Kleisli arrow for StateReaderIOResult.
 func FromIOK[S, A, B any](f func(A) IO[B]) Kleisli[S, A, B] {
-	return function.Flow2(
-		f,
-		FromIO[S, B],
-	)
+	return SRIOE.FromIOK[S, context.Context, error](f)
 }
 
 // FromIOResultK lifts an IOResult-returning function into a Kleisli arrow for StateReaderIOResult.
 func FromIOResultK[S, A, B any](f func(A) IOResult[B]) Kleisli[S, A, B] {
-	return function.Flow2(
-		f,
-		FromIOResult[S, B],
-	)
+	return SRIOE.FromIOEitherK[S, context.Context](f)
 }
 
 // FromReaderIOResultK lifts a ReaderIOResult-returning function into a Kleisli arrow for StateReaderIOResult.
 func FromReaderIOResultK[S, A, B any](f func(A) ReaderIOResult[B]) Kleisli[S, A, B] {
-	return function.Flow2(
-		f,
-		FromReaderIOResult[S, B],
-	)
+	return SRIOE.FromReaderIOEitherK[S](f)
 }
 
 // MonadChainReaderIOResultK chains a StateReaderIOResult with a ReaderIOResult-returning function.

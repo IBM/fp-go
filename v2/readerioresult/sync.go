@@ -18,7 +18,7 @@ package readerioresult
 import (
 	"context"
 
-	"github.com/IBM/fp-go/v2/readerio"
+	RIOE "github.com/IBM/fp-go/v2/readerioeither"
 )
 
 // WithLock executes a ReaderIOResult operation within the scope of a lock.
@@ -53,5 +53,5 @@ import (
 //
 //go:inline
 func WithLock[R, A any](lock func() context.CancelFunc) Operator[R, A, A] {
-	return readerio.WithLock[R, Result[A]](lock)
+	return RIOE.WithLock[R, error, A](lock)
 }

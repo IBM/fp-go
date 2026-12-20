@@ -119,9 +119,13 @@ func FromReader[R, A any](r Reader[R, A]) ReaderResult[R, A] {
 //	doubled := readerresult.MonadMap(rr, N.Mul(2))
 //	// doubled(cfg) returns (10, nil)
 func MonadMap[R, A, B any](fa ReaderResult[R, A], f func(A) B) ReaderResult[R, B] {
-	mp := result.Map(f)
+	// direct closure: delegating to result.Map allocates per call
 	return func(r R) (B, error) {
-		return mp(fa(r))
+		a, err := fa(r)
+		if err != nil {
+			return result.Left[B](err)
+		}
+		return result.Of(f(a))
 	}
 }
 
@@ -133,10 +137,14 @@ func MonadMap[R, A, B any](fa ReaderResult[R, A], f func(A) B) ReaderResult[R, B
 //	double := readerresult.Map[Config](N.Mul(2))
 //	result := F.Pipe1(readerresult.Of[Config](5), double)
 func Map[R, A, B any](f func(A) B) Operator[R, A, B] {
-	mp := result.Map(f)
+	// direct closure: delegating to result.Map allocates per call
 	return func(rr ReaderResult[R, A]) ReaderResult[R, B] {
 		return func(r R) (B, error) {
-			return mp(rr(r))
+			a, err := rr(r)
+			if err != nil {
+				return result.Left[B](err)
+			}
+			return result.Of(f(a))
 		}
 	}
 }
@@ -169,7 +177,9 @@ func MonadChain[R, A, B any](ma ReaderResult[R, A], f Kleisli[R, A, B]) ReaderRe
 //
 //go:inline
 func Chain[R, A, B any](f Kleisli[R, A, B]) Operator[R, A, B] {
-	return function.Bind2nd(MonadChain[R, A, B], f)
+	return func(ma ReaderResult[R, A]) ReaderResult[R, B] {
+		return MonadChain(ma, f)
+	}
 }
 
 // Of creates a ReaderResult that always succeeds with the given value.
@@ -213,10 +223,13 @@ func MonadAp[B, R, A any](fab ReaderResult[R, func(A) B], fa ReaderResult[R, A])
 
 // Ap is the curried version of MonadAp.
 // It returns an Operator that can be used in function composition pipelines.
+// The function is evaluated first; the value is only evaluated if the function succeeds.
 //
 //go:inline
 func Ap[B, R, A any](fa ReaderResult[R, A]) Operator[R, func(A) B, B] {
-	return function.Bind2nd(MonadAp[B, R, A], fa)
+	return func(fab ReaderResult[R, func(A) B]) ReaderResult[R, B] {
+		return MonadAp(fab, fa)
+	}
 }
 
 // FromPredicate creates a Kleisli arrow that tests a predicate and returns either the input value

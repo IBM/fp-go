@@ -32,46 +32,31 @@ type stateReaderIOEitherFunctor[
 
 type stateReaderIOEitherApplicative[
 	S, R, E, A, B any,
-] struct{}
+] struct {
+	stateReaderIOEitherPointed[S, R, E, A]
+	stateReaderIOEitherFunctor[S, R, E, A, B]
+}
 
 type stateReaderIOEitherMonad[
 	S, R, E, A, B any,
-] struct{}
+] struct {
+	stateReaderIOEitherApplicative[S, R, E, A, B]
+}
 
 func (o *stateReaderIOEitherPointed[S, R, E, A]) Of(a A) StateReaderIOEither[S, R, E, A] {
 	return Of[S, R, E](a)
-}
-
-func (o *stateReaderIOEitherMonad[S, R, E, A, B]) Of(a A) StateReaderIOEither[S, R, E, A] {
-	return Of[S, R, E](a)
-}
-
-func (o *stateReaderIOEitherApplicative[S, R, E, A, B]) Of(a A) StateReaderIOEither[S, R, E, A] {
-	return Of[S, R, E](a)
-}
-
-func (o *stateReaderIOEitherMonad[S, R, E, A, B]) Map(f func(A) B) Operator[S, R, E, A, B] {
-	return Map[S, R, E](f)
-}
-
-func (o *stateReaderIOEitherApplicative[S, R, E, A, B]) Map(f func(A) B) Operator[S, R, E, A, B] {
-	return Map[S, R, E](f)
 }
 
 func (o *stateReaderIOEitherFunctor[S, R, E, A, B]) Map(f func(A) B) Operator[S, R, E, A, B] {
 	return Map[S, R, E](f)
 }
 
-func (o *stateReaderIOEitherMonad[S, R, E, A, B]) Chain(f Kleisli[S, R, E, A, B]) Operator[S, R, E, A, B] {
-	return Chain(f)
-}
-
-func (o *stateReaderIOEitherMonad[S, R, E, A, B]) Ap(fa StateReaderIOEither[S, R, E, A]) Operator[S, R, E, func(A) B, B] {
-	return Ap[B](fa)
-}
-
 func (o *stateReaderIOEitherApplicative[S, R, E, A, B]) Ap(fa StateReaderIOEither[S, R, E, A]) Operator[S, R, E, func(A) B, B] {
 	return Ap[B](fa)
+}
+
+func (o *stateReaderIOEitherMonad[S, R, E, A, B]) Chain(f Kleisli[S, R, E, A, B]) Operator[S, R, E, A, B] {
+	return Chain(f)
 }
 
 // Pointed implements the [pointed.Pointed] operations for [StateReaderIOEither]

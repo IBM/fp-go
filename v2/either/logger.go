@@ -60,15 +60,7 @@ func _log[E, A any](left func(string, ...any), right func(string, ...any), prefi
 //	// result is Right(84)
 func Logger[E, A any](loggers ...*log.Logger) func(string) Operator[E, A, A] {
 	left, right := L.LoggingCallbacks(loggers...)
-	return func(prefix string) Operator[E, A, A] {
-		delegate := _log[E, A](left, right, prefix)
-		return func(ma Either[E, A]) Either[E, A] {
-			return F.Pipe1(
-				delegate(ma),
-				ChainTo[A](ma),
-			)
-		}
-	}
+	return F.Bind12of3(_log[E, A])(left, right)
 }
 
 // ToSLogAttr converts an Either value to a structured logging attribute (slog.Attr).

@@ -352,7 +352,7 @@ func TestSequenceReaderIO(t *testing.T) {
 		original := func(cfg2 Config2) RIOE.ReaderIOEither[Context, error, readerio.ReaderIO[Config1, int]] {
 			return RIOE.Of[Context, error](func(cfg1 Config1) io.IO[int] {
 				return func() int {
-					counter++
+					countEffect(&counter)
 					return cfg1.value1 + len(cfg2.value2)
 				}
 			})

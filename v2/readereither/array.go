@@ -16,7 +16,9 @@
 package readereither
 
 import (
-	G "github.com/IBM/fp-go/v2/readereither/generic"
+	ET "github.com/IBM/fp-go/v2/either"
+	F "github.com/IBM/fp-go/v2/function"
+	INTA "github.com/IBM/fp-go/v2/internal/array"
 )
 
 // TraverseArray transforms each element of an array using a function that returns a ReaderEither,
@@ -47,10 +49,10 @@ import (
 //	// result(cfg) returns Right([user1, user2, user3]) or Left(error)
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func TraverseArray[E, L, A, B any](f func(A) ReaderEither[E, L, B]) func([]A) ReaderEither[E, L, []B] {
-	return G.TraverseArray[ReaderEither[E, L, B], ReaderEither[E, L, []B], []A](f)
+	return func(as []A) ReaderEither[E, L, []B] {
+		return sequenceArray(traverseBuild(as, f))
+	}
 }
 
 // TraverseArrayWithIndex is like TraverseArray but the transformation function also receives the index.
@@ -77,10 +79,10 @@ func TraverseArray[E, L, A, B any](f func(A) ReaderEither[E, L, B]) func([]A) Re
 //	})
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func TraverseArrayWithIndex[E, L, A, B any](f func(int, A) ReaderEither[E, L, B]) func([]A) ReaderEither[E, L, []B] {
-	return G.TraverseArrayWithIndex[ReaderEither[E, L, B], ReaderEither[E, L, []B], []A](f)
+	return func(as []A) ReaderEither[E, L, []B] {
+		return sequenceArray(traverseBuildWithIndex(as, f))
+	}
 }
 
 // SequenceArray converts an array of ReaderEither into a ReaderEither of an array.
@@ -111,8 +113,45 @@ func TraverseArrayWithIndex[E, L, A, B any](f func(int, A) ReaderEither[E, L, B]
 //	// result(cfg) returns Right([userCount, postCount, commentCount]) or Left(error)
 //
 // For an empty input array the resulting array is nil, the canonical empty array.
-//
-//go:inline
 func SequenceArray[E, L, A any](ma []ReaderEither[E, L, A]) ReaderEither[E, L, []A] {
-	return G.SequenceArray[ReaderEither[E, L, A], ReaderEither[E, L, []A]](ma)
+	return sequenceArray(traverseBuild(ma, F.Identity[ReaderEither[E, L, A]]))
+}
+
+// traverseBuild applies f to every element when the traversal is built, like
+// the Ap fold it replaces; nil for an empty input.
+func traverseBuild[E, L, A, B any](as []A, f func(A) ReaderEither[E, L, B]) []ReaderEither[E, L, B] {
+	return INTA.MonadMap[[]A, []ReaderEither[E, L, B]](as, f)
+}
+
+func traverseBuildWithIndex[E, L, A, B any](as []A, f func(int, A) ReaderEither[E, L, B]) []ReaderEither[E, L, B] {
+	return INTA.MonadMapWithIndex[[]A, []ReaderEither[E, L, B]](as, f)
+}
+
+// sequenceArray applies every reader from left to right to the environment,
+// also after a Left, like the Ap fold it replaces; the leftmost Left wins.
+// fused: the Ap fold costs a Map and an Ap closure and append growth per element
+func sequenceArray[E, L, B any](fs []ReaderEither[E, L, B]) ReaderEither[E, L, []B] {
+	return func(e E) Either[L, []B] {
+		if len(fs) == 0 {
+			return ET.Right[L, []B](nil)
+		}
+		out := make([]B, len(fs))
+		left := false
+		var l L
+		for i, f := range fs {
+			eb := f(e)
+			b, el := ET.Unwrap(eb)
+			if ET.IsLeft(eb) {
+				if !left {
+					left, l = true, el
+				}
+				continue
+			}
+			out[i] = b
+		}
+		if left {
+			return ET.Left[[]B](l)
+		}
+		return ET.Right[L](out)
+	}
 }

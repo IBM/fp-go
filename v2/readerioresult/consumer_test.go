@@ -18,6 +18,7 @@ package readerioresult
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
@@ -259,7 +260,7 @@ func TestChainFirstConsumer_SideEffects(t *testing.T) {
 	// Simulate a logging side effect
 	var logs []string
 	logValue := func(x string) {
-		logs = append(logs, "Processing: "+x)
+		recordEffect(&logs, "Processing: "+x)
 	}
 
 	// Create a pipeline with logging
@@ -357,4 +358,22 @@ func TestChainFirstConsumer_ComplexType(t *testing.T) {
 		finalProduct := result.GetOrElse(func(error) Product { return Product{} })(res)
 		assert.InDelta(t, 10.989, finalProduct.Price, 0.001)
 	}
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

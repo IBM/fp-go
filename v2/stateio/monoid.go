@@ -141,8 +141,6 @@ import (
 //	// Right identity
 //	rightId := m.Concat(s1, m.Empty())
 //	// Produces: Pair{head: Counter{count: 0}, tail: 1}
-//
-//go:inline
 func ApplicativeMonoid[S, A any](m M.Monoid[A]) M.Monoid[StateIO[S, A]] {
 	return M.ApplicativeMonoid(
 		Of[S, A],

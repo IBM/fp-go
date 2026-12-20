@@ -21,6 +21,7 @@ func flap[FAB ~func(A) B, A, B any](a A) func(FAB) B {
 	}
 }
 
+// MonadFlap applies the value a to the function contained in fab.
 func MonadFlap[FAB ~func(A) B, A, B, HKTFAB, HKTB any](
 	fmap func(HKTFAB, func(FAB) B) HKTB,
 
@@ -30,6 +31,7 @@ func MonadFlap[FAB ~func(A) B, A, B, HKTFAB, HKTB any](
 	return fmap(fab, flap[FAB](a))
 }
 
+// Flap is the curried version of MonadFlap.
 func Flap[FAB ~func(A) B, A, B, HKTFAB, HKTB any](
 	fmap func(func(FAB) B) func(HKTFAB) HKTB,
 	a A,

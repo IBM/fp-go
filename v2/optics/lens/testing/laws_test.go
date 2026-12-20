@@ -186,3 +186,26 @@ func TestCompose(t *testing.T) {
 	assert.Equal(t, cpyAddr, sampleAddress)
 	assert.Equal(t, cpyStreet, sampleStreet)
 }
+
+func TestLensSetSet(t *testing.T) {
+	laws := LensSetSet[*Street, string](t, EQT.Eq[*Street]())(streetLens)
+
+	cpy := sampleStreet
+	assert.True(t, laws(&sampleStreet, "A", "B"))
+	assert.Equal(t, cpy, sampleStreet)
+}
+
+func TestAssertComposeLaws(t *testing.T) {
+	laws := AssertComposeLaws(
+		t,
+		EQT.Eq[*Street](),
+		EQT.Eq[string](),
+		EQT.Eq[*Address](),
+	)(addrLens, streetLens)
+
+	cpyAddr := sampleAddress
+	cpyStreet := sampleStreet
+	assert.True(t, laws(&sampleAddress, &sampleStreet2, "Neue Str."))
+	assert.Equal(t, cpyAddr, sampleAddress)
+	assert.Equal(t, cpyStreet, sampleStreet)
+}

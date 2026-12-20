@@ -61,13 +61,13 @@ func TestIntersperseSemigroup(t *testing.T) {
 }
 
 func TestConcat(t *testing.T) {
-	// Test the internal concat function
-	result := concat("hello", " world")
+	// Test plain concatenation via the Semigroup
+	result := Semigroup.Concat("hello", " world")
 	assert.Equal(t, "hello world", result)
 
-	result = concat("foo", "bar")
+	result = Semigroup.Concat("foo", "bar")
 	assert.Equal(t, "foobar", result)
 
-	result = concat("", "test")
+	result = Semigroup.Concat("", "test")
 	assert.Equal(t, "test", result)
 }

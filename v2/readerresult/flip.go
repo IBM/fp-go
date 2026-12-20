@@ -79,8 +79,6 @@ import (
 //	// Then apply config to get the final result
 //	result := configReader(cfg)
 //	// result is Result[string]
-//
-//go:inline
 func Sequence[R1, R2, A any](ma ReaderResult[R2, ReaderResult[R1, A]]) reader.Kleisli[R2, R1, Result[A]] {
 	return readereither.Sequence(ma)
 }
@@ -139,8 +137,6 @@ func Sequence[R1, R2, A any](ma ReaderResult[R2, ReaderResult[R1, A]]) reader.Kl
 //	// Then apply config to get the final result
 //	result := configReader(cfg)
 //	// result is Result[string]
-//
-//go:inline
 func SequenceReader[R1, R2, A any](ma ReaderResult[R2, Reader[R1, A]]) reader.Kleisli[R2, R1, Result[A]] {
 	return readereither.SequenceReader(ma)
 }

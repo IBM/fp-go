@@ -16,15 +16,16 @@
 package lazy
 
 import (
+	"sync"
 	"testing"
 	"time"
 
 	EQ "github.com/IBM/fp-go/v2/eq"
 	F "github.com/IBM/fp-go/v2/function"
+	L "github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/internal/utils"
 	M "github.com/IBM/fp-go/v2/monoid"
 	N "github.com/IBM/fp-go/v2/number"
-	L "github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/reader"
 	"github.com/stretchr/testify/assert"
 )
@@ -43,7 +44,7 @@ func TestFromLazy(t *testing.T) {
 func TestFromImpure(t *testing.T) {
 	counter := 0
 	impure := func() {
-		counter++
+		countEffect(&counter)
 	}
 	lazy := FromImpure(impure)
 	lazy()
@@ -133,7 +134,7 @@ func TestNow(t *testing.T) {
 func TestDefer(t *testing.T) {
 	counter := 0
 	deferred := Defer(func() Lazy[int] {
-		counter++
+		countEffect(&counter)
 		return Of(counter)
 	})
 
@@ -502,4 +503,22 @@ func TestMapComposition(t *testing.T) {
 	)
 
 	assert.Equal(t, 20, result())
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

@@ -16,7 +16,6 @@
 package either
 
 import (
-	"github.com/IBM/fp-go/v2/internal/common"
 	S "github.com/IBM/fp-go/v2/semigroup"
 )
 
@@ -73,7 +72,20 @@ import (
 //	fa3 := either.Right[string](21)
 //	result3 := applyV(fab3, fa3) // Right(42)
 func MonadApV[B, A, E any](sg S.Semigroup[E]) func(fab Either[E, func(a A) B], fa Either[E, A]) Either[E, B] {
-	return common.EitherMonadApV[B, A](sg)
+	return func(fab Either[E, func(a A) B], fa Either[E, A]) Either[E, B] {
+		fn, efab := Unwrap(fab)
+		a, efa := Unwrap(fa)
+		if IsLeft(fab) {
+			if IsLeft(fa) {
+				return Left[B](sg.Concat(efab, efa))
+			}
+			return Left[B](efab)
+		}
+		if IsLeft(fa) {
+			return Left[B](efa)
+		}
+		return Right[E](fn(a))
+	}
 }
 
 // ApV is the curried version of [MonadApV] that combines errors using a semigroup.
@@ -126,5 +138,10 @@ func MonadApV[B, A, E any](sg S.Semigroup[E]) func(fab Either[E, func(a A) B], f
 //
 //go:inline
 func ApV[B, A, E any](sg S.Semigroup[E]) func(Either[E, A]) Operator[E, func(A) B, B] {
-	return common.EitherApV[B, A](sg)
+	apv := MonadApV[B, A](sg)
+	return func(fa Either[E, A]) Operator[E, func(A) B, B] {
+		return func(fab Either[E, func(A) B]) Either[E, B] {
+			return apv(fab, fa)
+		}
+	}
 }

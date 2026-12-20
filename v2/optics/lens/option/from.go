@@ -7,13 +7,18 @@ import (
 	O "github.com/IBM/fp-go/v2/option"
 )
 
+// imap maps the focus of a lens through a getter transformation ab and a setter transformation ba,
+// using creator to build the resulting lens (which determines name and copy semantics)
+func imap[S, A, B any](creator func(func(S) B, func(B) Endomorphism[S]) Lens[S, B], ab func(A) B, ba func(B) A) func(Lens[S, A]) Lens[S, B] {
+	return func(sa Lens[S, A]) Lens[S, B] {
+		return creator(F.Flow2(sa.Get, ab), F.Flow2(ba, sa.Set))
+	}
+}
+
 // fromPredicate returns a `Lens` for a property accessibly as a getter and setter that can be optional
 // if the optional value is set then the nil value will be set instead
-func fromPredicate[GET ~func(S) Option[A], SET ~func(Option[A]) Endomorphism[S], S, A any](creator func(get GET, set SET) LensO[S, A], pred func(A) bool, nilValue A) func(sa Lens[S, A]) LensO[S, A] {
-	fromPred := O.FromPredicate(pred)
-	return func(sa Lens[S, A]) LensO[S, A] {
-		return creator(F.Flow2(sa.Get, fromPred), O.Fold(F.Bind1of1(sa.Set)(nilValue), sa.Set))
-	}
+func fromPredicate[S, A any](creator func(func(S) Option[A], func(Option[A]) Endomorphism[S]) LensO[S, A], pred func(A) bool, nilValue A) func(sa Lens[S, A]) LensO[S, A] {
+	return imap(creator, O.FromPredicate(pred), O.GetOrElse(F.Constant(nilValue)))
 }
 
 // FromPredicate returns a `Lens` for a property accessibly as a getter and setter that can be optional
@@ -49,15 +54,8 @@ func FromNillableRef[S, A any](sa Lens[*S, *A]) LensO[*S, *A] {
 }
 
 // fromNullableProp returns a `Lens` from a property that may be optional. The getter returns a default value for these items
-func fromNullableProp[GET ~func(S) A, SET ~func(A) Endomorphism[S], S, A any](creator func(get GET, set SET) Lens[S, A], isNullable O.Kleisli[A, A], defaultValue A) func(sa Lens[S, A]) Lens[S, A] {
-	orElse := O.GetOrElse(F.Constant(defaultValue))
-	return func(sa Lens[S, A]) Lens[S, A] {
-		return creator(F.Flow3(
-			sa.Get,
-			isNullable,
-			orElse,
-		), sa.Set)
-	}
+func fromNullableProp[S, A any](creator func(func(S) A, func(A) Endomorphism[S]) Lens[S, A], isNullable O.Kleisli[A, A], defaultValue A) func(sa Lens[S, A]) Lens[S, A] {
+	return imap(creator, F.Flow2(isNullable, O.GetOrElse(F.Constant(defaultValue))), F.Identity[A])
 }
 
 // FromNullableProp returns a `Lens` from a property that may be optional. The getter returns a default value for these items
@@ -75,14 +73,8 @@ func FromNullablePropRef[S, A any](isNullable O.Kleisli[A, A], defaultValue A) c
 }
 
 // fromOption returns a `Lens` from an option property. The getter returns a default value the setter will always set the some option
-func fromOption[GET ~func(S) A, SET ~func(A) Endomorphism[S], S, A any](creator func(get GET, set SET) Lens[S, A], defaultValue A) func(LensO[S, A]) Lens[S, A] {
-	orElse := O.GetOrElse(F.Constant(defaultValue))
-	return func(sa LensO[S, A]) Lens[S, A] {
-		return creator(F.Flow2(
-			sa.Get,
-			orElse,
-		), F.Flow2(O.Of[A], sa.Set))
-	}
+func fromOption[S, A any](creator func(func(S) A, func(A) Endomorphism[S]) Lens[S, A], defaultValue A) func(LensO[S, A]) Lens[S, A] {
+	return imap(creator, O.GetOrElse(F.Constant(defaultValue)), O.Of[A])
 }
 
 // FromOption returns a `Lens` from an option property. The getter returns a default value the setter will always set the some option

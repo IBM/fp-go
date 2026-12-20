@@ -72,23 +72,6 @@ func UTF8String() Iso[[]byte, string] {
 	return MakeIso(B.ToString, S.ToBytes)
 }
 
-// lines creates an isomorphism between a slice of strings and a single string
-// with lines separated by the specified separator.
-// This is an internal helper function used by Lines.
-//
-// Parameters:
-//   - sep: The separator string to use for joining/splitting lines
-//
-// Returns:
-//   - An Iso[[]string, string] that joins/splits strings using the separator
-//
-// Behavior:
-//   - Get direction: Joins the string slice into a single string with separators
-//   - ReverseGet direction: Splits the string by the separator into a slice
-func lines(sep string) Iso[[]string, string] {
-	return MakeIso(S.Join(sep), F.Bind2nd(strings.Split, sep))
-}
-
 // Lines creates an isomorphism between a slice of strings and a single string
 // with newline-separated lines.
 // This is useful for working with multi-line text where you need to convert
@@ -138,7 +121,7 @@ func lines(sep string) Iso[[]string, string] {
 //	text := "a\nb\n"
 //	lines := iso.ReverseGet(text)  // []string{"a", "b", ""}
 func Lines() Iso[[]string, string] {
-	return lines("\n")
+	return MakeIso(S.Join("\n"), F.Bind2nd(strings.Split, "\n"))
 }
 
 // UnixMilli creates an isomorphism between Unix millisecond timestamps and time.Time values.
@@ -396,10 +379,7 @@ func Add[T Number](n T) Iso[T, T] {
 //   - ReverseGet(Get(x)) == x (because (x - n) + n == x)
 //   - Get(ReverseGet(x)) == x (because (x + n) - n == x)
 func Sub[T Number](n T) Iso[T, T] {
-	return MakeIso(
-		N.Sub(n),
-		N.Add(n),
-	)
+	return Reverse(Add(n))
 }
 
 // SwapPair creates an isomorphism that swaps the elements of a Pair.
@@ -650,10 +630,12 @@ func SwapEither[E, A any]() Iso[Either[E, A], Either[A, E]] {
 //   - Space complexity: O(n) for the new slice
 //   - Both Get and ReverseGet have the same performance characteristics
 func ReverseArray[A any]() Iso[[]A, []A] {
-	return MakeIso(
-		array.Reverse[A],
-		array.Reverse[A],
-	)
+	return involution(array.Reverse[A])
+}
+
+// involution creates an isomorphism from a function that is its own inverse.
+func involution[A any](f func(A) A) Iso[A, A] {
+	return MakeIso(f, f)
 }
 
 // Head creates an isomorphism between a single element and a non-empty array containing that element.
@@ -843,7 +825,7 @@ func Ref[A any](zero Lazy[A]) Iso[A, *A] {
 //   - Get:        func(p *A) A  — returns *p, or zero() if p is nil (equivalent to [F.DerefSafe])
 //   - ReverseGet: func(a A) *A  — wraps a in a new pointer (equivalent to [F.Ref])
 func Deref[A any](zero Lazy[A]) Iso[*A, A] {
-	return MakeIso(F.DerefSafe(zero), F.Ref[A])
+	return Reverse(Ref(zero))
 }
 
 // Not returns an [Iso] that negates a bool in both directions.
@@ -853,7 +835,7 @@ func Deref[A any](zero Lazy[A]) Iso[*A, A] {
 //   - Get:        func(b bool) bool — logical NOT
 //   - ReverseGet: func(b bool) bool — logical NOT (its own inverse)
 func Negate() Iso[bool, bool] {
-	return MakeIso(boolean.Not, boolean.Not)
+	return involution(boolean.Not)
 }
 
 // ToNillable returns an [Iso] between Option[A] and a nullable pointer *A.
@@ -901,15 +883,7 @@ func ToNillable[A any]() Iso[Option[A], *A] {
 //   - option.FromNillable2: the underlying Get function
 //   - option.ToNillable2: the underlying ReverseGet function
 func FromNillable[A any]() Iso[*A, Option[A]] {
-	return MakeIso(option.FromNillable2[A], option.ToNillable2[A])
-}
-
-// emptyToNil maps an empty slice to nil and leaves all other slices unchanged.
-func emptyToNil[A any](as []A) []A {
-	if array.IsEmpty(as) {
-		return nil
-	}
-	return as
+	return Reverse(ToNillable[A]())
 }
 
 // EmptyToNil returns an [Iso] that normalises an empty-but-non-nil slice to nil.
@@ -929,5 +903,5 @@ func emptyToNil[A any](as []A) []A {
 // See Also:
 //   - ToNillable: the analogous iso for Option[A] vs *A
 func EmptyToNil[A any]() Iso[[]A, []A] {
-	return MakeIso(emptyToNil[A], emptyToNil[A])
+	return involution(F.Ternary(array.IsEmpty[A], F.Constant1[[]A, []A](nil), F.Identity[[]A]))
 }

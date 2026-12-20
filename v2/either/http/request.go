@@ -30,11 +30,11 @@ var (
 	// Example:
 	//
 	//	request := http.PostRequest("https://api.example.com/data")([]byte(`{"key":"value"}`))
-	PostRequest = bodyRequest("POST")
+	PostRequest = bodyRequest(http.MethodPost)
 
 	// PutRequest creates a PUT HTTP request with a body.
 	// Usage: PutRequest(url)(body) returns Either[error, *http.Request]
-	PutRequest = bodyRequest("PUT")
+	PutRequest = bodyRequest(http.MethodPut)
 
 	// GetRequest creates a GET HTTP request without a body.
 	// Usage: GetRequest(url) returns Either[error, *http.Request]
@@ -42,19 +42,19 @@ var (
 	// Example:
 	//
 	//	request := http.GetRequest("https://api.example.com/data")
-	GetRequest = noBodyRequest("GET")
+	GetRequest = noBodyRequest(http.MethodGet)
 
 	// DeleteRequest creates a DELETE HTTP request without a body.
 	// Usage: DeleteRequest(url) returns Either[error, *http.Request]
-	DeleteRequest = noBodyRequest("DELETE")
+	DeleteRequest = noBodyRequest(http.MethodDelete)
 
 	// OptionsRequest creates an OPTIONS HTTP request without a body.
 	// Usage: OptionsRequest(url) returns Either[error, *http.Request]
-	OptionsRequest = noBodyRequest("OPTIONS")
+	OptionsRequest = noBodyRequest(http.MethodOptions)
 
 	// HeadRequest creates a HEAD HTTP request without a body.
 	// Usage: HeadRequest(url) returns Either[error, *http.Request]
-	HeadRequest = noBodyRequest("HEAD")
+	HeadRequest = noBodyRequest(http.MethodHead)
 )
 
 func bodyRequest(method string) func(string) func([]byte) E.Either[error, *http.Request] {

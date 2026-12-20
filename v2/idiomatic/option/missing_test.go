@@ -19,8 +19,8 @@ import (
 	"testing"
 
 	"github.com/IBM/fp-go/v2/eq"
-	N "github.com/IBM/fp-go/v2/number"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	N "github.com/IBM/fp-go/v2/number"
 	"github.com/stretchr/testify/assert"
 )
 

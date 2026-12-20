@@ -19,6 +19,7 @@ import (
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/statet"
 	"github.com/IBM/fp-go/v2/io"
+	"github.com/IBM/fp-go/v2/pair"
 )
 
 // Of creates a StateIO that wraps a pure value.
@@ -32,7 +33,10 @@ import (
 //	result := Of[AppState](42)
 //	// Returns a computation containing 42 that passes state through unchanged
 func Of[S, A any](a A) StateIO[S, A] {
-	return statet.Of[StateIO[S, A]](io.Of[Pair[S, A]], a)
+	// fused: statet.Of goes through Flow2 and Bind2nd
+	return func(s S) IO[Pair[S, A]] {
+		return io.Of(pair.MakePair(s, a))
+	}
 }
 
 // MonadMap transforms the value of a StateIO using the provided function.
@@ -46,11 +50,14 @@ func Of[S, A any](a A) StateIO[S, A] {
 //	    N.Mul(2),
 //	) // Result contains 42
 func MonadMap[S, A, B any](fa StateIO[S, A], f func(A) B) StateIO[S, B] {
-	return statet.MonadMap[StateIO[S, A], StateIO[S, B]](
-		io.MonadMap[Pair[S, A], Pair[S, B]],
-		fa,
-		f,
-	)
+	// fused: statet.MonadMap goes through io.MonadMap and pair.Map closures
+	return func(s S) IO[Pair[S, B]] {
+		m := fa(s)
+		return func() Pair[S, B] {
+			p := m()
+			return pair.MakePair(pair.Head(p), f(pair.Tail(p)))
+		}
+	}
 }
 
 // Map is the curried version of [MonadMap].
@@ -61,10 +68,9 @@ func MonadMap[S, A, B any](fa StateIO[S, A], f func(A) B) StateIO[S, B] {
 //	double := Map[AppState](N.Mul(2))
 //	result := function.Pipe1(Of[AppState](21), double)
 func Map[S, A, B any](f func(A) B) Operator[S, A, B] {
-	return statet.Map[StateIO[S, A], StateIO[S, B]](
-		io.Map[Pair[S, A], Pair[S, B]],
-		f,
-	)
+	return func(fa StateIO[S, A]) StateIO[S, B] {
+		return MonadMap(fa, f)
+	}
 }
 
 // MonadChain sequences two computations, passing the result of the first to a function
@@ -80,11 +86,14 @@ func Map[S, A, B any](f func(A) B) Operator[S, A, B] {
 //	    },
 //	)
 func MonadChain[S, A, B any](fa StateIO[S, A], f Kleisli[S, A, B]) StateIO[S, B] {
-	return statet.MonadChain(
-		io.MonadChain[Pair[S, A], Pair[S, B]],
-		fa,
-		f,
-	)
+	// fused: statet.MonadChain goes through io.MonadChain and a continuation closure
+	return func(s S) IO[Pair[S, B]] {
+		m := fa(s)
+		return func() Pair[S, B] {
+			p := m()
+			return f(pair.Tail(p))(pair.Head(p))()
+		}
+	}
 }
 
 // Chain is the curried version of [MonadChain].
@@ -97,10 +106,9 @@ func MonadChain[S, A, B any](fa StateIO[S, A], f Kleisli[S, A, B]) StateIO[S, B]
 //	})
 //	result := function.Pipe1(Of[AppState](42), stringify)
 func Chain[S, A, B any](f Kleisli[S, A, B]) Operator[S, A, B] {
-	return statet.Chain[StateIO[S, A]](
-		io.Chain[Pair[S, A], Pair[S, B]],
-		f,
-	)
+	return func(fa StateIO[S, A]) StateIO[S, B] {
+		return MonadChain(fa, f)
+	}
 }
 
 // Flatten removes one level of nesting from a StateIO that produces another StateIO.
@@ -118,8 +126,6 @@ func Chain[S, A, B any](f Kleisli[S, A, B]) Operator[S, A, B] {
 //
 // See Also:
 //   - Chain: Flatten is Chain with the identity function
-//
-//go:inline
 func Flatten[S, A any](mma StateIO[S, StateIO[S, A]]) StateIO[S, A] {
 	return MonadChain(mma, function.Identity[StateIO[S, A]])
 }
@@ -134,22 +140,24 @@ func Flatten[S, A any](mma StateIO[S, StateIO[S, A]]) StateIO[S, A] {
 //	fa := Of[AppState](21)
 //	result := MonadAp(fab, fa) // Result contains 42
 func MonadAp[B, S, A any](fab StateIO[S, func(A) B], fa StateIO[S, A]) StateIO[S, B] {
-	return statet.MonadAp[StateIO[S, A], StateIO[S, B]](
-		io.MonadMap[Pair[S, A], Pair[S, B]],
-		io.MonadChain[Pair[S, func(A) B], Pair[S, B]],
-		fab,
-		fa,
-	)
+	// fused: statet.MonadAp builds an io.MonadMap and a pair.Map closure per run;
+	// same order: fab runs on s, fa runs on the state produced by fab
+	return func(s S) IO[Pair[S, B]] {
+		mab := fab(s)
+		return func() Pair[S, B] {
+			ab := mab()
+			p := fa(pair.Head(ab))()
+			return pair.MakePair(pair.Head(p), pair.Tail(ab)(pair.Tail(p)))
+		}
+	}
 }
 
 // Ap is the curried version of [MonadAp].
 // Returns a function that applies a wrapped function to the given wrapped value.
 func Ap[B, S, A any](fa StateIO[S, A]) Operator[S, func(A) B, B] {
-	return statet.Ap[StateIO[S, A], StateIO[S, B], StateIO[S, func(A) B]](
-		io.Map[Pair[S, A], Pair[S, B]],
-		io.Chain[Pair[S, func(A) B], Pair[S, B]],
-		fa,
-	)
+	return func(fab StateIO[S, func(A) B]) StateIO[S, B] {
+		return MonadAp(fab, fa)
+	}
 }
 
 // FromIO lifts an IO computation into StateIO.

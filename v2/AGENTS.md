@@ -13,6 +13,8 @@ This document provides guidelines for AI agents working on the fp-go/v2 project.
   - [Test Structure](#test-structure)
   - [Test Coverage](#test-coverage)
   - [Example Test Pattern](#example-test-pattern)
+  - [Concurrency in Tests](#concurrency-in-tests)
+- [Performance](#performance)
 - [Code Style](#code-style)
   - [Functional Patterns](#functional-patterns)
   - [Error Handling](#error-handling)
@@ -278,9 +280,36 @@ func TestFromReaderResult_Success(t *testing.T) {
 }
 ```
 
+### Concurrency in Tests
+
+`Ap`, `MonadAp`, `ApPar`, the IO-stack `TraverseArray`/`TraverseRecord`, `iter.Chain` and the `Eq` of the reader-IO stacks run their effects **in parallel**. That is documented library behaviour. Never make the library sequential to make a test pass.
+
+- Fixtures that record effects (logs, counters, maps), including the exported law helpers in `*/testing`, must be race-safe. Use a mutex-guarded helper or `sync/atomic`, never a plain `append` or `++`.
+- Tests that assert an order of effects must use the sequential variants (`ApSeq`, `MonadApSeq`, `TraverseArraySeq`).
+- CI runs `go test -race`. Run `go test -race ./...` before every commit.
+
+## Performance
+
+fp-go sits on the hot path of many projects, so every allocation and every indirect call in `Map`/`Chain`/`Of` is paid by all of them. At the same time, every hand-written copy of a derived operation is a place where a fix has to be repeated and where copies drift apart. The library therefore has **two tiers**: maximum speed where it pays, maximum reuse everywhere else. A point-free rewrite of everything once made the library 2.4× slower (phase B), and fusing everything made it fast but copied the same logic into 40 packages (phase D). The history is in `.bob/branch-changes-prompt.md`, the procedures are in the skills `.bob/skills/fp-go-hot-path` and `.bob/skills/fp-go-benchmark`.
+
+**Tier 1 (performance wins):** the data types `either`, `option`, `result`, `pair`, `tuple`, `identity`, `lazy` and their `idiomatic/*` counterparts, the base effects `io` and `reader`, the shared cores `internal/common`, `internal/parallel`, `tailrec`, `number` and the core loops of `array`, `record` and `iterator/iter`, and the **core set** of every other package: the literal constructors `Of`/`Left`/`Right`/`Some`/`None`, `MonadMap`, `MonadChain`, `MonadAp` (parallel where documented), `TailRec` and the core traverse loop, with their curried forms.
+
+**Tier 2 (reuse wins):** everything else, for example `ChainFirst`/`Tap*`, `ApFirst`/`ApSecond`, `Flap`, `MapTo`/`ChainTo`, `Bind`/`Let`/`ApS`, `Fold`/`GetOrElse`/`Alt`/`OrElse`/`MapLeft`/`BiMap`, every `Chain*K`/`From*`, `Local`/`Asks`, `Bracket`/`WithResource`, traverse wrappers, `Memoize`, `Eq`, `Monoid`, and the packages `ioref`, `optics/*`, `circuitbreaker`, `retry`, `logging`.
+
+1. **Tier 1: direct primitives.** The core set is written against the representation. The curried `X` is one closure that calls `MonadX`, never the other way round. Constructors are one literal closure (inline budget 80). Fused bodies carry `// fused: <cost of the generic derivation>` and are pinned by `fused_laws_test.go`/`ctor_laws_test.go`.
+2. **Tier 1: delegate one layer down, do not unroll.** A core primitive of a stack calls the core primitive of the layer directly beneath it statically, for example `func(r R) IOEither[E, B] { return IOE.MonadChainEitherK(ma(r), f) }`. It does not reach through two or three layers to the Either fields. Keep an unrolled body only if delegation costs a measured allocation or a benchstat-significant slowdown on a `BenchmarkHot_*` of that primitive, and write the measurement into the `// fused:` comment.
+3. **Tier 2: derive, do not copy.** A derived operation is written, in this order of preference, through a generic transformer or type-class helper in `internal/` (`readert`, `eithert`, `optiont`, `statet`, `chain`, `functor`, `apply`, `fromeither`, `fromio`, `fromioeither`, `fromreader`, `bracket`, ...), through the operations of the same package (`ChainIOK(f) = Chain(FromIOK(f))`), or through the same operation of the layer below, lifted once. Allocations are acceptable within the `main` ceiling (rule 6). Precompute what does not depend on the run at build time, and avoid `F.Flow*`/`F.Bind*` inside a returned closure when a direct call does the same. There is no `// fused:` in Tier 2; a fused body that has to stay because the derivation breaks the ceiling is marked `// fused (tier 2 exception): <measured cost>`.
+4. **A pattern in two packages becomes a transformer.** If the same closure shape appears in two or more packages, it goes into `internal/` with its own law tests. It is not copied a third time.
+5. **Guard and benchmark.** Every 0-alloc Tier 1 hot path has a `testing.AllocsPerRun` guard in `alloc_test.go` (external test package, `//go:build !race`) and a `BenchmarkHot_*` in `hot_bench_test.go` with a plain-Go `BenchmarkNative_*` twin. Tier 2 operations do not need 0-alloc guards; never delete a behavioural test, and never edit an existing benchmark to improve its numbers.
+6. **Two gates.** Tier 1 benchmarks (the core set, and the `Pipeline` benchmarks built only from it) must not allocate more than `.bob/bench/reference.txt` and must not be slower (benchstat p < 0.05) than a local run of the reference commit. Every benchmark, including Tier 2, must not allocate more than `.bob/bench/baseline.txt` (`main`, `d38798a2`) and must not be slower than a local run of `d38798a2`. Check both allocation gates with `sh .bob/bench/gate.sh new.txt` (Tier 1 is selected by `.bob/bench/tier1-regex.txt`); compare timings with `benchstat`, never across machines.
+7. **Inlining is a budget, not a directive.** `//go:inline` is ignored by the compiler. Check hot constructors with `go build -gcflags='-m=2'` and keep them under the cost of 80.
+8. **Not allowed:** `unsafe`, `reflect`, `linkname`, assembly, global caches, PGO or custom build flags, eager evaluation to save a closure, sequential `Ap`, and Go features newer than the `go.mod` directive without a build-tagged fallback.
+
 ## Code Style
 
 ### Functional Patterns
+
+These patterns apply to user-facing code, examples and tests. For library hot paths, [Performance](#performance) takes precedence.
 
 1. **Prefer Composition**
    ```go
@@ -364,7 +393,12 @@ func TestFromReaderResult_Success(t *testing.T) {
 - [ ] Example functions include `// Output:` comments
 - [ ] Tests cover success, failure, edge cases, and integration
 - [ ] Tests use direct assertions where possible
-- [ ] Benchmarks included for performance-critical code
+- [ ] Benchmarks included for performance-critical code (`BenchmarkHot_*` with a `BenchmarkNative_*` twin)
+- [ ] Tier 1 (core set): direct primitives that delegate one layer down; unrolled bodies only with a measured `// fused:` reason, pinned by `fused_laws_test.go`
+- [ ] Tier 2 (derived): written through `internal/` transformers, the package's own operations or the layer below; no `// fused:` copies
+- [ ] 0-alloc Tier 1 hot paths have `AllocsPerRun` guards in `alloc_test.go`
+- [ ] Tier 1: no allocs/op or B/op regression against `.bob/bench/reference.txt`; all benchmarks: none against `.bob/bench/baseline.txt` (`allocgate`)
+- [ ] Effect-recording test fixtures are race-safe; `go test -race ./...` passes
 - [ ] All tests pass
 - [ ] Code uses functional composition patterns
 - [ ] Error handling preserves context and causes

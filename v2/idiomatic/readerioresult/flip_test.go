@@ -184,10 +184,10 @@ func TestSequence(t *testing.T) {
 
 		original := func(x int) IOResult[ReaderIOResult[string, int]] {
 			return func() (ReaderIOResult[string, int], error) {
-				counter++ // Side effect in outer IO
+				countEffect(&counter) // Side effect in outer IO
 				return func(s string) IOResult[int] {
 					return func() (int, error) {
-						counter++ // Side effect in inner IO
+						countEffect(&counter) // Side effect in inner IO
 						return x + len(s), nil
 					}
 				}, nil
@@ -316,7 +316,7 @@ func TestSequenceReader(t *testing.T) {
 
 		original := func(x int) IOResult[reader.Reader[string, int]] {
 			return func() (reader.Reader[string, int], error) {
-				counter++ // Side effect in IO
+				countEffect(&counter) // Side effect in IO
 				return func(s string) int {
 					return x + len(s)
 				}, nil
@@ -546,7 +546,7 @@ func TestTraverse(t *testing.T) {
 
 		original := func(x int) IOResult[int] {
 			return func() (int, error) {
-				counter++ // Side effect in outer IO
+				countEffect(&counter) // Side effect in outer IO
 				return x * 2, nil
 			}
 		}
@@ -554,7 +554,7 @@ func TestTraverse(t *testing.T) {
 		kleisli := func(a int) ReaderIOResult[string, int] {
 			return func(s string) IOResult[int] {
 				return func() (int, error) {
-					counter++ // Side effect in inner IO
+					countEffect(&counter) // Side effect in inner IO
 					return a + len(s), nil
 				}
 			}
@@ -841,7 +841,7 @@ func TestTraverseReader(t *testing.T) {
 		// Original computation with side effect
 		original := func(x int) IOResult[int] {
 			return func() (int, error) {
-				counter++ // Side effect
+				countEffect(&counter) // Side effect
 				return x * 2, nil
 			}
 		}

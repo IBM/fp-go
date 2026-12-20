@@ -17,9 +17,6 @@ package option
 
 import (
 	"github.com/IBM/fp-go/v2/function"
-	A "github.com/IBM/fp-go/v2/internal/apply"
-	C "github.com/IBM/fp-go/v2/internal/chain"
-	F "github.com/IBM/fp-go/v2/internal/functor"
 	L "github.com/IBM/fp-go/v2/internal/common"
 )
 
@@ -55,12 +52,18 @@ func Bind[S1, S2, A any](
 	setter func(A) func(S1) S2,
 	f Kleisli[S1, A],
 ) Operator[S1, S2] {
-	return C.Bind(
-		Chain[S1, S2],
-		Map[A, S2],
-		setter,
-		f,
-	)
+	// fused: chain.Bind composes Chain, Map and a flipped setter closure per run
+	return func(fa Option[S1]) Option[S2] {
+		s1, ok := Unwrap(fa)
+		if !ok {
+			return None[S2]()
+		}
+		a, ok := Unwrap(f(s1))
+		if !ok {
+			return None[S2]()
+		}
+		return Some(setter(a)(s1))
+	}
 }
 
 // Let attaches the result of a pure computation to a context S1 to produce a context S2.
@@ -79,11 +82,14 @@ func Let[S1, S2, B any](
 	key func(B) func(S1) S2,
 	f func(S1) B,
 ) Operator[S1, S2] {
-	return F.Let(
-		Map[S1, S2],
-		key,
-		f,
-	)
+	// fused: functor.Let composes Map with a setter closure
+	return func(fa Option[S1]) Option[S2] {
+		s1, ok := Unwrap(fa)
+		if !ok {
+			return None[S2]()
+		}
+		return Some(key(f(s1))(s1))
+	}
 }
 
 // LetTo attaches a constant value to a context S1 to produce a context S2.
@@ -101,11 +107,7 @@ func LetTo[S1, S2, B any](
 	key func(B) func(S1) S2,
 	b B,
 ) Operator[S1, S2] {
-	return F.LetTo(
-		Map[S1, S2],
-		key,
-		b,
-	)
+	return Map(key(b))
 }
 
 // BindTo initializes a new state S1 from a value T.
@@ -121,10 +123,7 @@ func LetTo[S1, S2, B any](
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) Operator[T, S1] {
-	return C.BindTo(
-		Map[T, S1],
-		setter,
-	)
+	return Map(setter)
 }
 
 // ApS attaches a value to a context S1 to produce a context S2 by considering the context and the value concurrently.
@@ -143,12 +142,18 @@ func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa Option[T],
 ) Operator[S1, S2] {
-	return A.ApS(
-		Ap[S2, T],
-		Map[S1, func(T) S2],
-		setter,
-		fa,
-	)
+	// fused: apply.ApS composes Ap and Map with a flipped setter closure
+	return func(fs Option[S1]) Option[S2] {
+		s1, ok := Unwrap(fs)
+		if !ok {
+			return None[S2]()
+		}
+		t, ok := Unwrap(fa)
+		if !ok {
+			return None[S2]()
+		}
+		return Some(setter(t)(s1))
+	}
 }
 
 // ApSL attaches an Option value to a context using a lens-based setter.

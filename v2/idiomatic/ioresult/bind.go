@@ -19,8 +19,8 @@ import (
 	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/apply"
 	"github.com/IBM/fp-go/v2/internal/chain"
-	"github.com/IBM/fp-go/v2/internal/functor"
 	L "github.com/IBM/fp-go/v2/internal/common"
+	"github.com/IBM/fp-go/v2/internal/functor"
 )
 
 // Do starts a do-notation computation with an initial state.
@@ -41,12 +41,7 @@ func Bind[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f Kleisli[S1, T],
 ) Operator[S1, S2] {
-	return chain.Bind(
-		Chain[S1, S2],
-		Map[T, S2],
-		setter,
-		f,
-	)
+	return chain.Bind(Chain[S1, S2], Map[T, S2], setter, f)
 }
 
 // Let adds a pure transformation step in do-notation.
@@ -57,11 +52,7 @@ func Let[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	f func(S1) T,
 ) Operator[S1, S2] {
-	return functor.Let(
-		Map[S1, S2],
-		setter,
-		f,
-	)
+	return functor.Let(Map[S1, S2], setter, f)
 }
 
 // LetTo adds a constant value to the state in do-notation.
@@ -69,11 +60,7 @@ func LetTo[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	b T,
 ) Operator[S1, S2] {
-	return functor.LetTo(
-		Map[S1, S2],
-		setter,
-		b,
-	)
+	return functor.LetTo(Map[S1, S2], setter, b)
 }
 
 // BindTo wraps a value in an initial state structure.
@@ -81,10 +68,7 @@ func LetTo[S1, S2, T any](
 func BindTo[S1, T any](
 	setter func(T) S1,
 ) Operator[T, S1] {
-	return chain.BindTo(
-		Map[T, S1],
-		setter,
-	)
+	return chain.BindTo(Map[T, S1], setter)
 }
 
 // ApS applies an IOResult to extend the state in do-notation.
@@ -93,12 +77,7 @@ func ApS[S1, S2, T any](
 	setter func(T) func(S1) S2,
 	fa IOResult[T],
 ) Operator[S1, S2] {
-	return apply.ApS(
-		Ap[S2, T],
-		Map[S1, func(T) S2],
-		setter,
-		fa,
-	)
+	return apply.ApS(Ap[S2, T], Map[S1, func(T) S2], setter, fa)
 }
 
 // ApSL applies an IOResult using a lens to update a specific field in the state.

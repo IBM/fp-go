@@ -169,13 +169,14 @@ func ExistsError[T any](p Predicate[error]) Predicate[Result[T]] {
 //
 // In Haskell, this corresponds to the all function for the Either type when viewed as a Foldable:
 //
-//   all :: Foldable t => (a -> Bool) -> t a -> Bool
-//   all p (Right x) = p x
-//   all p (Left _)  = True
+//	all :: Foldable t => (a -> Bool) -> t a -> Bool
+//	all p (Right x) = p x
+//	all p (Left _)  = True
 //
 // For Result, which is Either[error, T]:
-//   all p (Ok x)  = p x
-//   all p (Err _) = True
+//
+//	all p (Ok x)  = p x
+//	all p (Err _) = True
 //
 // From a category theory perspective, Result[T] is a coproduct (sum type) in the category of types.
 // ForAll implements a natural transformation from predicates on T to predicates on Result[T],

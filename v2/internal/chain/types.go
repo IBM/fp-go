@@ -83,11 +83,15 @@ type (
 	// It takes a value in context HKTA and produces a value in context HKTB.
 	Operator[HKTA, HKTB any] = func(HKTA) HKTB
 
+	// ChainType is the curried signature of the Chain operation.
 	ChainType[A, HKTA, HKTB any] = func(func(A) HKTB) func(HKTA) HKTB
 
+	// ChainFirstType is the curried signature of the ChainFirst operation.
 	ChainFirstType[A, HKTA, HKTB any] = func(func(A) HKTB) func(HKTA) HKTA
 
+	// MonadChainType is the non-curried signature of the Chain operation.
 	MonadChainType[A, HKTA, HKTB any] = func(HKTA, func(A) HKTB) HKTB
 
+	// MonadChainFirstType is the non-curried signature of the ChainFirst operation.
 	MonadChainFirstType[A, HKTA, HKTB any] = func(HKTA, func(A) HKTB) HKTA
 )

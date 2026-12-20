@@ -28,18 +28,6 @@ import (
 	"github.com/IBM/fp-go/v2/result"
 )
 
-// fromResultKleisliI converts an idiomatic Kleisli arrow `func(A) (B, error)` into
-// the functional `result.Kleisli[A, B]`.
-func fromResultKleisliI[A, B any](f RI.Kleisli[A, B]) result.Kleisli[A, B] {
-	return result.Eitherize1(f)
-}
-
-// fromOptionKleisliI converts an idiomatic Kleisli arrow `func(A) (B, bool)` into
-// the functional `option.Kleisli[A, B]`.
-func fromOptionKleisliI[A, B any](f OI.Kleisli[A, B]) option.Kleisli[A, B] {
-	return option.Optionize1(f)
-}
-
 // fromIOResultKleisliI converts an idiomatic Kleisli arrow `func(A) func() (B, error)`
 // into the functional `ioresult.Kleisli[A, B]`.
 func fromIOResultKleisliI[A, B any](f IORI.Kleisli[A, B]) ioresult.Kleisli[A, B] {
@@ -209,14 +197,14 @@ func TapI[R, A, B any](f RIORI.Kleisli[R, A, B]) Operator[R, A, A] {
 //
 //go:inline
 func MonadChainEitherIK[R, A, B any](ma ReaderIOResult[R, A], f RI.Kleisli[A, B]) ReaderIOResult[R, B] {
-	return MonadChainEitherK(ma, fromResultKleisliI(f))
+	return MonadChainEitherK(ma, result.Eitherize1(f))
 }
 
 // MonadChainResultIK is an alias for [MonadChainEitherIK] with more explicit naming.
 //
 //go:inline
 func MonadChainResultIK[R, A, B any](ma ReaderIOResult[R, A], f RI.Kleisli[A, B]) ReaderIOResult[R, B] {
-	return MonadChainEitherK(ma, fromResultKleisliI(f))
+	return MonadChainEitherK(ma, result.Eitherize1(f))
 }
 
 // ChainEitherIK is the curried version of [MonadChainEitherIK].
@@ -229,14 +217,14 @@ func MonadChainResultIK[R, A, B any](ma ReaderIOResult[R, A], f RI.Kleisli[A, B]
 //
 //go:inline
 func ChainEitherIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, B] {
-	return ChainEitherK[R](fromResultKleisliI(f))
+	return ChainEitherK[R](result.Eitherize1(f))
 }
 
 // ChainResultIK is an alias for [ChainEitherIK] with more explicit naming.
 //
 //go:inline
 func ChainResultIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, B] {
-	return ChainEitherK[R](fromResultKleisliI(f))
+	return ChainEitherK[R](result.Eitherize1(f))
 }
 
 // MonadChainFirstEitherIK is the idiomatic version of [MonadChainFirstEitherK].
@@ -245,28 +233,28 @@ func ChainResultIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, B] {
 //
 //go:inline
 func MonadChainFirstEitherIK[R, A, B any](ma ReaderIOResult[R, A], f RI.Kleisli[A, B]) ReaderIOResult[R, A] {
-	return MonadChainFirstEitherK(ma, fromResultKleisliI(f))
+	return MonadChainFirstEitherK(ma, result.Eitherize1(f))
 }
 
 // MonadChainFirstResultIK is an alias for [MonadChainFirstEitherIK] with more explicit naming.
 //
 //go:inline
 func MonadChainFirstResultIK[R, A, B any](ma ReaderIOResult[R, A], f RI.Kleisli[A, B]) ReaderIOResult[R, A] {
-	return MonadChainFirstEitherK(ma, fromResultKleisliI(f))
+	return MonadChainFirstEitherK(ma, result.Eitherize1(f))
 }
 
 // MonadTapEitherIK is an alias for [MonadChainFirstEitherIK].
 //
 //go:inline
 func MonadTapEitherIK[R, A, B any](ma ReaderIOResult[R, A], f RI.Kleisli[A, B]) ReaderIOResult[R, A] {
-	return MonadTapEitherK(ma, fromResultKleisliI(f))
+	return MonadTapEitherK(ma, result.Eitherize1(f))
 }
 
 // MonadTapResultIK is an alias for [MonadChainFirstResultIK].
 //
 //go:inline
 func MonadTapResultIK[R, A, B any](ma ReaderIOResult[R, A], f RI.Kleisli[A, B]) ReaderIOResult[R, A] {
-	return MonadTapEitherK(ma, fromResultKleisliI(f))
+	return MonadTapEitherK(ma, result.Eitherize1(f))
 }
 
 // ChainFirstEitherIK is the curried version of [MonadChainFirstEitherIK].
@@ -278,28 +266,28 @@ func MonadTapResultIK[R, A, B any](ma ReaderIOResult[R, A], f RI.Kleisli[A, B]) 
 //
 //go:inline
 func ChainFirstEitherIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, A] {
-	return ChainFirstEitherK[R](fromResultKleisliI(f))
+	return ChainFirstEitherK[R](result.Eitherize1(f))
 }
 
 // ChainFirstResultIK is an alias for [ChainFirstEitherIK] with more explicit naming.
 //
 //go:inline
 func ChainFirstResultIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, A] {
-	return ChainFirstEitherK[R](fromResultKleisliI(f))
+	return ChainFirstEitherK[R](result.Eitherize1(f))
 }
 
 // TapEitherIK is an alias for [ChainFirstEitherIK].
 //
 //go:inline
 func TapEitherIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, A] {
-	return TapEitherK[R](fromResultKleisliI(f))
+	return TapEitherK[R](result.Eitherize1(f))
 }
 
 // TapResultIK is an alias for [ChainFirstResultIK].
 //
 //go:inline
 func TapResultIK[R, A, B any](f RI.Kleisli[A, B]) Operator[R, A, A] {
-	return TapEitherK[R](fromResultKleisliI(f))
+	return TapEitherK[R](result.Eitherize1(f))
 }
 
 // MonadChainIOEitherIK is the idiomatic version of [MonadChainIOEitherK].
@@ -479,5 +467,5 @@ func TapReaderResultIK[R, A, B any](f RRI.Kleisli[R, A, B]) Operator[R, A, A] {
 //
 //go:inline
 func ChainOptionIK[R, A, B any](onNone Lazy[error]) func(OI.Kleisli[A, B]) Operator[R, A, B] {
-	return function.Flow2(fromOptionKleisliI[A, B], ChainOptionK[R, A, B](onNone))
+	return function.Flow2(option.Optionize1[OI.Kleisli[A, B]], ChainOptionK[R, A, B](onNone))
 }

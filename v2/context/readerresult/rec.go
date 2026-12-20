@@ -19,7 +19,6 @@ package readerresult
 import (
 	"context"
 
-	"github.com/IBM/fp-go/v2/either"
 	"github.com/IBM/fp-go/v2/result"
 )
 
@@ -78,27 +77,31 @@ import (
 //	computation := TailRec(someStep)
 //	result := computation(initialValue)(ctx)
 //	// Returns result.Left[B](context.Cause(ctx)) without executing any steps
-//
-//go:inline
 func TailRec[A, B any](f Kleisli[A, Trampoline[A, B]]) Kleisli[A, B] {
+	// direct loop: readereither.TailRec(WithContextK(f)) wraps every step in Flow2 and WithContext
 	return func(a A) ReaderResult[B] {
 		initialReader := f(a)
-		return func(ctx context.Context) result.Result[B] {
-			rdr := initialReader
+		return func(ctx context.Context) Result[B] {
+			// short circuit
+			if ctx.Err() != nil {
+				return result.Left[B](context.Cause(ctx))
+			}
+			current := initialReader(ctx)
 			for {
-				// short circuit
-				if ctx.Err() != nil {
-					return result.Left[B](context.Cause(ctx))
-				}
-				current := rdr(ctx)
-				rec, e := either.Unwrap(current)
-				if either.IsLeft(current) {
+				rec, e := result.Unwrap(current)
+				if result.IsLeft(current) {
 					return result.Left[B](e)
 				}
 				if rec.Landed {
 					return result.Of(rec.Land)
 				}
-				rdr = f(rec.Bounce)
+				// the next step is a per-iteration local, not loop-carried, so an
+				// inlined Kleisli arrow can keep it on the stack
+				next := f(rec.Bounce)
+				if ctx.Err() != nil {
+					return result.Left[B](context.Cause(ctx))
+				}
+				current = next(ctx)
 			}
 		}
 	}

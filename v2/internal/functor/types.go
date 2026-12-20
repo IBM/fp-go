@@ -48,4 +48,5 @@ type Functor[A, B, HKTA, HKTB any] interface {
 	Map(func(A) B) func(HKTA) HKTB
 }
 
+// MapType is the curried signature of the Map operation.
 type MapType[A, B, HKTA, HKTB any] = func(func(A) B) func(HKTA) HKTB

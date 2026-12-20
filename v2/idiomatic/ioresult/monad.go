@@ -21,14 +21,13 @@ import (
 	"github.com/IBM/fp-go/v2/internal/pointed"
 )
 
+// The instances call Of, Map and Chain statically instead of through stored
+// function values, so the operators they return are the plain fused closures.
+// Only Ap differs between the parallel and the sequential monad.
 type (
-	ioEitherPointed[A any] struct {
-		fof Kleisli[A, A]
-	}
+	ioEitherPointed[A any] struct{}
 
-	ioEitherFunctor[A, B any] struct {
-		fmap func(func(A) B) Operator[A, B]
-	}
+	ioEitherFunctor[A, B any] struct{}
 
 	ioEitherApply[A, B any] struct {
 		ioEitherFunctor[A, B]
@@ -37,7 +36,6 @@ type (
 
 	ioEitherChainable[A, B any] struct {
 		ioEitherApply[A, B]
-		fchain func(Kleisli[A, B]) Operator[A, B]
 	}
 
 	ioEitherMonad[A, B any] struct {
@@ -48,17 +46,17 @@ type (
 
 // Of implements the Pointed interface for IOResult.
 func (o *ioEitherPointed[A]) Of(a A) IOResult[A] {
-	return o.fof(a)
+	return Of(a)
 }
 
 // Map implements the Monad interface's Map operation.
 func (o *ioEitherFunctor[A, B]) Map(f func(A) B) Operator[A, B] {
-	return o.fmap(f)
+	return Map(f)
 }
 
 // Chain implements the Monad interface's Chain operation.
 func (o *ioEitherChainable[A, B]) Chain(f Kleisli[A, B]) Operator[A, B] {
-	return o.fchain(f)
+	return Chain(f)
 }
 
 // Ap implements the Monad interface's Ap operation.
@@ -70,18 +68,14 @@ func (o *ioEitherApply[A, B]) Ap(fa IOResult[A]) Operator[func(A) B, B] {
 // Pointed returns a Pointed instance for IOResult.
 // Pointed provides the ability to lift pure values into the IOResult context.
 func Pointed[A any]() pointed.Pointed[A, IOResult[A]] {
-	return &ioEitherPointed[A]{
-		Of[A],
-	}
+	return &ioEitherPointed[A]{}
 }
 
 // Functor implements the monadic operations for [IOEither]
 // Functor returns a Functor instance for IOResult.
 // Functor provides the Map operation for transforming values.
 func Functor[A, B any]() functor.Functor[A, B, IOResult[A], IOResult[B]] {
-	return &ioEitherFunctor[A, B]{
-		Map[A, B],
-	}
+	return &ioEitherFunctor[A, B]{}
 }
 
 // Monad implements the monadic operations for [IOEither]
@@ -96,17 +90,12 @@ func Monad[A, B any]() monad.Monad[A, B, IOResult[A], IOResult[B], IOResult[func
 // Monad provides the full monadic interface including Map, Chain, and Ap.
 func MonadPar[A, B any]() monad.Monad[A, B, IOResult[A], IOResult[B], IOResult[func(A) B]] {
 	return &ioEitherMonad[A, B]{
-		ioEitherPointed[A]{
-			Of[A],
-		},
+		ioEitherPointed[A]{},
 		ioEitherChainable[A, B]{
 			ioEitherApply[A, B]{
-				ioEitherFunctor[A, B]{
-					Map[A, B],
-				},
+				ioEitherFunctor[A, B]{},
 				ApPar[B, A],
 			},
-			Chain[A, B],
 		},
 	}
 }
@@ -116,17 +105,12 @@ func MonadPar[A, B any]() monad.Monad[A, B, IOResult[A], IOResult[B], IOResult[f
 // Monad provides the full monadic interface including Map, Chain, and Ap.
 func MonadSeq[A, B any]() monad.Monad[A, B, IOResult[A], IOResult[B], IOResult[func(A) B]] {
 	return &ioEitherMonad[A, B]{
-		ioEitherPointed[A]{
-			Of[A],
-		},
+		ioEitherPointed[A]{},
 		ioEitherChainable[A, B]{
 			ioEitherApply[A, B]{
-				ioEitherFunctor[A, B]{
-					Map[A, B],
-				},
+				ioEitherFunctor[A, B]{},
 				ApSeq[B, A],
 			},
-			Chain[A, B],
 		},
 	}
 }

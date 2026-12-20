@@ -252,10 +252,9 @@ func MonadAlt[LAZY ~func() GIOA, GIOA ~func() O.Option[A], A any](first GIOA, se
 }
 
 func Alt[LAZY ~func() GIOA, GIOA ~func() O.Option[A], A any](second LAZY) func(GIOA) GIOA {
-	return optiont.Alt(
-		IO.Of[GIOA],
+	return optiont.OrElse(
 		IO.Chain[GIOA, GIOA],
-
+		IO.Of[GIOA],
 		second,
 	)
 }

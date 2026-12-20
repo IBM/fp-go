@@ -17,6 +17,7 @@ package ioeither
 
 import (
 	"errors"
+	"sync"
 	"testing"
 
 	E "github.com/IBM/fp-go/v2/either"
@@ -196,7 +197,7 @@ func TestChainConsumer(t *testing.T) {
 	t.Run("consumer in a pipeline with Map and Chain", func(t *testing.T) {
 		var log []string
 		logger := func(s string) {
-			log = append(log, s)
+			recordEffect(&log, s)
 		}
 
 		result := F.Pipe3(
@@ -360,7 +361,7 @@ func TestChainConsumer(t *testing.T) {
 	t.Run("consumer composition with ChainFirst", func(t *testing.T) {
 		var log []string
 		logger := func(s string) {
-			log = append(log, "Logged: "+s)
+			recordEffect(&log, "Logged: "+s)
 		}
 
 		result := F.Pipe2(
@@ -375,4 +376,22 @@ func TestChainConsumer(t *testing.T) {
 		assert.True(t, E.IsRight(output))
 		assert.Equal(t, []string{"Logged: test"}, log)
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

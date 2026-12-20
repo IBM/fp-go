@@ -16,19 +16,13 @@
 package iso
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	L "github.com/IBM/fp-go/v2/internal/common"
 	O "github.com/IBM/fp-go/v2/option"
 )
 
 // FromNillable converts a nillable value to an option and back
 func FromNillable[T any]() Iso[*T, Option[T]] {
-	return L.MakeIso(F.Flow2(
-		O.FromPredicate(F.IsNonNil[T]),
-		O.Map(F.Deref[T]),
-	),
-		O.Fold(F.ConstNil[T], F.Ref[T]),
-	)
+	return L.MakeIso(O.FromNillable2[T], O.ToNillable2[T])
 }
 
 // Compose converts a Lens to a property of `A` into a lens to a property of type `B`

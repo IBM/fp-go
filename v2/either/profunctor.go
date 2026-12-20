@@ -15,8 +15,6 @@
 
 package either
 
-import C "github.com/IBM/fp-go/v2/internal/common"
-
 // MonadExtend applies a function to an Either value, where the function receives the entire Either as input.
 // This is the Extend (or Comonad) operation that allows computations to depend on the context.
 //
@@ -37,7 +35,11 @@ import C "github.com/IBM/fp-go/v2/internal/common"
 //
 //go:inline
 func MonadExtend[E, A, B any](fa Either[E, A], f func(Either[E, A]) B) Either[E, B] {
-	return C.EitherMonadExtend[E, A, B](fa, f)
+	_, e := Unwrap(fa)
+	if IsLeft(fa) {
+		return Left[B](e)
+	}
+	return Right[E](f(fa))
 }
 
 // Extend is the curried version of [MonadExtend].
@@ -56,5 +58,7 @@ func MonadExtend[E, A, B any](fa Either[E, A], f func(Either[E, A]) B) Either[E,
 //
 //go:inline
 func Extend[E, A, B any](f func(Either[E, A]) B) Operator[E, A, B] {
-	return C.EitherExtend[E, A, B](f)
+	return func(fa Either[E, A]) Either[E, B] {
+		return MonadExtend(fa, f)
+	}
 }

@@ -233,4 +233,3 @@ func BenchmarkAtKey_Encode(b *testing.B) {
 		_ = c.Encode(42)
 	}
 }
-

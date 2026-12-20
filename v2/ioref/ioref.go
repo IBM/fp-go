@@ -16,7 +16,6 @@
 package ioref
 
 import (
-	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/pair"
 	"github.com/IBM/fp-go/v2/readerio"
@@ -79,6 +78,7 @@ func MakeIORef[A any](a A) IO[IORef[A]] {
 //
 //go:inline
 func Write[A any](a A) io.Kleisli[IORef[A], A] {
+	// Write is the constructor-like primitive and stores a without a read-modify-write.
 	return func(ref IORef[A]) IO[A] {
 		return func() A {
 			ref.mu.Lock()
@@ -153,7 +153,7 @@ func Read[A any](ref IORef[A]) IO[A] {
 //	    io.Chain(ioref.Modify(N.Mul(2))),
 //	)()
 func Modify[A any](f Endomorphism[A]) io.Kleisli[IORef[A], A] {
-	return ModifyIOK(function.Flow2(f, io.Of))
+	return ModifyWithResult(func(a A) Pair[A, A] { return pair.Of(f(a)) })
 }
 
 // ModifyIOK atomically modifies the value in an IORef using an IO-based transformation.
@@ -196,15 +196,7 @@ func Modify[A any](f Endomorphism[A]) io.Kleisli[IORef[A], A] {
 //	    })),
 //	)()
 func ModifyIOK[A any](f io.Kleisli[A, A]) io.Kleisli[IORef[A], A] {
-	return func(ref IORef[A]) IO[A] {
-		return func() A {
-			ref.mu.Lock()
-			defer ref.mu.Unlock()
-
-			ref.a = f(ref.a)()
-			return ref.a
-		}
-	}
+	return ModifyWithResult(func(a A) Pair[A, A] { return pair.Of(f(a)()) })
 }
 
 // ModifyReaderIOK atomically modifies the value in an IORef using a ReaderIO-based transformation.
@@ -245,17 +237,7 @@ func ModifyIOK[A any](f io.Kleisli[A, A]) io.Kleisli[IORef[A], A] {
 //	config := Config{multiplier: 5}
 //	newValue := modifyWithConfig(ref)(config)()  // Returns 50, ref now contains 50
 func ModifyReaderIOK[R, A any](f readerio.Kleisli[R, A, A]) readerio.Kleisli[R, IORef[A], A] {
-	return func(ref IORef[A]) ReaderIO[R, A] {
-		return func(r R) readerio.IO[A] {
-			return func() A {
-				ref.mu.Lock()
-				defer ref.mu.Unlock()
-
-				ref.a = f(ref.a)(r)()
-				return ref.a
-			}
-		}
-	}
+	return modifyReader(func(a A, r R) Pair[A, A] { return pair.Of(f(a)(r)()) })
 }
 
 // ModifyWithResult atomically modifies the value in an IORef and returns both
@@ -287,7 +269,11 @@ func ModifyReaderIOK[R, A any](f readerio.Kleisli[R, A, A]) readerio.Kleisli[R, 
 //
 //go:inline
 func ModifyWithResult[A, B any](f func(A) Pair[A, B]) io.Kleisli[IORef[A], B] {
-	return ModifyIOKWithResult(function.Flow2(f, io.Of))
+	return func(ref IORef[A]) IO[B] {
+		return func() B {
+			return modify(ref, f)
+		}
+	}
 }
 
 // ModifyIOKWithResult atomically modifies the value in an IORef and returns a result,
@@ -336,16 +322,7 @@ func ModifyWithResult[A, B any](f func(A) Pair[A, B]) io.Kleisli[IORef[A], B] {
 //	})
 //	message := swapWithValidation(ref)()
 func ModifyIOKWithResult[A, B any](f io.Kleisli[A, Pair[A, B]]) io.Kleisli[IORef[A], B] {
-	return func(ref IORef[A]) IO[B] {
-		return func() B {
-			ref.mu.Lock()
-			defer ref.mu.Unlock()
-
-			result := f(ref.a)()
-			ref.a = pair.Head(result)
-			return pair.Tail(result)
-		}
-	}
+	return ModifyWithResult(func(a A) Pair[A, B] { return f(a)() })
 }
 
 // ModifyReaderIOKWithResult atomically modifies the value in an IORef and returns a result,
@@ -393,16 +370,29 @@ func ModifyIOKWithResult[A, B any](f io.Kleisli[A, Pair[A, B]]) io.Kleisli[IORef
 //	config := Config{logEnabled: true}
 //	oldValue := incrementWithLog(ref)(config)()  // Logs and returns 42, ref now contains 43
 func ModifyReaderIOKWithResult[R, A, B any](f readerio.Kleisli[R, A, Pair[A, B]]) readerio.Kleisli[R, IORef[A], B] {
+	return modifyReader(func(a A, r R) Pair[A, B] { return f(a)(r)() })
+}
+
+// modifyReader is ModifyWithResult with the environment applied to the transformation when the
+// ReaderIO is given its environment.
+func modifyReader[R, A, B any](f func(A, R) Pair[A, B]) readerio.Kleisli[R, IORef[A], B] {
 	return func(ref IORef[A]) ReaderIO[R, B] {
 		return func(r R) readerio.IO[B] {
 			return func() B {
-				ref.mu.Lock()
-				defer ref.mu.Unlock()
-
-				result := f(ref.a)(r)()
-				ref.a = pair.Head(result)
-				return pair.Tail(result)
+				return modify(ref, func(a A) Pair[A, B] { return f(a, r) })
 			}
 		}
 	}
+}
+
+// modify is the single locked read-modify-write of an IORef: it applies f to the current value
+// while holding the write lock, stores the head of the result and returns its tail. The lock is
+// released even if f panics.
+func modify[A, B any](ref IORef[A], f func(A) Pair[A, B]) B {
+	ref.mu.Lock()
+	defer ref.mu.Unlock()
+
+	result := f(ref.a)
+	ref.a = pair.Head(result)
+	return pair.Tail(result)
 }

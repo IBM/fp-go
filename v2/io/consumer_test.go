@@ -16,6 +16,7 @@
 package io
 
 import (
+	"sync"
 	"testing"
 
 	F "github.com/IBM/fp-go/v2/function"
@@ -153,7 +154,7 @@ func TestChainConsumer(t *testing.T) {
 	t.Run("consumer in a pipeline with Map", func(t *testing.T) {
 		var log []string
 		logger := func(s string) {
-			log = append(log, s)
+			recordEffect(&log, s)
 		}
 
 		result := F.Pipe3(
@@ -262,4 +263,22 @@ func TestChainConsumer(t *testing.T) {
 		// Consumer should be called now
 		assert.True(t, called)
 	})
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

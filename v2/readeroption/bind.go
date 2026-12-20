@@ -38,7 +38,7 @@ import (
 func Do[R, S any](
 	empty S,
 ) ReaderOption[R, S] {
-	return G.Do[ReaderOption[R, S]](empty)
+	return Of[R](empty)
 }
 
 // Bind attaches the result of a computation to a context [S1] to produce a context [S2].

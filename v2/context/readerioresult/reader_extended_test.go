@@ -495,7 +495,7 @@ func TestDelay(t *testing.T) {
 func TestDefer(t *testing.T) {
 	counter := 0
 	deferred := Defer(func() ReaderIOResult[int] {
-		counter++
+		countEffect(&counter)
 		return Of(counter)
 	})
 
@@ -559,7 +559,7 @@ func TestAlt(t *testing.T) {
 func TestMemoize(t *testing.T) {
 	counter := 0
 	computation := Memoize(FromLazy(func() int {
-		counter++
+		countEffect(&counter)
 		return counter
 	}))
 

@@ -17,6 +17,7 @@ package iter
 
 import (
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -150,7 +151,7 @@ func TestAsync_EarlyTermination(t *testing.T) {
 		// Consume only 5 elements
 		count := 0
 		for range async {
-			count++
+			countEffect(&count)
 			if count >= 5 {
 				break
 			}
@@ -474,7 +475,7 @@ func ExampleAsync_early_termination() {
 	count := 0
 	for v := range async {
 		fmt.Printf("%d ", v)
-		count++
+		countEffect(&count)
 		if count >= 3 {
 			break
 		}
@@ -598,7 +599,7 @@ func TestAsync2_EarlyTermination(t *testing.T) {
 
 		count := 0
 		for range async {
-			count++
+			countEffect(&count)
 			if count >= 3 {
 				break
 			}
@@ -874,7 +875,7 @@ func ExampleAsync2_early_termination() {
 	count := 0
 	for k, v := range async {
 		fmt.Printf("%d: %s\n", k, v)
-		count++
+		countEffect(&count)
 		if count >= 2 {
 			break
 		}
@@ -900,4 +901,22 @@ func ExampleFromSeqPair() {
 	// 1: a
 	// 2: b
 	// 3: c
+}
+
+// effectMu guards the effect logs and counters of the test fixtures, which may run
+// concurrently under the parallel Ap, the parallel traversals or the parallel Eq.
+var effectMu sync.Mutex
+
+// recordEffect appends values to log, safe for concurrent use.
+func recordEffect[T any](log *[]T, values ...T) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*log = append(*log, values...)
+}
+
+// countEffect increments counter, safe for concurrent use.
+func countEffect[N ~int | ~int32 | ~int64 | ~uint32 | ~uint64](counter *N) {
+	effectMu.Lock()
+	defer effectMu.Unlock()
+	*counter++
 }

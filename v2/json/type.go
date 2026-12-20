@@ -95,8 +95,5 @@ func ToTypeE[A any](src any) Either[A] {
 //	    func(cfg Config) { fmt.Printf("Config: %s:%d\n", cfg.Host, cfg.Port) },
 //	)(maybeConfig)
 func ToTypeO[A any](src any) Option[A] {
-	return function.Pipe1(
-		ToTypeE[A](src),
-		E.ToOption[error, A],
-	)
+	return E.ToOption(ToTypeE[A](src))
 }

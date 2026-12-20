@@ -422,7 +422,7 @@ func ExampleTake_zero() {
 
 	count := 0
 	for range taken {
-		count++
+		countEffect(&count)
 	}
 	fmt.Printf("Count: %d\n", count)
 	// Output: Count: 0
@@ -734,7 +734,7 @@ func TestSkipWhileDoesNotConsumeEntireSequence(t *testing.T) {
 		count := 0
 		for v := range skipped {
 			result = append(result, v)
-			count++
+			countEffect(&count)
 			if count == 2 {
 				break
 			}
@@ -851,7 +851,7 @@ func ExampleSkipWhile_allSatisfy() {
 
 	count := 0
 	for range skipped {
-		count++
+		countEffect(&count)
 	}
 	fmt.Printf("Count: %d\n", count)
 	// Output: Count: 0
@@ -1583,7 +1583,7 @@ func ExampleTakeWhile_firstFails() {
 
 	count := 0
 	for range taken {
-		count++
+		countEffect(&count)
 	}
 	fmt.Printf("Count: %d\n", count)
 	// Output: Count: 0

@@ -20,8 +20,8 @@ import (
 	"fmt"
 
 	F "github.com/IBM/fp-go/v2/function"
-	N "github.com/IBM/fp-go/v2/number"
 	"github.com/IBM/fp-go/v2/internal/common"
+	N "github.com/IBM/fp-go/v2/number"
 	RES "github.com/IBM/fp-go/v2/result"
 )
 

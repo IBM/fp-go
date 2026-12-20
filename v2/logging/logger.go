@@ -141,8 +141,6 @@ func GetLoggerFromContext(ctx context.Context) *slog.Logger {
 	return common.OptionGetOrElse(globalLogger.Load)(getLoggerFromContext(ctx))
 }
 
-func noop() {}
-
 // WithLogger returns a Kleisli arrow that adds a logger to a context.
 // A Kleisli arrow transforms a context into a ContextCancel pair containing
 // a no-op cancel function and the new context with the embedded logger.

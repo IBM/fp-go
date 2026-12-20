@@ -16,10 +16,18 @@
 package ioresult
 
 import (
+	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/result"
 	R "github.com/IBM/fp-go/v2/retry"
 )
+
+// toIOResult converts an IOResult into an IO of a Result.
+func toIOResult[A any](ma IOResult[A]) IO[Result[A]] {
+	return func() Result[A] {
+		return result.TryCatchError(ma())
+	}
+}
 
 // Retrying retries an IOResult computation according to a retry policy.
 // The action receives retry status information on each attempt.
@@ -29,17 +37,15 @@ func Retrying[A any](
 	action Kleisli[R.RetryStatus, A],
 	check func(A, error) bool,
 ) IOResult[A] {
-	fromResult := io.Retrying(policy,
-		func(rs R.RetryStatus) IO[Result[A]] {
-			return func() Result[A] {
-				return result.TryCatchError(action(rs)())
-			}
-		},
-		func(a Result[A]) bool {
-			return check(result.Unwrap(a))
-		},
+	return F.Pipe2(
+		io.Retrying(
+			policy,
+			F.Flow2(action, toIOResult[A]),
+			func(a Result[A]) bool {
+				return check(result.Unwrap(a))
+			},
+		),
+		io.Map(FromEither[A]),
+		Defer[A],
 	)
-	return func() (A, error) {
-		return result.Unwrap(fromResult())
-	}
 }

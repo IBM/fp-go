@@ -68,7 +68,7 @@ func TestFanout(t *testing.T) {
 		var seen []string
 		record := func(tag string) Reader[string, string] {
 			return func(env string) string {
-				seen = append(seen, tag+":"+env)
+				recordEffect(&seen, tag+":"+env)
 				return env
 			}
 		}
@@ -224,7 +224,7 @@ func TestHandleErrorOnClosed(t *testing.T) {
 	// it was resolved for
 	tag := func(name string, seen *[]string) Reader[time.Time, Endomorphism[BreakerState]] {
 		return func(ct time.Time) Endomorphism[BreakerState] {
-			*seen = append(*seen, name+"@"+ct.Format(time.RFC3339))
+			recordEffect(seen, name+"@"+ct.Format(time.RFC3339))
 			return F.Identity[BreakerState]
 		}
 	}
@@ -281,7 +281,7 @@ func TestReportTransition(t *testing.T) {
 	recorder := func(seen *[]time.Time) ReaderIO[time.Time, Void] {
 		return func(ct time.Time) IO[Void] {
 			return func() Void {
-				*seen = append(*seen, ct)
+				recordEffect(seen, ct)
 				return function.VOID
 			}
 		}
@@ -428,8 +428,8 @@ func TestApplyAndReport(t *testing.T) {
 		return func(rio ReaderIO[time.Time, Pair[BreakerState, BreakerState]]) ReaderIO[time.Time, Void] {
 			return func(ct time.Time) IO[Void] {
 				return func() Void {
-					*times = append(*times, ct)
-					*seen = append(*seen, pair.Tail(rio(ct)()))
+					recordEffect(times, ct)
+					recordEffect(seen, pair.Tail(rio(ct)()))
 					return function.VOID
 				}
 			}

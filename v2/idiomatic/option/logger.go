@@ -21,17 +21,6 @@ import (
 	L "github.com/IBM/fp-go/v2/logging"
 )
 
-func _log[A any](left, right func(string, ...any), prefix string) Operator[A, A] {
-	return func(a A, aok bool) (A, bool) {
-		if aok {
-			right("%s: %v", prefix, a)
-		} else {
-			left("%s", prefix)
-		}
-		return a, aok
-	}
-}
-
 // Logger creates a logging function for Options that logs the state (None or Some with value)
 // and returns the original Option unchanged. This is useful for debugging pipelines.
 //
@@ -56,6 +45,13 @@ func _log[A any](left, right func(string, ...any), prefix string) Operator[A, A]
 func Logger[A any](loggers ...*log.Logger) func(string) Operator[A, A] {
 	left, right := L.LoggingCallbacks(loggers...)
 	return func(prefix string) Operator[A, A] {
-		return _log[A](left, right, prefix)
+		return func(a A, aok bool) (A, bool) {
+			if aok {
+				right("%s: %v", prefix, a)
+			} else {
+				left("%s", prefix)
+			}
+			return a, aok
+		}
 	}
 }

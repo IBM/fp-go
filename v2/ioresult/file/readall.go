@@ -1,7 +1,7 @@
 // Copyright (c) 2023 - 2025 IBM Corp.
 // All rights reserved.
 //
-// Licensed under the Apache LicensVersion 2.0 (the "License");
+// Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -22,8 +22,6 @@ import (
 )
 
 // ReadAll uses a generator function to create a stream, reads it and closes it
-//
-//go:inline
 func ReadAll[R io.ReadCloser](acquire IOResult[R]) IOResult[[]byte] {
 	return file.ReadAll(acquire)
 }
