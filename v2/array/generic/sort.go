@@ -25,10 +25,12 @@ import (
 // sortCopy sorts a copy of ma with cmp; inputs with fewer than two elements
 // are returned as they are.
 //
-// slices.SortFunc runs the same pattern-defeating quicksort as sort.Slice
-// (both are generated from the same template), so the order of equal
-// elements is the same as with the former sort.Slice implementation, but it
-// avoids the reflection based swapper and the index based less closure.
+// The sort is STABLE: elements for which cmp returns 0 keep their relative
+// input order. This is why [slices.SortStableFunc] is used and NOT
+// [slices.SortFunc] or sort.Slice, which are unstable (pattern-defeating
+// quicksort) and may reorder equal elements for inputs of more than 12
+// elements. Do not replace it with an unstable sort, the exported Sort,
+// SortByKey and SortBy functions guarantee stability.
 func sortCopy[GA ~[]T, T any](ma GA, cmp func(T, T) int) GA {
 	// nothing to sort
 	l := len(ma)
@@ -37,11 +39,15 @@ func sortCopy[GA ~[]T, T any](ma GA, cmp func(T, T) int) GA {
 	}
 	cpy := make(GA, l)
 	copy(cpy, ma)
-	slices.SortFunc(cpy, cmp)
+	slices.SortStableFunc(cpy, cmp)
 	return cpy
 }
 
-// Sort implements a stable sort on the array given the provided ordering
+// Sort returns a function that sorts a copy of the array according to the
+// provided ordering. The input array is not modified.
+//
+// The sort is STABLE: elements that compare equal under ord keep their
+// relative order from the input.
 func Sort[GA ~[]T, T any](ord O.Ord[T]) func(ma GA) GA {
 	// fused: compares the elements directly, no identity key extraction
 	cmp := func(a, b T) int {
@@ -52,7 +58,12 @@ func Sort[GA ~[]T, T any](ord O.Ord[T]) func(ma GA) GA {
 	}
 }
 
-// SortByKey implements a stable sort on the array given the provided ordering on an extracted key
+// SortByKey returns a function that sorts a copy of the array according to
+// the provided ordering on a key extracted from each element. The input array
+// is not modified.
+//
+// The sort is STABLE: elements whose extracted keys compare equal keep their
+// relative order from the input.
 func SortByKey[GA ~[]T, K, T any](ord O.Ord[K], f func(T) K) func(ma GA) GA {
 	cmp := func(a, b T) int {
 		return ord.Compare(f(a), f(b))
@@ -62,7 +73,12 @@ func SortByKey[GA ~[]T, K, T any](ord O.Ord[K], f func(T) K) func(ma GA) GA {
 	}
 }
 
-// SortBy implements a stable sort on the array given the provided ordering
+// SortBy returns a function that sorts a copy of the array by multiple
+// orderings, which are combined so that later orderings break ties of earlier
+// ones. The input array is not modified.
+//
+// The sort is STABLE: elements that compare equal under all orderings keep
+// their relative order from the input.
 func SortBy[GA ~[]T, GO ~[]O.Ord[T], T any](ord GO) func(ma GA) GA {
 	return F.Pipe2(
 		ord,

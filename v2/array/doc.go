@@ -112,7 +112,8 @@
 //
 // # Sorting
 //
-// Sort arrays using Ord instances:
+// Sort arrays using Ord instances. Sort, SortByKey and SortBy are STABLE: elements
+// that compare equal keep their original relative order. The input is not modified.
 //
 //	import "github.com/IBM/fp-go/v2/ord"
 //
