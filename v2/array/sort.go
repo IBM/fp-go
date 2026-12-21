@@ -20,8 +20,9 @@ import (
 	O "github.com/IBM/fp-go/v2/ord"
 )
 
-// Sort implements a stable sort on the array given the provided ordering.
-// The sort is stable, meaning that elements that compare equal retain their original order.
+// Sort implements a STABLE sort on the array given the provided ordering.
+// Elements that compare equal retain their original relative order.
+// The input array is not modified, a sorted copy is returned.
 //
 // Example:
 //
@@ -36,7 +37,9 @@ func Sort[T any](ord O.Ord[T]) Operator[T, T] {
 	return G.Sort[[]T](ord)
 }
 
-// SortByKey implements a stable sort on the array given the provided ordering on an extracted key.
+// SortByKey implements a STABLE sort on the array given the provided ordering on an extracted key.
+// Elements whose keys compare equal retain their original relative order.
+// The input array is not modified, a sorted copy is returned.
 // This is useful when you want to sort complex types by a specific field.
 //
 // Example:
@@ -66,7 +69,8 @@ func SortByKey[K, T any](ord O.Ord[K], f func(T) K) Operator[T, T] {
 	return G.SortByKey[[]T](ord, f)
 }
 
-// SortBy implements a stable sort on the array using multiple ordering criteria.
+// SortBy implements a STABLE sort on the array using multiple ordering criteria.
+// Elements that are equal under all orderings retain their original relative order.
 // The orderings are applied in sequence: if two elements are equal according to the first
 // ordering, the second ordering is used, and so on.
 //

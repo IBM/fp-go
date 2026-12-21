@@ -145,13 +145,13 @@ func TestFusedLaws_Fold(t *testing.T) {
 	}
 }
 
-// sortSlice is the former implementation of SortByKey based on sort.Slice.
+// sortSlice is the reference implementation of SortByKey based on sort.SliceStable.
 func sortSlice[K, T any](o ord.Ord[K], f func(T) K, as []T) []T {
 	if len(as) < 2 {
 		return as
 	}
 	cpy := slices.Clone(as)
-	sort.Slice(cpy, func(i, j int) bool { return o.Compare(f(cpy[i]), f(cpy[j])) < 0 })
+	sort.SliceStable(cpy, func(i, j int) bool { return o.Compare(f(cpy[i]), f(cpy[j])) < 0 })
 	return cpy
 }
 
@@ -165,7 +165,7 @@ func TestFusedLaws_Sort(t *testing.T) {
 	for _, in := range pinInputs {
 		assert.Equal(t, sortSlice(ordInt, F.Identity[int], in), A.Sort(ordInt)(in))
 	}
-	t.Run("equal elements keep the order of sort.Slice", func(t *testing.T) {
+	t.Run("equal elements keep their input order (stable)", func(t *testing.T) {
 		// many duplicate keys, the position reveals the order of equal elements
 		for _, n := range []int{2, 12, 13, 50, 1000} {
 			items := A.MakeBy(n, func(i int) pinItem { return pinItem{Key: (i * 7919) % 5, Pos: i} })
