@@ -5,3 +5,5 @@ build/
 .idea
 *.exe
 .claude
+
+/scratch/
