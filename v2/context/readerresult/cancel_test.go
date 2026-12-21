@@ -77,7 +77,7 @@ func TestWithContext(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 		defer cancel()
 
-		time.Sleep(20 * time.Millisecond) // Wait for timeout
+		<-ctx.Done() // Wait for timeout
 
 		result := wrapped(ctx)
 
@@ -298,7 +298,7 @@ func TestWithContextK(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 		defer cancel()
 
-		time.Sleep(20 * time.Millisecond) // Wait for timeout
+		<-ctx.Done() // Wait for timeout
 
 		result := pipeline(ctx)
 
