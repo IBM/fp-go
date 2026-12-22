@@ -3,7 +3,6 @@ package common
 import (
 	"fmt"
 
-	"github.com/IBM/fp-go/v2/endomorphism"
 	EQ "github.com/IBM/fp-go/v2/eq"
 	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/functor"
@@ -161,8 +160,10 @@ func lensSetCopyWithEq[GET ~func(*S) A, SET ~func(*S, A) *S, S, A any](pred EQ.E
 		if s != nil {
 			return safeSet(s, a)
 		}
-		// fallback to the empty object
-		return safeSet(&empty, a)
+		// fallback to a fresh copy of the empty object; never return a pointer
+		// to the shared empty value, since callers may mutate the result
+		cpy := empty
+		return setter(&cpy, a)
 	}
 }
 
@@ -861,30 +862,6 @@ func LensIdRef[S any]() Lens[*S, *S] {
 	return lensId(MakeLensRefWithName[Endomorphism[*S], func(*S, *S) *S])
 }
 
-// compose combines two lenses and allows to narrow down the focus to a sub-lens
-func lensCompose[GET ~func(S) B, SET ~func(B) func(S) S, S, A, B any](
-	creator func(get GET, set SET, name string) Lens[S, B],
-	ab Lens[A, B],
-) LensOperator[S, A, B] {
-	abget := ab.Get
-	abset := ab.Set
-	return func(sa Lens[S, A]) Lens[S, B] {
-		saget := sa.Get
-		saset := sa.Set
-		return creator(
-			F.Flow2(saget, abget),
-			func(b B) func(S) S {
-				return endomorphism.Join(F.Flow3(
-					saget,
-					abset(b),
-					saset,
-				))
-			},
-			fmt.Sprintf("LensCompose[%s -> %s]", sa, ab),
-		)
-	}
-}
-
 // LensComposeLens combines two lenses to focus on a deeply nested field.
 //
 // Given a lens from S to A and a lens from A to B, LensComposeLens creates a lens from S to B.
@@ -1041,7 +1018,11 @@ func lensComposeCurried[S, A, B any](sa Lens[S, A], ab Lens[A, B]) Lens[S, B] {
 // Returns:
 //   - A function that takes a Lens[*S, A] and returns a Lens[*S, B]
 func LensComposeLensRef[S, A, B any](ab Lens[A, B]) LensOperator[*S, A, B] {
-	return lensCompose(MakeLensRefCurriedWithName[S, B], ab)
+	return func(sa Lens[*S, A]) Lens[*S, B] {
+		// the extra copy also makes the composed setter total for a nil source
+		l := lensComposeLens(sa, ab)
+		return Lens[*S, B]{lensTag: l.lensTag, Get: l.Get, Set: lensSetCopyCurried(l.Set)}
+	}
 }
 
 // LensModify transforms a value through a lens using a transformation F.

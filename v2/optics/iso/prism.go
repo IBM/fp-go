@@ -48,3 +48,22 @@ import "github.com/IBM/fp-go/v2/internal/common"
 func ComposePrism[S, A, B any](ab common.Prism[A, B]) func(Iso[S, A]) common.Prism[S, B] {
 	return common.IsoComposePrism[S](ab)
 }
+
+// AsPrism converts an Iso[S, A] into a Prism[S, A] whose GetOption always succeeds.
+//
+// Type Parameters:
+//   - S: The source type
+//   - A: The focus type
+//
+// Parameters:
+//   - sa: The isomorphism
+//
+// Returns:
+//   - Prism[S, A]: A prism that always matches
+//
+// See Also:
+//   - AsLens: Converts an Iso into a Lens
+//   - AsOptional: Converts an Iso into an Optional
+func AsPrism[S, A any](sa Iso[S, A]) common.Prism[S, A] {
+	return common.IsoAsPrism(sa)
+}

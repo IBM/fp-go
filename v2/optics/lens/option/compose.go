@@ -18,6 +18,11 @@ import (
 //   - Set(None[B]) when A doesn't exist: Identity operation (no change)
 //   - Set(None[B]) when A exists: Removes B from A (sets it to None)
 //
+// Lens laws: GetSet and SetGet hold (given lawful input lenses), SetSet does not hold in
+// general. If A is absent, Set(Some(b)) creates A from defaultA, while Set(None[B]) leaves
+// the source unchanged. So Set(None)(Set(Some(b))(s)) yields an A built from defaultA,
+// whereas Set(None)(s) leaves A absent.
+//
 // Type Parameters:
 //   - S: Outer structure type
 //   - B: Inner focus type (optional)
@@ -94,6 +99,10 @@ func Compose[S, B, A any](defaultA A) func(LensO[A, B]) Operator[S, A, B] {
 // behavior depends on the input:
 //   - Set(Some[B]): Updates B in A, creating A with defaultA if it doesn't exist
 //   - Set(None[B]): Removes A entirely (sets it to None[A])
+//
+// Lens laws: GetSet and SetGet hold (given lawful input lenses), SetSet does not hold in
+// general. Set(None[B]) removes A, so a following Set(Some(b)) builds A from defaultA and
+// loses the other fields of the original A, whereas Set(Some(b)) applied directly keeps them.
 //
 // Type Parameters:
 //   - S: Outer structure type

@@ -437,6 +437,24 @@ func TestMakeLensStrict(t *testing.T) {
 	assert.Same(t, street, same) // Same pointer (no copy made)
 }
 
+func TestMakeLensStrict_EdgeCases(t *testing.T) {
+	t.Run("nil source never returns a shared pointer", func(t *testing.T) {
+		numLens := MakeLensStrict(
+			func(s *Street) int { return s.num },
+			func(s *Street, num int) *Street {
+				s.num = num
+				return s
+			},
+		)
+		// setting the zero value on nil used to return a pointer to a shared empty value
+		a := numLens.Set(0)(nil)
+		b := numLens.Set(0)(nil)
+		assert.NotSame(t, a, b)
+		a.name = "mutated"
+		assert.Equal(t, Street{}, *numLens.Set(0)(nil))
+	})
+}
+
 func TestMakeLensStrict_IntField(t *testing.T) {
 	// Create a lens with strict equality for int
 	numLens := MakeLensStrict(

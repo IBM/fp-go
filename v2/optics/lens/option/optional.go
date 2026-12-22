@@ -16,10 +16,8 @@
 package option
 
 import (
-	"github.com/IBM/fp-go/v2/endomorphism"
-	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/common"
 	"github.com/IBM/fp-go/v2/optics/optional"
-	O "github.com/IBM/fp-go/v2/option"
 )
 
 // AsOptional converts a LensO[S, A] (a lens focusing on Option[A]) into an Optional[S, A].
@@ -99,15 +97,7 @@ import (
 //	stillEmpty := timeoutOptional.Set(60)(emptyConfig)
 //	// stillEmpty.Timeout is still None - Set is a no-op
 func AsOptional[S, A any](l LensO[S, A]) Optional[S, A] {
-	return optional.MakeOptionalCurriedWithName(
-		l.Get,
-		func(a A) func(S) S {
-			return endomorphism.Join(F.Flow3(
-				l.Get,
-				O.MapTo[A](a),
-				l.Set,
-			))
-		},
-		l.String(),
-	)
+	// a LensO is a lens composed with the Some prism, keep the name of the lens
+	o := common.LensComposePrism[S](common.PrismFromOption[A]())(l)
+	return optional.MakeOptionalCurriedWithName(o.GetOption, o.Set, l.String())
 }

@@ -252,32 +252,34 @@ func OptionalComposeOptionalRef[S, A, B any](ab Optional[A, B]) OptionalOperator
 
 // optionalFromPredicate implements the function generically for both the ref and the direct case
 func optionalFromPredicate[S, A any](creator func(get OptionKleisli[S, A], set func(S, A) S) Optional[S, A], pred func(A) bool) func(func(S) A, func(S, A) S) Optional[S, A] {
-	fromPred := OptionFromPredicate(pred)
 	return func(get func(S) A, set func(S, A) S) Optional[S, A] {
 		return creator(
-			F.Flow2(get, fromPred),
+			func(s S) Option[A] {
+				return optionFromPredicate(get(s), pred)
+			},
 			func(s S, a A) S {
-				return F.Pipe3(
-					s,
-					get,
-					fromPred,
-					OptionFold(F.Constant(s), func(_ A) S {
-						return set(s, a)
-					}),
-				)
+				// only write if the focus is present and the new value keeps it present,
+				// otherwise SetGet (getOption(set(a)(s)) = Some(a)) would be violated
+				if pred(a) && pred(get(s)) {
+					return set(s, a)
+				}
+				return s
 			},
 		)
 	}
 }
 
-// OptionalFromPredicate creates an optional from getter and setter functions. It checks
-// for optional values and the correct update procedure
+// OptionalFromPredicate creates an optional from getter and setter functions.
+//
+// The focus is present if the value returned by the getter satisfies pred. Set is a no-op
+// if the focus is absent or if the new value does not satisfy pred, so Set can never
+// remove the focus and the Optional laws hold.
 func OptionalFromPredicate[S, A any](pred func(A) bool) func(func(S) A, func(S, A) S) Optional[S, A] {
 	return optionalFromPredicate(MakeOptional[S, A], pred)
 }
 
-// FromPredicate creates an optional from getter and setter functions. It checks
-// for optional values and the correct update procedure
+// OptionalFromPredicateRef is the pointer variant of OptionalFromPredicate. The setter
+// operates on a shallow copy of the source.
 func OptionalFromPredicateRef[S, A any](pred func(A) bool) func(func(*S) A, func(*S, A) *S) Optional[*S, A] {
 	return optionalFromPredicate(MakeOptionalRef[S, A], pred)
 }
@@ -332,5 +334,22 @@ func OptionalIChainAny[S, A any]() OptionalOperator[S, any, A] {
 	toAny := OptionToAny[A]
 	return func(sa Optional[S, any]) Optional[S, A] {
 		return optionalIchain(sa, fromAny, toAny)
+	}
+}
+
+// OptionalModify applies f to the focus of an optional, if present, and otherwise
+// returns the source unchanged.
+func OptionalModify[S, A any](f func(A) A) func(Optional[S, A]) Endomorphism[S] {
+	return func(o Optional[S, A]) Endomorphism[S] {
+		return func(s S) S {
+			return optionalModify(f, o, s)
+		}
+	}
+}
+
+// OptionalSet sets the focus of an optional, if present.
+func OptionalSet[S, A any](a A) func(Optional[S, A]) Endomorphism[S] {
+	return func(o Optional[S, A]) Endomorphism[S] {
+		return o.Set(a)
 	}
 }

@@ -17,8 +17,6 @@ package common
 
 import (
 	"fmt"
-
-	F "github.com/IBM/fp-go/v2/function"
 )
 
 // PrismComposeIso composes a Prism[S, A] with an Iso[A, B] to produce a Prism[S, B].
@@ -54,17 +52,9 @@ import (
 //   - PrismIMap: similar operation using a pair of plain functions instead of an Iso
 //   - PrismComposePrism: for composing two prisms (when the inner step is also partial)
 func PrismComposeIso[S, A, B any](ab Iso[A, B]) PrismOperator[S, A, B] {
+	compose := PrismComposePrism[S](IsoAsPrism(ab))
 	return func(pa Prism[S, A]) Prism[S, B] {
-		return MakePrismWithName(
-			F.Flow2(
-				pa.GetOption,
-				OptionMap(ab.Get),
-			),
-			F.Flow2(
-				ab.ReverseGet,
-				pa.ReverseGet,
-			),
-			fmt.Sprintf("PrismComposeIso[%s -> %s]", pa, ab),
-		)
+		p := compose(pa)
+		return MakePrismWithName(p.GetOption, p.ReverseGet, fmt.Sprintf("PrismComposeIso[%s -> %s]", pa, ab))
 	}
 }

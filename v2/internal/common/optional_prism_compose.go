@@ -24,8 +24,6 @@
 // behave correctly with respect to GetOption and Set operations.
 package common
 
-import F "github.com/IBM/fp-go/v2/function"
-
 // PrismAsOptional converts a Prism into an Optional.
 //
 // A Prism[S, A] focuses on a specific variant within a sum type S, providing:
@@ -116,10 +114,6 @@ func PrismAsOptional[S, A any](sa Prism[S, A]) Optional[S, A] {
 	)
 }
 
-func prismSome[A any]() Prism[Option[A], A] {
-	return MakePrismWithName(F.Identity[Option[A]], OptionSome[A], "PrismSome")
-}
-
 // OptionalSome creates an Optional that focuses on the OptionalSome variant of an Option within a structure.
 //
 // Given an Optional[S, Option[A]] that focuses on an Option field, this function
@@ -196,7 +190,7 @@ func prismSome[A any]() Prism[Option[A], A] {
 //   - PrismSome: The underlying prism for Option types
 //   - github.com/IBM/fp-go/v2/optics/optional.Compose for composing optionals
 func OptionalSome[S, A any](soa Optional[S, Option[A]]) Optional[S, A] {
-	return OptionalComposeOptional[S](PrismAsOptional(prismSome[A]()))(soa)
+	return OptionalComposeOptional[S](PrismAsOptional(PrismFromOption[A]()))(soa)
 }
 
 // OptionalComposePrism composes an Optional with a Prism to create a new Optional.

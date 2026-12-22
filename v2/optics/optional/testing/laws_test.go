@@ -79,3 +79,28 @@ func TestAssertLaws_EdgeCases(t *testing.T) {
 		assert.True(t, OptionalNoOp[box, int](t, eqBox)(upsert)(box{value: 1}, 2))
 	})
 }
+
+func TestAssertComposeLaws_Success(t *testing.T) {
+	unbox := common.MakeOptional(
+		func(b box) O.Option[int] { return O.Some(b.value) },
+		func(b box, v int) box { b.value = v; return b },
+	)
+	even := common.MakeOptional(
+		O.FromPredicate(func(n int) bool { return n%2 == 0 }),
+		func(n int, v int) int {
+			if n%2 == 0 {
+				return v
+			}
+			return n
+		},
+	)
+	laws := AssertComposeLaws[box, int, int, int](t, eqInt, eqBox)(unbox, positive2(), even)
+	for i := range 6 {
+		assert.True(t, laws(box{value: i - 2}, i*2))
+	}
+}
+
+// positive2 focuses on strictly positive ints, Set is a no-op otherwise
+func positive2() common.Optional[int, int] {
+	return common.OptionalFromPredicate[int](N.MoreThan(0))(F.Identity[int], func(_ int, v int) int { return v })
+}

@@ -146,3 +146,21 @@ func (l Optional[S, A]) ComposeLens[B any](ab Lens[A, B]) Optional[S, B] {
 func (l Optional[S, A]) ComposePrism[B any](ab Prism[A, B]) Optional[S, B] {
 	return OptionalComposePrism[S](ab)(l)
 }
+
+// ComposeIso returns a new optional by composing this optional (S → A) with an
+// isomorphism (A ↔ B), producing an Optional[S, B].
+//
+// Type Parameters:
+//   - B: the target type of the isomorphism and the focus type of the result
+//
+// Parameters:
+//   - ab: the isomorphism from A to B
+//
+// Returns:
+//   - Optional[S, B]: a new optional from S directly to B
+//
+// See Also:
+//   - OptionalComposeIso: the equivalent package-level function
+func (l Optional[S, A]) ComposeIso[B any](ab Iso[A, B]) Optional[S, B] {
+	return OptionalComposeIso[S](ab)(l)
+}

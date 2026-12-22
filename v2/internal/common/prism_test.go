@@ -612,30 +612,6 @@ func TestPrismModifyOption_Some(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// prismSet (deprecated) — same semantics as Set
-// ---------------------------------------------------------------------------
-
-func TestPrismSet_Deprecated(t *testing.T) {
-	somePrism := MakePrism(F.Identity[Option[int]], OptionSome[int])
-
-	t.Run("sets the value when prism matches", func(t *testing.T) {
-		setter := prismSet[Option[int]](100)
-		assert.Equal(t, OptionSome(100), setter(somePrism)(OptionSome(42)))
-	})
-
-	t.Run("returns original when prism does not match", func(t *testing.T) {
-		setter := prismSet[Option[int]](100)
-		assert.Equal(t, OptionNone[int](), setter(somePrism)(OptionNone[int]()))
-	})
-
-	t.Run("produces identical results to Set", func(t *testing.T) {
-		via_set := PrismSet[Option[int]](55)(somePrism)(OptionSome(1))
-		via_prismSet := prismSet[Option[int]](55)(somePrism)(OptionSome(1))
-		assert.Equal(t, via_set, via_prismSet)
-	})
-}
-
-// ---------------------------------------------------------------------------
 // Id + Set interaction
 // ---------------------------------------------------------------------------
 
