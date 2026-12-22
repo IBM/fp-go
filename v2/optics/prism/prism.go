@@ -65,6 +65,10 @@ func Id[S any]() Prism[S, S] {
 // GetOption returns Some(s) if the predicate is true, None otherwise.
 // ReverseGet is the identity function (doesn't validate the predicate).
 //
+// Note: this prism is only lawful on the subset of S that satisfies pred. For a value a
+// with pred(a) == false, GetOption(ReverseGet(a)) is None rather than Some(a), so the
+// ReviewPreview law does not hold for such values.
+//
 // Parameters:
 //   - pred: Predicate function to test values
 //

@@ -72,3 +72,17 @@ func TestComposeLensPrism_Laws(t *testing.T) {
 		assert.True(t, laws(s, 1, 2))
 	}
 }
+
+func TestComposeLensPrism_Integration(t *testing.T) {
+	t.Run("differs from the lawful Optional composition only on mismatch", func(t *testing.T) {
+		b := ComposeLensPrism[config](intPrism)(portLens)
+		o := C.LensComposePrism[config](intPrism)(portLens)
+		for _, s := range []config{{port: "8080"}, {port: "abc"}} {
+			assert.Equal(t, o.GetOption(s), b.GetOption(s))
+		}
+		assert.Equal(t, o.Set(1)(config{port: "8080"}), b.Set(1)(config{port: "8080"}))
+		// the Optional is a no-op on mismatch, the Builder writes
+		assert.Equal(t, config{port: "abc"}, o.Set(1)(config{port: "abc"}))
+		assert.Equal(t, config{port: "1"}, b.Set(1)(config{port: "abc"}))
+	})
+}

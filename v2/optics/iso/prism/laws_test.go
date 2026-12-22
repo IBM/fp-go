@@ -36,5 +36,5 @@ func TestComposeLaws_Success(t *testing.T) {
 }
 
 func TestComposeName_Success(t *testing.T) {
-	assert.Equal(t, "IsoCompose[Iso -> PrismParseInt]", Compose[[]byte](P.ParseInt())(I.UTF8String()).String())
+	assert.Equal(t, "IsoComposePrism[Iso -> PrismParseInt]", Compose[[]byte](P.ParseInt())(I.UTF8String()).String())
 }

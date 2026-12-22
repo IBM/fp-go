@@ -196,8 +196,9 @@ Create an optional that only focuses on values satisfying a predicate:
 	minor := User{Age: 15}
 	minorAge := ageOpt.GetOption(minor) // None[int]
 
-	// Set only works if predicate is satisfied
+	// Set only works if the current and the new value satisfy the predicate
 	updated := ageOpt.Set(30)(adult) // Age becomes 30
+	same := ageOpt.Set(10)(adult)    // unchanged, 10 is rejected
 	unchanged := ageOpt.Set(30)(minor) // Age stays 15 (predicate fails)
 
 # Modifying Values

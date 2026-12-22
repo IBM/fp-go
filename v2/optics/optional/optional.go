@@ -111,6 +111,9 @@ type (
 	//   - A: The original focus type
 	//   - B: The new focus type
 	Operator[S, A, B any] = common.OptionalOperator[S, A, B]
+
+	// Endomorphism is a function from a type to itself.
+	Endomorphism[A any] = common.Endomorphism[A]
 )
 
 // MakeOptional creates an Optional based on a getter and a setter function. Make sure that the setter creates a (shallow) copy of the
@@ -174,14 +177,17 @@ func ComposeRef[S, A, B any](ab Optional[A, B]) Operator[*S, A, B] {
 	return common.OptionalComposeOptionalRef[S](ab)
 }
 
-// FromPredicate creates an optional from getter and setter functions. It checks
-// for optional values and the correct update procedure
+// FromPredicate creates an optional from getter and setter functions.
+//
+// The focus is present if the value returned by the getter satisfies pred. Set is a no-op
+// if the focus is absent or if the new value does not satisfy pred, so Set can never
+// remove the focus and the Optional laws hold.
 func FromPredicate[S, A any](pred func(A) bool) func(func(S) A, func(S, A) S) Optional[S, A] {
 	return common.OptionalFromPredicate[S](pred)
 }
 
-// FromPredicate creates an optional from getter and setter functions. It checks
-// for optional values and the correct update procedure
+// FromPredicateRef is the pointer variant of FromPredicate. The setter operates on a
+// shallow copy of the source.
 func FromPredicateRef[S, A any](pred func(A) bool) func(func(*S) A, func(*S, A) *S) Optional[*S, A] {
 	return common.OptionalFromPredicateRef[S](pred)
 }
@@ -207,4 +213,60 @@ func IChain[S, A, B any](ab O.Kleisli[A, B], ba O.Kleisli[B, A]) Operator[S, A, 
 // IChainAny implements a bidirectional mapping to and from any
 func IChainAny[S, A any]() Operator[S, any, A] {
 	return common.OptionalIChainAny[S, A]()
+}
+
+// ComposeIso composes an Optional[S, A] with an Iso[A, B] to produce an Optional[S, B].
+//
+// Type Parameters:
+//   - S: The source type
+//   - A: The focus type of the Optional
+//   - B: The focus type of the resulting Optional
+//
+// Parameters:
+//   - ab: Iso[A, B] applied to the focus of the optional
+//
+// Returns:
+//   - Operator[S, A, B]: Transforms an Optional[S, A] into an Optional[S, B]
+func ComposeIso[S, A, B any](ab common.Iso[A, B]) Operator[S, A, B] {
+	return common.OptionalComposeIso[S](ab)
+}
+
+// Modify applies f to the focus of the optional, if present.
+//
+// If GetOption returns None, the source is returned unchanged.
+//
+// Type Parameters:
+//   - S: The source type
+//   - A: The focus type
+//
+// Parameters:
+//   - f: The transformation of the focus
+//
+// Returns:
+//   - func(Optional[S, A]) Endomorphism[S]: Applies f through an optional
+//
+// See Also:
+//   - ModifyOption: Returns None instead of the unchanged source
+func Modify[S, A any](f func(A) A) func(Optional[S, A]) Endomorphism[S] {
+	return common.OptionalModify[S](f)
+}
+
+// Set sets the focus of the optional to a, if present.
+//
+// This is the same as o.Set(a); it exists for pipeline composition.
+//
+// Type Parameters:
+//   - S: The source type
+//   - A: The focus type
+//
+// Parameters:
+//   - a: The new value of the focus
+//
+// Returns:
+//   - func(Optional[S, A]) Endomorphism[S]: Sets a through an optional
+//
+// See Also:
+//   - SetOption: Returns None instead of the unchanged source
+func Set[S, A any](a A) func(Optional[S, A]) Endomorphism[S] {
+	return common.OptionalSet[S](a)
 }

@@ -142,3 +142,57 @@ func AssertStrictLaws[S, A any](
 		}
 	}
 }
+
+// AssertComposeLaws tests the composition laws of optionals
+//
+// Compose(Id)(o) = o
+// Compose(o)(Id) = o
+// Compose(bd)(Compose(ab)(sa)) = Compose(Compose(bd)(ab))(sa)
+//
+// Equality of optionals is checked pointwise on the given source value s and
+// focus value d, comparing GetOption and Set of both sides.
+//
+// Type Parameters:
+//   - S: The source type of the outer optional
+//   - A: The focus type of the outer optional
+//   - B: The intermediate focus type
+//   - D: The focus type of the innermost optional
+//
+// Parameters:
+//   - t: The test context
+//   - eqd: Equality for the innermost focus type
+//   - eqs: Equality for the source type
+//
+// Returns:
+//   - A function that takes three optionals and returns a predicate over a source and a focus value
+func AssertComposeLaws[S, A, B, D any](
+	t *testing.T,
+	eqd E.Eq[D],
+	eqs E.Eq[S],
+) func(sa common.Optional[S, A], ab common.Optional[A, B], bd common.Optional[B, D]) func(s S, d D) bool {
+
+	eqo := O.Eq(eqd)
+
+	return func(sa common.Optional[S, A], ab common.Optional[A, B], bd common.Optional[B, D]) func(s S, d D) bool {
+
+		left := common.OptionalComposeOptional[S](bd)(common.OptionalComposeOptional[S](ab)(sa))
+		right := common.OptionalComposeOptional[S](common.OptionalComposeOptional[A](bd)(ab))(sa)
+		leftID := common.OptionalComposeOptional[S](common.OptionalId[D]())(left)
+		rightID := common.OptionalComposeOptional[S](left)(common.OptionalId[S]())
+
+		same := func(msg string, o1, o2 common.Optional[S, D]) func(s S, d D) bool {
+			return func(s S, d D) bool {
+				return assert.True(t, eqo.Equals(o1.GetOption(s), o2.GetOption(s)), msg+" (GetOption)") &&
+					assert.True(t, eqs.Equals(o1.Set(d)(s), o2.Set(d)(s)), msg+" (Set)")
+			}
+		}
+
+		assoc := same("Optional composition is associative", left, right)
+		lid := same("Optional Compose(Id)(o) = o", leftID, left)
+		rid := same("Optional Compose(o)(Id) = o", rightID, left)
+
+		return func(s S, d D) bool {
+			return assoc(s, d) && lid(s, d) && rid(s, d)
+		}
+	}
+}

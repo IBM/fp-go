@@ -25,7 +25,6 @@
 package prism
 
 import (
-	F "github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/internal/common"
 	C "github.com/IBM/fp-go/v2/internal/common"
 	P "github.com/IBM/fp-go/v2/optics/prism"
@@ -145,9 +144,9 @@ func AsOptional[S, A any](sa P.Prism[S, A]) C.Optional[S, A] {
 //
 // See Also:
 //   - Some: Uses this prism to create optionals for Option types
-//   - github.com/IBM/fp-go/v2/prism.FromOption for the standard prism version
+//   - github.com/IBM/fp-go/v2/optics/prism.FromOption: The same prism
 func PrismSome[A any]() P.Prism[O.Option[A], A] {
-	return P.MakePrismWithName(F.Identity[O.Option[A]], O.Some[A], "PrismSome")
+	return common.PrismFromOption[A]()
 }
 
 // Some creates an Optional that focuses on the Some variant of an Option within a structure.

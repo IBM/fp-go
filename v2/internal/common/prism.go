@@ -136,6 +136,11 @@ func PrismId[S any]() Prism[S, S] {
 // GetOption returns Some(s) if the predicate is true, None otherwise.
 // ReverseGet is the identity function (doesn't validate the predicate).
 //
+// Note: this prism is only lawful on the subset of S that satisfies pred. For a value a
+// with pred(a) == false, GetOption(ReverseGet(a)) is None rather than Some(a), so the
+// ReviewPreview law does not hold for such values. Only pass values that satisfy pred
+// to ReverseGet (and to Set) if lawful behaviour is required.
+//
 // Parameters:
 //   - pred: Predicate function to test values
 //
@@ -207,13 +212,6 @@ func prismModify[S, A any](f Endomorphism[A], sa Prism[S, A], s S) S {
 		prismModifyOption(f, sa, s),
 		OptionGetOrElse(F.Constant(s)),
 	)
-}
-
-// prismSet is an internal helper that creates a setter function.
-//
-// Deprecated: Use Set instead.
-func prismSet[S, A any](a A) func(Prism[S, A]) Endomorphism[S] {
-	return F.Curry3(prismModify[S, A])(F.Constant1[A](a))
 }
 
 // PrismSet creates a function that sets a value through a prism.

@@ -50,11 +50,94 @@ import (
 // See Also:
 //   - PrismComposeIso: the dual operation (transforms the focus type instead of the source type)
 func IsoComposePrism[S, A, B any](ab Prism[A, B]) func(Iso[S, A]) Prism[S, B] {
+	compose := PrismComposePrism[S](ab)
 	return func(ia Iso[S, A]) Prism[S, B] {
-		return MakePrismWithName(
-			F.Flow2(ia.Get, ab.GetOption),
-			F.Flow2(ab.ReverseGet, ia.ReverseGet),
-			fmt.Sprintf("IsoComposePrism[%s -> %s]", ia, ab),
-		)
+		p := compose(IsoAsPrism(ia))
+		return MakePrismWithName(p.GetOption, p.ReverseGet, fmt.Sprintf("IsoComposePrism[%s -> %s]", ia, ab))
 	}
+}
+
+// IsoAsPrism converts an Iso[S, A] into a Prism[S, A] whose GetOption always succeeds.
+//
+// Every Iso is a Prism: GetOption is Some ∘ Get and ReverseGet is the ReverseGet of the iso.
+// The prism laws follow from the iso laws.
+//
+// Type Parameters:
+//   - S: The source type
+//   - A: The focus type
+//
+// Parameters:
+//   - sa: The isomorphism
+//
+// Returns:
+//   - Prism[S, A]: A prism that always matches
+//
+// See Also:
+//   - IsoAsLens: Every Iso is also a Lens
+//   - IsoAsOptional: Every Iso is also an Optional
+func IsoAsPrism[S, A any](sa Iso[S, A]) Prism[S, A] {
+	return MakePrismWithName(
+		F.Flow2(sa.Get, OptionSome[A]),
+		sa.ReverseGet,
+		fmt.Sprintf("FromIso[%s]", sa),
+	)
+}
+
+// IsoAsOptional converts an Iso[S, A] into an Optional[S, A] whose GetOption always succeeds.
+//
+// Type Parameters:
+//   - S: The source type
+//   - A: The focus type
+//
+// Parameters:
+//   - sa: The isomorphism
+//
+// Returns:
+//   - Optional[S, A]: An optional that always matches
+//
+// See Also:
+//   - IsoAsLens: The Optional is derived from the Lens view of the iso
+func IsoAsOptional[S, A any](sa Iso[S, A]) Optional[S, A] {
+	return LensAsOptional(IsoAsLens(sa))
+}
+
+// IsoComposeOptional composes an Iso[S, A] with an Optional[A, B] to produce an Optional[S, B].
+//
+// Type Parameters:
+//   - S: The new source type (introduced by the Iso)
+//   - A: The intermediate type
+//   - B: The focus type of the resulting Optional
+//
+// Parameters:
+//   - ab: Optional[A, B] applied after the iso
+//
+// Returns:
+//   - A function that takes an Iso[S, A] and returns an Optional[S, B]
+//
+// See Also:
+//   - OptionalComposeIso: Composes in the other direction
+func IsoComposeOptional[S, A, B any](ab Optional[A, B]) func(Iso[S, A]) Optional[S, B] {
+	return F.Flow2(
+		IsoAsOptional[S, A],
+		OptionalComposeOptional[S](ab),
+	)
+}
+
+// OptionalComposeIso composes an Optional[S, A] with an Iso[A, B] to produce an Optional[S, B].
+//
+// Type Parameters:
+//   - S: The source type
+//   - A: The focus type of the Optional
+//   - B: The focus type of the resulting Optional
+//
+// Parameters:
+//   - ab: Iso[A, B] applied to the focus of the optional
+//
+// Returns:
+//   - An OptionalOperator that transforms an Optional[S, A] into an Optional[S, B]
+//
+// See Also:
+//   - IsoComposeOptional: Composes in the other direction
+func OptionalComposeIso[S, A, B any](ab Iso[A, B]) OptionalOperator[S, A, B] {
+	return OptionalComposeOptional[S](IsoAsOptional(ab))
 }

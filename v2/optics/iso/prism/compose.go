@@ -16,9 +16,7 @@
 package prism
 
 import (
-	"fmt"
-
-	F "github.com/IBM/fp-go/v2/function"
+	"github.com/IBM/fp-go/v2/internal/common"
 	P "github.com/IBM/fp-go/v2/optics/prism"
 )
 
@@ -26,11 +24,5 @@ import (
 //
 // Deprecated: Use github.com/IBM/fp-go/v2/optics/iso.ComposePrism instead.
 func Compose[S, A, B any](ab Prism[A, B]) P.Kleisli[S, Iso[S, A], B] {
-	return func(ia Iso[S, A]) Prism[S, B] {
-		return P.MakePrismWithName(
-			F.Flow2(ia.Get, ab.GetOption),
-			F.Flow2(ab.ReverseGet, ia.ReverseGet),
-			fmt.Sprintf("IsoCompose[%s -> %s]", ia, ab),
-		)
-	}
+	return common.IsoComposePrism[S](ab)
 }

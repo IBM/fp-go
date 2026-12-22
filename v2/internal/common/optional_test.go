@@ -846,6 +846,21 @@ func TestOptionalFromPredicate(t *testing.T) {
 		updatedChild := optional.Set(25)(child)
 		assert.Equal(t, 10, updatedChild.Age) // Unchanged - no-op!
 	})
+
+	t.Run("FromPredicate Set rejects values that do not satisfy the predicate", func(t *testing.T) {
+		optional := OptionalFromPredicate[Person](func(age int) bool {
+			return age >= 18
+		})(
+			func(p Person) int { return p.Age },
+			func(p Person, age int) Person { p.Age = age; return p },
+		)
+
+		adult := Person{Name: "Alice", Age: 30}
+		updated := optional.Set(10)(adult)
+		// writing 10 would make GetOption return None and violate SetGet
+		assert.Equal(t, adult, updated)
+		assert.Equal(t, OptionSome(30), optional.GetOption(updated))
+	})
 }
 
 // TestOptionalFromPredicateRef_NoOpBehavior tests that OptionalFromPredicateRef properly implements no-op behavior

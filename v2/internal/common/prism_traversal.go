@@ -62,23 +62,8 @@ func PrismAsTraversal[R ~func(func(A) HKTA) func(S) HKTS, S, A, HKTS, HKTA any](
 	fof pointed.OfType[S, HKTS],
 	fmap functor.MapType[A, S, HKTA, HKTS],
 ) func(Prism[S, A]) R {
-	return func(sa Prism[S, A]) R {
-		return func(f func(A) HKTA) func(S) HKTS {
-			return func(s S) HKTS {
-				return F.Pipe2(
-					s,
-					sa.GetOption,
-					OptionFold(
-						F.Constant(fof(s)),
-						F.Flow2(
-							f,
-							fmap(func(a A) S {
-								return PrismSet[S](a)(sa)(s)
-							}),
-						),
-					),
-				)
-			}
-		}
-	}
+	return F.Flow2(
+		PrismAsOptional[S, A],
+		OptionalAsTraversal[R](fof, fmap),
+	)
 }
