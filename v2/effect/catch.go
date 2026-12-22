@@ -29,6 +29,10 @@ import (
 // C and A are usually inferred from f, so a call site reads
 // CatchAs[*NotFoundError](handler).
 //
+// A cancellation of the context.Context is a failure like any other and also reaches
+// the handler, unlike in effect-ts. See "Errors and Cancellation" in the package
+// documentation.
+//
 // Type Parameters:
 //   - E: The error type to catch, a concrete error type or an interface that implements error
 //   - C: The dependencies required by the effects
@@ -55,6 +59,10 @@ func CatchAs[E error, C, A any](f Kleisli[C, E, A]) Operator[C, A, A] {
 // If the effect fails with an error for which errors.Is(err, target) holds, f is called
 // with the original error and its effect replaces the failure. Other errors, and
 // successful values, pass through unchanged.
+//
+// A cancellation of the context.Context is a failure like any other and also reaches
+// the handler, unlike in effect-ts. See "Errors and Cancellation" in the package
+// documentation.
 //
 // Type Parameters:
 //   - C: The dependencies required by the effects

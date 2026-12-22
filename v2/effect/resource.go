@@ -17,26 +17,53 @@ package effect
 
 import (
 	"context"
+	"errors"
 
 	thunk "github.com/IBM/fp-go/v2/context/readerioresult"
 	"github.com/IBM/fp-go/v2/context/readerreaderioresult"
 	"github.com/IBM/fp-go/v2/function"
 	"github.com/IBM/fp-go/v2/io"
 	"github.com/IBM/fp-go/v2/reader"
+	"github.com/IBM/fp-go/v2/result"
 )
+
+// joinReleaseError returns the release effect for the outcome of use. If use failed and
+// the release fails as well, both errors are kept, the error of use first.
+func joinReleaseError[C, B, ANY any](rb Result[B], rel Effect[C, ANY]) Effect[C, ANY] {
+	return result.MonadFold(
+		rb,
+		func(useErr error) Effect[C, ANY] {
+			return MonadMapLeft(rel, func(releaseErr error) error {
+				return errors.Join(useErr, releaseErr)
+			})
+		},
+		function.Constant1[B](rel),
+	)
+}
 
 // Bracket acquires a resource, uses it and releases it, also when the use fails.
 //
-// This is the effect counterpart of try/finally and of acquireUseRelease in effect-ts.
-// The release function receives the acquired resource and the outcome of use, so it can
-// decide, for example, whether to commit or roll back a transaction. If acquire fails,
-// neither use nor release run. The outcome of use is returned; a failure of release
-// does not replace it.
+// This is the effect counterpart of try/finally and of acquireUseRelease in effect-ts,
+// and follows its semantics:
+//   - If the context is already cancelled, nothing runs and the cancellation cause is
+//     returned.
+//   - acquire runs uninterruptibly (see Uninterruptible), so a resource is never
+//     acquired halfway. If acquire fails, neither use nor release run and the error of
+//     acquire is returned.
+//   - use runs with the caller's context and can be cancelled. If the context was
+//     cancelled while acquire ran, use does not start and release receives the
+//     cancellation cause as the outcome of use.
+//   - release always runs once acquire has succeeded. It runs uninterruptibly, like a
+//     finalizer in effect-ts, and receives the acquired resource and the outcome of use,
+//     so it can decide, for example, whether to commit or roll back a transaction.
 //
-// The release runs uninterruptibly (see Uninterruptible), like a finalizer in effect-ts:
-// it keeps the context values but is not cancelled, so the resource is released even if
-// the context was cancelled or timed out while the resource was in use. A release that
-// must be bounded can apply WithTimeout itself.
+// The outcome is the outcome of use, unless release fails:
+//   - use succeeds, release fails: the error of release is returned.
+//   - use fails, release fails: errors.Join of the error of use and the error of
+//     release is returned, so errors.Is and errors.As find both. This corresponds to
+//     the sequential cause of effect-ts.
+//
+// A release that must be bounded can apply WithTimeout itself.
 //
 // Type Parameters:
 //   - C: The dependencies required by the effects
@@ -59,7 +86,13 @@ func Bracket[C, A, B, ANY any](
 	use Kleisli[C, A, B],
 	release func(A, Result[B]) Effect[C, ANY],
 ) Effect[C, B] {
-	return readerreaderioresult.Bracket(acquire, use, release)
+	return readerreaderioresult.Bracket(
+		reader.Map[C](thunk.WithContext[A])(Uninterruptible(acquire)),
+		function.Flow2(use, reader.Map[C](thunk.WithContext[B])),
+		func(a A, rb Result[B]) Effect[C, ANY] {
+			return joinReleaseError(rb, release(a, rb))
+		},
+	)
 }
 
 // Uninterruptible runs an effect with a context that cannot be cancelled.
@@ -123,7 +156,9 @@ func WithResource[A, C, R, ANY any](onCreate Effect[C, R], onRelease Kleisli[C, 
 // WithLock runs an effect while holding a lock.
 //
 // The lock effect acquires the lock and produces the function that releases it. The
-// release function is called after the guarded effect completes or fails.
+// release function is called after the guarded effect completes or fails, also when the
+// context is cancelled. Following the semantics of Bracket, acquiring the lock is
+// uninterruptible.
 //
 // Type Parameters:
 //   - C: The dependencies required by the effects

@@ -29,26 +29,16 @@ import (
 // type C by providing the required dependency value. The resulting Thunk still
 // needs the runtime context.Context, which RunSync supplies.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The type of the success value. It cannot be inferred through the
 //     returned function, so it must be given explicitly: Provide[A](deps)
 //   - C: The dependency type required by the effect (inferred from c)
 //
-// # Parameters
-//
+// Parameters:
 //   - c: The dependencies to provide to the effect
 //
-// # Returns
-//
+// Returns:
 //   - func(Effect[C, A]) ReaderIOResult[A]: A function that converts an effect to a thunk
-//
-// # Example
-//
-//	deps := MyDeps{APIKey: "secret"}
-//	eff := effect.Of[MyDeps](42)
-//	thunk := effect.Provide[int](deps)(eff)
-//	// thunk is now a ReaderIOResult[int] that can be run
 func Provide[A, C any](c C) thunk.Kleisli[Effect[C, A], A] {
 	return readerreaderioresult.Read[A](c)
 }
@@ -57,33 +47,14 @@ func Provide[A, C any](c C) thunk.Kleisli[Effect[C, A], A] {
 // This is the final step in running an effect - it executes the IO operations
 // and returns the result as a standard (value, error) tuple.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - fa: The thunk to execute
 //
-// # Returns
-//
+// Returns:
 //   - readerresult.ReaderResult[A]: A function that takes a context.Context and returns (A, error)
-//
-// # Example
-//
-//	deps := MyDeps{APIKey: "secret"}
-//	eff := effect.Of[MyDeps](42)
-//	thunk := effect.Provide[int](deps)(eff)
-//	readerResult := effect.RunSync(thunk)
-//	value, err := readerResult(context.Background())
-//	// value == 42, err == nil
-//
-// # Complete Example
-//
-//	// Typical usage pattern:
-//	result, err := effect.RunSync(
-//		effect.Provide[string](myDeps)(myEffect),
-//	)(context.Background())
 func RunSync[A any](fa ReaderIOResult[A]) readerresult.ReaderResult[A] {
 	return func(ctx context.Context) (A, error) {
 		return result.Unwrap(fa(ctx)())

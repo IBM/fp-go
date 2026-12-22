@@ -116,8 +116,12 @@ type (
 	// the functional style with [FromIdiomatic].
 	KleisliI[R, A, B any] = readerreaderioresult.KleisliI[R, A, B]
 
+	// Option represents an optional value: either Some value of type T or None.
+	// It is an alias for option.Option[T].
 	Option[T any] = option.Option[T]
 
+	// ReaderResult represents a computation that depends on a context R and produces a
+	// Result[A]. It is an alias for readerresult.ReaderResult[R, A].
 	ReaderResult[R, A any] = readerresult.ReaderResult[R, A]
 
 	// Trampoline represents one step of a tail-recursive computation: either

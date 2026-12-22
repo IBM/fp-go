@@ -24,12 +24,12 @@ import (
 
 // liftTraverse lifts a traversal of Thunk computations to a traversal of effects that
 // share the same dependencies.
-func liftTraverse[C, A, B any](
-	traverse func(thunk.Kleisli[A, B]) thunk.Kleisli[[]A, []B],
-) func(Kleisli[C, A, B]) Kleisli[C, []A, []B] {
-	return func(f Kleisli[C, A, B]) Kleisli[C, []A, []B] {
-		return func(as []A) Effect[C, []B] {
-			return func(c C) Thunk[[]B] {
+func liftTraverse[C, A, B, TA, TB any](
+	traverse func(thunk.Kleisli[A, B]) thunk.Kleisli[TA, TB],
+) func(Kleisli[C, A, B]) Kleisli[C, TA, TB] {
+	return func(f Kleisli[C, A, B]) Kleisli[C, TA, TB] {
+		return func(as TA) Effect[C, TB] {
+			return func(c C) Thunk[TB] {
 				return traverse(function.Flow2(f, reader.Read[Thunk[B]](c)))(as)
 			}
 		}
@@ -40,7 +40,11 @@ func liftTraverse[C, A, B any](
 // the other, and collects the results.
 //
 // Use it when the effects must not overlap, for example because they depend on a shared
-// resource. The first failure stops the traversal.
+// resource. The traversal fails with the first error, but a failure does not stop it:
+// the effects of all elements run, in the order of the input.
+//
+// This differs from Effect.forEach in effect-ts, which stops at the first failure. See
+// "Traversal" in the package documentation.
 //
 // Type Parameters:
 //   - C: The dependencies required by the effects
@@ -114,6 +118,9 @@ func TraverseArrayParN[C, A, B any](concurrency int, f Kleisli[C, A, B]) Kleisli
 
 // ApSeq applies the function produced by an effect to the value produced by fa, running
 // the function effect first and fa afterwards.
+//
+// A failure of the function effect does not stop fa: both effects always run, and the
+// result fails with the first error. See "Traversal" in the package documentation.
 //
 // Type Parameters:
 //   - B: The type of the result

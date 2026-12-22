@@ -34,73 +34,17 @@ import (
 // (receiver, context.Context) (T, error), you can use Eitherize to convert it into
 // an Effect where the receiver becomes the context C.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - T: The success value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes C and context.Context and returns (T, error)
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, T]: An effect that depends on C, performs IO, and produces T
 //
-// # Example Usage
-//
-//	type AppConfig struct {
-//	    DatabaseURL string
-//	}
-//
-//	// A function using standard Go error handling
-//	func fetchUser(cfg AppConfig, ctx context.Context) (*User, error) {
-//	    // Implementation that may return an error
-//	    return &User{ID: 1, Name: "Alice"}, nil
-//	}
-//
-//	// Convert to Effect
-//	fetchUserEffect := effect.Eitherize(fetchUser)
-//
-//	// Use in functional composition
-//	pipeline := F.Pipe1(
-//	    fetchUserEffect,
-//	    effect.Map[AppConfig](func(u *User) string { return u.Name }),
-//	)
-//
-//	// Execute with config
-//	cfg := AppConfig{DatabaseURL: "postgres://localhost"}
-//	result, err := effect.RunSync(effect.Provide[*User](cfg)(pipeline))(context.Background())
-//
-// # Adapting Interface Methods
-//
-// Eitherize is particularly useful for adapting interface member functions:
-//
-//	type UserRepository interface {
-//	    GetUser(ctx context.Context, id int) (*User, error)
-//	}
-//
-//	type UserRepo struct {
-//	    db *sql.DB
-//	}
-//
-//	func (r *UserRepo) GetUser(ctx context.Context, id int) (*User, error) {
-//	    // Implementation
-//	    return &User{ID: id}, nil
-//	}
-//
-//	// Adapt the method by binding the first parameter (receiver)
-//	repo := &UserRepo{db: db}
-//	getUserEffect := effect.Eitherize(func(id int, ctx context.Context) (*User, error) {
-//	    return repo.GetUser(ctx, id)
-//	})
-//
-//	// Now getUserEffect has type: Effect[int, *User]
-//	// The receiver (repo) is captured in the closure
-//	// The id becomes the context C
-//
-// # See Also
-//
+// See Also:
 //   - Eitherize1: For functions that take an additional parameter
 //   - readerreaderioresult.Eitherize: The underlying implementation
 //
@@ -124,80 +68,18 @@ func Eitherize[C, T any](f func(C, context.Context) (T, error)) Effect[C, T] {
 // you can use Eitherize1 to convert it into a Kleisli arrow where the receiver becomes
 // the context C and A becomes the input parameter.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input parameter type
 //   - T: The success value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes C, context.Context, and A, returning (T, error)
 //
-// # Returns
-//
+// Returns:
 //   - Kleisli[C, A, T]: A function from A to Effect[C, T]
 //
-// # Example Usage
-//
-//	type AppConfig struct {
-//	    DatabaseURL string
-//	}
-//
-//	// A function using standard Go error handling
-//	func fetchUserByID(cfg AppConfig, ctx context.Context, id int) (*User, error) {
-//	    // Implementation that may return an error
-//	    return &User{ID: id, Name: "Alice"}, nil
-//	}
-//
-//	// Convert to Kleisli arrow
-//	fetchUserKleisli := effect.Eitherize1(fetchUserByID)
-//
-//	// Use in functional composition with Chain
-//	pipeline := F.Pipe1(
-//	    effect.Succeed[AppConfig](123),
-//	    effect.Chain[AppConfig](fetchUserKleisli),
-//	)
-//
-//	// Execute with config
-//	cfg := AppConfig{DatabaseURL: "postgres://localhost"}
-//	result, err := effect.RunSync(effect.Provide[*User](cfg)(pipeline))(context.Background())
-//
-// # Adapting Interface Methods
-//
-// Eitherize1 is particularly useful for adapting interface member functions with parameters:
-//
-//	type UserRepository interface {
-//	    GetUserByID(ctx context.Context, id int) (*User, error)
-//	    UpdateUser(ctx context.Context, user *User) error
-//	}
-//
-//	type UserRepo struct {
-//	    db *sql.DB
-//	}
-//
-//	func (r *UserRepo) GetUserByID(ctx context.Context, id int) (*User, error) {
-//	    // Implementation
-//	    return &User{ID: id}, nil
-//	}
-//
-//	// Adapt the method - receiver becomes C, id becomes A
-//	repo := &UserRepo{db: db}
-//	getUserKleisli := effect.Eitherize1(func(r *UserRepo, ctx context.Context, id int) (*User, error) {
-//	    return r.GetUserByID(ctx, id)
-//	})
-//
-//	// Now getUserKleisli has type: Kleisli[*UserRepo, int, *User]
-//	// Which is: func(int) Effect[*UserRepo, *User]
-//	// Use it in composition:
-//	pipeline := F.Pipe1(
-//	    effect.Succeed[*UserRepo](123),
-//	    effect.Chain[*UserRepo](getUserKleisli),
-//	)
-//	result, err := effect.RunSync(effect.Provide[*User](repo)(pipeline))(context.Background())
-//
-// # See Also
-//
+// See Also:
 //   - Eitherize: For functions without an additional parameter
 //   - Chain: For composing Kleisli arrows
 //   - readerreaderioresult.Eitherize1: The underlying implementation

@@ -172,12 +172,47 @@ Traverse collections with effects:
 	effect.TraverseArrayPar(findUser)     // one goroutine per element
 	effect.TraverseArrayParN(4, findUser) // at most 4 at a time
 
+The sequential variants (TraverseArraySeq, SequenceArraySeq, TraverseRecordSeq,
+SequenceRecordSeq, ApSeq, MonadApSeq) differ from effect-ts: a failure does not stop
+them. Every effect runs, one after the other in input order, and the result fails with
+the first error. Effect.forEach in effect-ts stops at the first failure instead. To stop
+early, chain the effects explicitly, for example with a fold over Chain, or let each
+effect check a shared condition. The parallel variants cancel the effects that are still
+running when one fails.
+
+# Errors and Cancellation
+
+A cancelled or timed out context.Context is reported as an ordinary failure whose error
+is the cancellation cause (context.Cause), usually context.Canceled or
+context.DeadlineExceeded. There is no separate interruption outcome as in effect-ts.
+
+As a consequence, the error handlers ChainLeft, OrElse, GetOrElse, Fold, Alt, CatchIs,
+CatchAs and their variants also see cancellations, and can turn a cancellation into a
+success. effect-ts does not do this: Effect.catchAll does not catch an interruption. The
+recovery effect still runs with the cancelled context, so a recovery that checks the
+context fails again. A pure fallback such as Of, Asks or GetOrElse succeeds, and only a
+later Chain, which checks the context before each step, reports the cancellation again.
+
+To let cancellations through, recover only from the errors you expect, with CatchIs or
+CatchAs, or rethrow them in the handler:
+
+	func(err error) effect.Effect[Deps, User] {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return effect.Fail[Deps, User](err)
+		}
+		return fallbackUser
+	}
+
 # Resources, Concurrency and Time
 
-Acquire and release resources safely, also when the use fails:
+Acquire and release resources safely, also when the use fails or is cancelled:
 
 	effect.Bracket(openConn, useConn, closeConn)
 	effect.WithResource[User](openConn, closeConn)(useConn)
+
+Bracket follows acquireUseRelease of effect-ts: acquire and release are uninterruptible,
+use is interruptible, and if both use and release fail, the result fails with
+errors.Join of both errors.
 
 Guard effects with a lock or a counting semaphore (a buffered channel):
 
