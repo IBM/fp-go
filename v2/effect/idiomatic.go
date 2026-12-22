@@ -84,6 +84,10 @@ func TapI[R, A, B any](f KleisliI[R, A, B]) Operator[R, A, A] {
 // MonadChainLeftI recovers from an error in fa by running the idiomatic function f
 // on the error value. If fa succeeds its value is returned unchanged; if fa fails,
 // f is called with the error and its result replaces the failed computation.
+//
+// A cancellation of the context.Context is a failure like any other and also reaches
+// the handler, unlike in effect-ts. See "Errors and Cancellation" in the package
+// documentation.
 func MonadChainLeftI[R, A any](fa Effect[R, A], f KleisliI[R, error, A]) Effect[R, A] {
 	return readerreaderioresult.MonadChainLeftI(fa, f)
 }
@@ -92,6 +96,10 @@ func MonadChainLeftI[R, A any](fa Effect[R, A], f KleisliI[R, error, A]) Effect[
 // function f. If the input computation succeeds, its value passes through; if it fails,
 // f is called with the error to produce a recovery computation.
 // It is the curried form of [MonadChainLeftI].
+//
+// A cancellation of the context.Context is a failure like any other and also reaches
+// the handler, unlike in effect-ts. See "Errors and Cancellation" in the package
+// documentation.
 func ChainLeftI[R, A any](f KleisliI[R, error, A]) Operator[R, A, A] {
 	return readerreaderioresult.ChainLeftI(f)
 }
@@ -151,11 +159,6 @@ func BindIL[R, S, T any](
 // If err is non-nil the effect always fails with that error, otherwise it always
 // succeeds with a.
 //
-// Example:
-//
-//	value, err := strconv.Atoi("42")
-//	eff := effect.FromResultI[Config](value, err)
-//
 //go:inline
 func FromResultI[C, A any](a A, err error) Effect[C, A] {
 	return readerreaderioresult.FromResultI[C](a, err)
@@ -173,16 +176,6 @@ func FromIOResultI[C, A any](mr IORI.IOResult[A]) Effect[C, A] {
 // into an [Effect]. The computation reads the environment but neither sees the
 // context nor performs IO.
 //
-// Example:
-//
-//	endpoint := func(cfg Config) (string, error) {
-//	    if cfg.URL == "" {
-//	        return "", errors.New("no url configured")
-//	    }
-//	    return cfg.URL, nil
-//	}
-//	eff := effect.FromReaderResultI(endpoint)
-//
 //go:inline
 func FromReaderResultI[R, A any](rr RRI.ReaderResult[R, A]) Effect[R, A] {
 	return readerreaderioresult.FromReaderResultI(rr)
@@ -191,13 +184,6 @@ func FromReaderResultI[R, A any](rr RRI.ReaderResult[R, A]) Effect[R, A] {
 // FromThunkI converts an idiomatic Thunk (a `func(context.Context) func() (A, error)`)
 // into an [Effect]. The computation sees the context and performs IO, but does not
 // read the environment.
-//
-// Example:
-//
-//	get := func(ctx context.Context) func() (*http.Response, error) {
-//	    return func() (*http.Response, error) { ... }
-//	}
-//	eff := effect.FromThunkI[Config](get)
 //
 //go:inline
 func FromThunkI[C, A any](f func(context.Context) func() (A, error)) Effect[C, A] {
@@ -213,11 +199,6 @@ func fromThunkKleisliI[A, B any](f thunk.KleisliI[A, B]) thunk.Kleisli[A, B] {
 // MonadChainResultIK is the idiomatic version of [MonadChainResultK].
 // It chains an [Effect] with a plain Go function returning (B, error).
 //
-// Example:
-//
-//	parse := func(s string) (int, error) { return strconv.Atoi(s) }
-//	eff := effect.MonadChainResultIK(effect.Of[Config]("42"), parse)
-//
 //go:inline
 func MonadChainResultIK[C, A, B any](ma Effect[C, A], f RI.Kleisli[A, B]) Effect[C, B] {
 	return readerreaderioresult.MonadChainResultIK(ma, f)
@@ -226,11 +207,6 @@ func MonadChainResultIK[C, A, B any](ma Effect[C, A], f RI.Kleisli[A, B]) Effect
 // ChainResultIK is the curried version of [MonadChainResultIK].
 // It is the idiomatic counterpart of [ChainResultK]: it lifts a plain Go function
 // returning (B, error) into an [Operator].
-//
-// Example:
-//
-//	parse := func(s string) (int, error) { return strconv.Atoi(s) }
-//	eff := F.Pipe1(effect.Of[Config]("42"), effect.ChainResultIK[Config](parse))
 //
 //go:inline
 func ChainResultIK[C, A, B any](f RI.Kleisli[A, B]) Operator[C, A, B] {
@@ -255,11 +231,6 @@ func MonadTapResultIK[C, A, B any](ma Effect[C, A], f RI.Kleisli[A, B]) Effect[C
 // ChainFirstResultIK is the curried version of [MonadChainFirstResultIK].
 // It is the shape a validation step has: run the check, keep the value.
 //
-// Example:
-//
-//	validate := func(s string) (int, error) { return strconv.Atoi(s) }
-//	eff := F.Pipe1(effect.Of[Config]("42"), effect.ChainFirstResultIK[Config](validate))
-//
 //go:inline
 func ChainFirstResultIK[C, A, B any](f RI.Kleisli[A, B]) Operator[C, A, A] {
 	return readerreaderioresult.ChainFirstResultIK[C](f)
@@ -282,11 +253,6 @@ func MonadChainReaderResultIK[R, A, B any](ma Effect[R, A], f RRI.Kleisli[R, A, 
 
 // ChainReaderResultIK is the curried version of [MonadChainReaderResultIK].
 // It lifts a plain Go function returning `func(R) (B, error)` into an [Operator].
-//
-// Example:
-//
-//	lookup := func(key string) func(Config) (string, error) { ... }
-//	eff := F.Pipe1(effect.Of[Config]("host"), effect.ChainReaderResultIK(lookup))
 //
 //go:inline
 func ChainReaderResultIK[R, A, B any](f RRI.Kleisli[R, A, B]) Operator[R, A, B] {
@@ -332,13 +298,6 @@ func MonadChainIOResultIK[C, A, B any](ma Effect[C, A], f IORI.Kleisli[A, B]) Ef
 
 // ChainIOResultIK is the curried version of [MonadChainIOResultIK].
 //
-// Example:
-//
-//	read := func(path string) func() ([]byte, error) {
-//	    return func() ([]byte, error) { return os.ReadFile(path) }
-//	}
-//	eff := F.Pipe1(effect.Of[Config]("f.txt"), effect.ChainIOResultIK[Config](read))
-//
 //go:inline
 func ChainIOResultIK[C, A, B any](f IORI.Kleisli[A, B]) Operator[C, A, B] {
 	return readerreaderioresult.ChainIOResultIK[C](f)
@@ -360,11 +319,6 @@ func MonadChainThunkIK[C, A, B any](ma Effect[C, A], f thunk.KleisliI[A, B]) Eff
 // ChainThunkIK is the idiomatic version of [ChainThunkK].
 // It chains a plain Go function of the form `func(A) func(context.Context) func() (B, error)`,
 // the shape of a context-aware call that may fail.
-//
-// Example:
-//
-//	fetch := func(url string) func(context.Context) func() ([]byte, error) { ... }
-//	eff := F.Pipe1(effect.Of[Config]("https://example.com"), effect.ChainThunkIK[Config](fetch))
 //
 //go:inline
 func ChainThunkIK[C, A, B any](f thunk.KleisliI[A, B]) Operator[C, A, B] {
@@ -391,11 +345,6 @@ func TapThunkIK[C, A, B any](f thunk.KleisliI[A, B]) Operator[C, A, A] {
 // It runs a context-aware handler on the error path and preserves the original
 // value or error.
 //
-// Example:
-//
-//	report := func(err error) func(context.Context) func() (string, error) { ... }
-//	eff := F.Pipe1(failing, effect.ChainFirstLeftThunkIK[Config, int](report))
-//
 //go:inline
 func ChainFirstLeftThunkIK[C, A, B any](f thunk.KleisliI[error, B]) Operator[C, A, A] {
 	return ChainFirstLeftThunkK[C, A](fromThunkKleisliI(f))
@@ -410,13 +359,6 @@ func TapLeftThunkIK[C, A, B any](f thunk.KleisliI[error, B]) Operator[C, A, A] {
 
 // ChainOptionIK chains a plain Go function returning the comma-ok pair (B, bool),
 // converting a false flag into an error produced by onNone.
-//
-// Example:
-//
-//	lookup := func(k string) (string, bool) { v, ok := m[k]; return v, ok }
-//	notFound := func() error { return errors.New("not found") }
-//	chain := effect.ChainOptionIK[Config, string, string](notFound)
-//	eff := F.Pipe1(effect.Of[Config]("host"), chain(lookup))
 //
 //go:inline
 func ChainOptionIK[C, A, B any](onNone Lazy[error]) func(OI.Kleisli[A, B]) Operator[C, A, B] {

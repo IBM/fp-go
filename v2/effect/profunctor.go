@@ -31,51 +31,18 @@ import (
 // ProMap is particularly useful for adapting effects to work with different context types
 // while simultaneously transforming their output values.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - E: The original context type expected by the Effect
 //   - A: The original success type produced by the Effect
 //   - D: The new input context type
 //   - B: The new output success type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: Function to transform the input context from D to E (contravariant)
 //   - g: Function to transform the output success value from A to B (covariant)
 //
-// # Returns
-//
+// Returns:
 //   - A Kleisli arrow that takes an Effect[E, A] and returns a function from D to B
-//
-// # Example Usage
-//
-//	type AppConfig struct {
-//	    DatabaseURL string
-//	    APIKey      string
-//	}
-//
-//	type DBConfig struct {
-//	    URL string
-//	}
-//
-//	// Effect that uses DBConfig and returns an int
-//	getUserCount := func(cfg DBConfig) effect.Effect[context.Context, int] {
-//	    return effect.Succeed[context.Context](42)
-//	}
-//
-//	// Transform AppConfig to DBConfig
-//	extractDBConfig := func(app AppConfig) DBConfig {
-//	    return DBConfig{URL: app.DatabaseURL}
-//	}
-//
-//	// Transform int to string
-//	formatCount := func(count int) string {
-//	    return fmt.Sprintf("Users: %d", count)
-//	}
-//
-//	// Adapt the effect to work with AppConfig and return string
-//	adapted := effect.ProMap(extractDBConfig, formatCount)(getUserCount)
-//	result := adapted(AppConfig{DatabaseURL: "localhost:5432", APIKey: "secret"})
 //
 //go:inline
 func ProMap[E, A, D, B any](f Reader[D, E], g Reader[A, B]) Kleisli[D, Effect[E, A], B] {

@@ -25,32 +25,17 @@ import (
 //   - The effect succeeds and the check predicate returns false
 //   - The retry policy is exhausted
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - policy: The retry policy defining retry limits and delays
 //   - action: An effectful computation that receives retry status and produces a value
 //   - check: A predicate that determines if the result should trigger a retry
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that retries according to the policy
-//
-// # Example
-//
-//	policy := retry.LimitRetries(3)
-//	eff := effect.Retrying[MyContext, string](
-//		policy,
-//		func(status retry.RetryStatus) Effect[MyContext, string] {
-//			return fetchData() // may fail
-//		},
-//		result.IsLeft[string], // retry on error
-//	)
-//	// Retries up to 3 times if fetchData fails
 func Retrying[C, A any](
 	policy retry.RetryPolicy,
 	action Kleisli[C, retry.RetryStatus, A],

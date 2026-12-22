@@ -24,30 +24,15 @@ import (
 // This combines effects by running both and combining their results using the provided monoid.
 // If either effect fails, the combined effect fails.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effects
 //   - A: The value type that has a monoid instance
 //
-// # Parameters
-//
+// Parameters:
 //   - m: The monoid instance for combining values of type A
 //
-// # Returns
-//
+// Returns:
 //   - Monoid[Effect[C, A]]: A monoid for combining effects
-//
-// # Example
-//
-//	stringMonoid := monoid.MakeMonoid(
-//		func(a, b string) string { return a + b },
-//		"",
-//	)
-//	effectMonoid := effect.ApplicativeMonoid[MyContext](stringMonoid)
-//	eff1 := effect.Of[MyContext]("Hello")
-//	eff2 := effect.Of[MyContext](" World")
-//	combined := effectMonoid.Concat(eff1, eff2)
-//	// combined produces "Hello World"
 func ApplicativeMonoid[C, A any](m monoid.Monoid[A]) Monoid[Effect[C, A]] {
 	return readerreaderioresult.ApplicativeMonoid[C](m)
 }
@@ -56,30 +41,15 @@ func ApplicativeMonoid[C, A any](m monoid.Monoid[A]) Monoid[Effect[C, A]] {
 // This tries the first effect, and if it fails, tries the second effect.
 // If both succeed, their results are combined using the provided monoid.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effects
 //   - A: The value type that has a monoid instance
 //
-// # Parameters
-//
+// Parameters:
 //   - m: The monoid instance for combining values of type A
 //
-// # Returns
-//
+// Returns:
 //   - Monoid[Effect[C, A]]: A monoid for combining effects with fallback behavior
-//
-// # Example
-//
-//	stringMonoid := monoid.MakeMonoid(
-//		func(a, b string) string { return a + b },
-//		"",
-//	)
-//	effectMonoid := effect.AlternativeMonoid[MyContext](stringMonoid)
-//	eff1 := effect.Fail[MyContext, string](errors.New("failed"))
-//	eff2 := effect.Of[MyContext]("fallback")
-//	combined := effectMonoid.Concat(eff1, eff2)
-//	// combined produces "fallback" (first failed, so second is used)
 func AlternativeMonoid[C, A any](m monoid.Monoid[A]) Monoid[Effect[C, A]] {
 	return readerreaderioresult.AlternativeMonoid[C](m)
 }
@@ -97,27 +67,6 @@ func AlternativeMonoid[C, A any](m monoid.Monoid[A]) Monoid[Effect[C, A]] {
 //
 // Returns:
 //   - Monoid[Effect[R, A]]: A monoid for combining effects with custom zero
-//
-// Example:
-//
-//	import (
-//	    "errors"
-//	    L "github.com/IBM/fp-go/lazy"
-//	)
-//
-//	// Create a monoid with a custom zero that returns a default value
-//	zero := L.Of(Of[string]("default"))
-//	effectMonoid := AltMonoid(zero)
-//
-//	// Empty returns the zero effect
-//	empty := effectMonoid.Empty()
-//	result := empty("env") // Returns Result containing "default"
-//
-//	// Concat tries first effect, falls back to second if first fails
-//	eff1 := Fail[string, string](errors.New("failed"))
-//	eff2 := Of[string]("fallback")
-//	combined := effectMonoid.Concat(eff1, eff2)
-//	// combined produces Result containing "fallback"
 //
 // See Also:
 //   - ApplicativeMonoid: Combines effects by running both and combining results

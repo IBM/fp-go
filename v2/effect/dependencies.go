@@ -28,28 +28,16 @@ import (
 // This allows you to adapt an effect that requires one context type to work
 // with a different context type by providing a transformation function.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C1: The outer context type (what you have)
 //   - C2: The inner context type (what the effect needs)
 //   - A: The value type produced by the effect
 //
-// # Parameters
-//
+// Parameters:
 //   - acc: A pure function that transforms C1 to C2
 //
-// # Returns
-//
+// Returns:
 //   - Kleisli[C1, Effect[C2, A], A]: A function that adapts the effect to use C1
-//
-// # Example
-//
-//	type AppConfig struct { DB DatabaseConfig }
-//	type DatabaseConfig struct { Host string }
-//	dbEffect := effect.Of[DatabaseConfig]("connected")
-//	appEffect := effect.Local[string](
-//		func(app AppConfig) DatabaseConfig { return app.DB },
-//	)(dbEffect)
 //
 //go:inline
 func Local[A, C1, C2 any](acc Reader[C1, C2]) Kleisli[C1, Effect[C2, A], A] {
@@ -59,18 +47,15 @@ func Local[A, C1, C2 any](acc Reader[C1, C2]) Kleisli[C1, Effect[C2, A], A] {
 // ContraMap is an alias for Local, following the contravariant functor naming convention.
 // It transforms the context required by an effect using a pure function.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C1: The outer context type (what you have)
 //   - C2: The inner context type (what the effect needs)
 //   - A: The value type produced by the effect
 //
-// # Parameters
-//
+// Parameters:
 //   - acc: A pure function that transforms C1 to C2
 //
-// # Returns
-//
+// Returns:
 //   - Kleisli[C1, Effect[C2, A], A]: A function that adapts the effect to use C1
 //
 //go:inline
@@ -81,27 +66,16 @@ func ContraMap[A, C1, C2 any](acc Reader[C1, C2]) Kleisli[C1, Effect[C2, A], A] 
 // LocalIOK transforms the context using an IO-based function.
 // This allows the context transformation itself to perform I/O operations.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The value type produced by the effect
 //   - C1: The inner context type (what the effect needs)
 //   - C2: The outer context type (what you have)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: An IO function that transforms C2 to C1
 //
-// # Returns
-//
+// Returns:
 //   - func(Effect[C1, A]) Effect[C2, A]: A function that adapts the effect
-//
-// # Example
-//
-//	loadConfig := func(path string) io.IO[Config] {
-//		return func() Config { /* load from file */ }
-//	}
-//	transform := effect.LocalIOK[string](loadConfig)
-//	adapted := transform(configEffect)
 //
 //go:inline
 func LocalIOK[A, C1, C2 any](f io.Kleisli[C2, C1]) func(Effect[C1, A]) Effect[C2, A] {
@@ -111,29 +85,16 @@ func LocalIOK[A, C1, C2 any](f io.Kleisli[C2, C1]) func(Effect[C1, A]) Effect[C2
 // LocalIOResultK transforms the context using an IOResult-based function.
 // This allows the context transformation to perform I/O and handle errors.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The value type produced by the effect
 //   - C1: The inner context type (what the effect needs)
 //   - C2: The outer context type (what you have)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: An IOResult function that transforms C2 to C1
 //
-// # Returns
-//
+// Returns:
 //   - func(Effect[C1, A]) Effect[C2, A]: A function that adapts the effect
-//
-// # Example
-//
-//	loadConfig := func(path string) ioresult.IOResult[Config] {
-//		return func() result.Result[Config] {
-//			// load from file, may fail
-//		}
-//	}
-//	transform := effect.LocalIOResultK[string](loadConfig)
-//	adapted := transform(configEffect)
 //
 //go:inline
 func LocalIOResultK[A, C1, C2 any](f ioresult.Kleisli[C2, C1]) func(Effect[C1, A]) Effect[C2, A] {
@@ -143,30 +104,16 @@ func LocalIOResultK[A, C1, C2 any](f ioresult.Kleisli[C2, C1]) func(Effect[C1, A
 // LocalResultK transforms the context using a Result-based function.
 // This allows the context transformation to fail with an error.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The value type produced by the effect
 //   - C1: The inner context type (what the effect needs)
 //   - C2: The outer context type (what you have)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A Result function that transforms C2 to C1
 //
-// # Returns
-//
+// Returns:
 //   - func(Effect[C1, A]) Effect[C2, A]: A function that adapts the effect
-//
-// # Example
-//
-//	validateConfig := func(raw RawConfig) result.Result[Config] {
-//		if raw.IsValid() {
-//			return result.Of(raw.ToConfig())
-//		}
-//		return result.Left[Config](errors.New("invalid"))
-//	}
-//	transform := effect.LocalResultK[string](validateConfig)
-//	adapted := transform(configEffect)
 //
 //go:inline
 func LocalResultK[A, C1, C2 any](f result.Kleisli[C2, C1]) func(Effect[C1, A]) Effect[C2, A] {
@@ -176,29 +123,16 @@ func LocalResultK[A, C1, C2 any](f result.Kleisli[C2, C1]) func(Effect[C1, A]) E
 // LocalThunkK transforms the context using a Thunk (ReaderIOResult) function.
 // This allows the context transformation to depend on context.Context, perform I/O, and handle errors.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The value type produced by the effect
 //   - C1: The inner context type (what the effect needs)
 //   - C2: The outer context type (what you have)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A Thunk function that transforms C2 to C1
 //
-// # Returns
-//
+// Returns:
 //   - func(Effect[C1, A]) Effect[C2, A]: A function that adapts the effect
-//
-// # Example
-//
-//	loadConfig := func(path string) readerioresult.ReaderIOResult[Config] {
-//		return func(ctx context.Context) ioresult.IOResult[Config] {
-//			// load from file with context, may fail
-//		}
-//	}
-//	transform := effect.LocalThunkK[string](loadConfig)
-//	adapted := transform(configEffect)
 //
 //go:inline
 func LocalThunkK[A, C1, C2 any](f thunk.Kleisli[C2, C1]) func(Effect[C1, A]) Effect[C2, A] {
@@ -231,39 +165,6 @@ func LocalThunkK[A, C1, C2 any](f thunk.Kleisli[C2, C1]) func(Effect[C1, A]) Eff
 // Returns:
 //   - A function that transforms Effect[C1, A] to Effect[C2, A]
 //
-// Example:
-//
-//	type DatabaseConfig struct {
-//		ConnectionString string
-//	}
-//
-//	type AppConfig struct {
-//		ConfigPath string
-//	}
-//
-//	// Effect that needs DatabaseConfig
-//	dbEffect := effect.Of[DatabaseConfig, string]("query result")
-//
-//	// Transform AppConfig to DatabaseConfig effectfully
-//	// (e.g., load config from file, which can fail)
-//	loadConfig := func(app AppConfig) Effect[AppConfig, DatabaseConfig] {
-//		return effect.Chain[AppConfig](func(_ AppConfig) Effect[AppConfig, DatabaseConfig] {
-//			// Simulate loading config from file (can fail)
-//			return effect.Of[AppConfig, DatabaseConfig](DatabaseConfig{
-//				ConnectionString: "loaded from " + app.ConfigPath,
-//			})
-//		})(effect.Of[AppConfig, AppConfig](app))
-//	}
-//
-//	// Apply the transformation
-//	transform := effect.LocalEffectK[string, DatabaseConfig, AppConfig](loadConfig)
-//	appEffect := transform(dbEffect)
-//
-//	// Run with AppConfig
-//	ioResult := effect.Provide(AppConfig{ConfigPath: "/etc/app.conf"})(appEffect)
-//	readerResult := effect.RunSync(ioResult)
-//	result, err := readerResult(context.Background())
-//
 // Comparison with other Local functions:
 //   - Local/ContraMap: Pure context transformation (C2 -> C1)
 //   - LocalIOK: IO-based transformation (C2 -> IO[C1])
@@ -290,56 +191,18 @@ func LocalEffectK[A, C1, C2 any](f Kleisli[C2, C2, C1]) func(Effect[C1, A]) Effe
 //  1. The Reader function f is executed with the C2 context and runtime context to produce a C1 value
 //  2. The resulting C1 value is passed as the context to the Effect[C1, A]
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The value type produced by the effect
 //   - C1: The inner context type (required by the original effect)
 //   - C2: The outer context type (provided to the transformed effect)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A Reader Kleisli arrow that transforms C2 to C1 using the runtime context
 //
-// # Returns
-//
+// Returns:
 //   - func(Effect[C1, A]) Effect[C2, A]: A function that adapts the effect to use C2
 //
-// # Example
-//
-//	type ctxKey string
-//	const configKey ctxKey = "config"
-//
-//	type DetailedConfig struct {
-//		Host string
-//		Port int
-//	}
-//
-//	type SimpleConfig struct {
-//		Port int
-//	}
-//
-//	// Extract config from the context, falling back to a default
-//	getConfig := F.Flow2(
-//	    CR.AskValue[DetailedConfig](configKey),
-//	    O.GetOrElse(F.Constant(DetailedConfig{Host: "localhost", Port: 8080})),
-//	)
-//	extractConfig := F.Constant1[string](getConfig) // func(string) reader.Reader[DetailedConfig]
-//
-//	// Effect that uses DetailedConfig
-//	configEffect := effect.Of[DetailedConfig]("connected")
-//
-//	// Transform to use string path instead
-//	transform := effect.LocalReaderK[string](extractConfig)
-//	pathEffect := transform(configEffect)
-//
-//	// Run with runtime context containing config
-//	ctx := CR.WithValue[DetailedConfig](configKey)(DetailedConfig{Host: "api.example.com", Port: 443})(context.Background())
-//	ioResult := effect.Provide[string]("config.json")(pathEffect)
-//	readerResult := effect.RunSync(ioResult)
-//	result, err := readerResult(ctx) // Uses config from context
-//
-// # Comparison with other Local functions
-//
+// Comparison with other Local functions:
 //   - Local/ContraMap: Pure context transformation (C2 -> C1)
 //   - LocalIOK: IO-based transformation (C2 -> IO[C1])
 //   - LocalIOResultK: IO with error handling (C2 -> IOResult[C1])
@@ -356,12 +219,10 @@ func LocalReaderK[A, C1, C2 any](f reader.Kleisli[C2, C1]) func(Effect[C1, A]) E
 // This is the fundamental operation of the reader/environment monad,
 // allowing effects to access their own context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type (also the produced value type)
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, C]: An effect that succeeds with its own context value
 //
 //go:inline
@@ -387,25 +248,13 @@ func Ask[C any]() Effect[C, C] {
 // "read the context", and Identity when the intent is "the arrow that changes
 // nothing".
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type (also the produced value type)
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, C]: An effect that succeeds with the context it was given
 //
-// # Example
-//
-//	type Config struct{ Port int }
-//
-//	port := function.Pipe1(
-//		effect.Identity[Config](),
-//		effect.Map[Config](func(c Config) int { return c.Port }),
-//	)
-//
-// # See Also
-//
+// See Also:
 //   - Ask: Identical behaviour, named for the reader monad
 //   - Asks: Projects a value out of the context
 //   - Local: Rewires the context an effect consumes

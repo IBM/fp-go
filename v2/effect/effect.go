@@ -33,21 +33,17 @@ import (
 // This allows you to integrate computations that don't need the effect's context type C
 // into effect chains. The Thunk will be executed with the runtime context when the effect runs.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect (not used by the thunk)
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A Thunk[A] that performs IO with error handling
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that ignores its context and executes the thunk
 //
-// # See Also
-//
+// See Also:
 //   - FromIO: Similar but for infallible IO operations
 //   - ChainThunkK: Chains a Thunk-returning function over an existing Effect
 //
@@ -60,21 +56,17 @@ func FromThunk[C, A any](f Thunk[A]) Effect[C, A] {
 // The IO is not executed until the effect is run. Unlike FromThunk, the IO action
 // cannot fail and does not see the runtime context.Context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect (not used by the IO)
 //   - A: The type of the value produced by the IO
 //
-// # Parameters
-//
+// Parameters:
 //   - f: An IO[A] action to lift
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that always succeeds with the value produced by f
 //
-// # See Also
-//
+// See Also:
 //   - FromThunk: Similar but the action can fail and sees context.Context
 //   - FromResult: Lifts an already-computed Result
 //
@@ -88,21 +80,17 @@ func FromIO[C, A any](f IO[A]) Effect[C, A] {
 // yields a successful Effect; a failed one yields a failed Effect. Unlike
 // FromThunk, the action does not see the runtime context.Context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect (not used by the IOResult)
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - ma: An IOResult[A] action to lift
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that succeeds or fails according to ma
 //
-// # See Also
-//
+// See Also:
 //   - FromIO: Lifts an IO computation that cannot fail
 //   - FromThunk: Similar but the action sees context.Context
 //   - ChainIOResultK: Chains an IOResult-returning function
@@ -115,21 +103,17 @@ func FromIOResult[C, A any](ma IOResult[A]) Effect[C, A] {
 // FromResult lifts an already-computed Result into an Effect.
 // A Right value becomes a successful Effect; a Left value becomes a failed Effect.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect (not used)
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - r: The Result to lift
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that succeeds or fails according to r
 //
-// # See Also
-//
+// See Also:
 //   - FromIO: Lifts an IO computation that cannot fail
 //   - FromReaderResult: Lifts a context-dependent fallible computation
 //
@@ -141,21 +125,17 @@ func FromResult[C, A any](r Result[A]) Effect[C, A] {
 // Succeed creates a successful Effect that produces the given value.
 // This is the primary way to lift a pure value into the Effect context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - a: The value to wrap in a successful effect
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that always succeeds with the given value
 //
-// # See Also
-//
+// See Also:
 //   - Of: Alias for Succeed following the pointed-functor convention
 //   - Fail: Constructs a failing Effect
 func Succeed[C, A any](a A) Effect[C, A] {
@@ -165,21 +145,17 @@ func Succeed[C, A any](a A) Effect[C, A] {
 // Fail creates a failed Effect with the given error.
 // This is used to represent computations that have failed.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The type of the success value (never produced)
 //
-// # Parameters
-//
+// Parameters:
 //   - err: The error that caused the failure
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that always fails with the given error
 //
-// # See Also
-//
+// See Also:
 //   - ChainLeft: Recover from a failure
 //   - Alt: Fall back to another Effect on failure
 func Fail[C, A any](err error) Effect[C, A] {
@@ -189,21 +165,17 @@ func Fail[C, A any](err error) Effect[C, A] {
 // Of creates a successful Effect that produces the given value.
 // This is an alias for Succeed and follows the pointed functor convention.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - a: The value to wrap in a successful effect
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that always succeeds with the given value
 //
-// # See Also
-//
+// See Also:
 //   - Succeed: Synonym for Of
 func Of[C, A any](a A) Effect[C, A] {
 	return readerreaderioresult.Of[C](a)
@@ -212,22 +184,18 @@ func Of[C, A any](a A) Effect[C, A] {
 // Map transforms the success value of an Effect using the provided function.
 // If the effect fails, the error is propagated unchanged.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: The transformation function to apply to the success value
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, B]: A function that transforms Effect[C, A] to Effect[C, B]
 //
-// # See Also
-//
+// See Also:
 //   - Chain: Map where the transformation itself returns an Effect
 func Map[C, A, B any](f func(A) B) Operator[C, A, B] {
 	return readerreaderioresult.Map[C](f)
@@ -237,22 +205,18 @@ func Map[C, A, B any](f func(A) B) Operator[C, A, B] {
 // This is the monadic bind operation (flatMap) for effects.
 // If the first effect fails, the second is not executed.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effects
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes the result of the first effect and returns a new effect
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, B]: A function that transforms Effect[C, A] to Effect[C, B]
 //
-// # See Also
-//
+// See Also:
 //   - Map: Chain where the transformation is a pure function
 //   - ChainFirst: Chain that discards the result of the inner effect
 //
@@ -266,22 +230,18 @@ func Chain[C, A, B any](f Kleisli[C, A, B]) Operator[C, A, B] {
 // If the inner effect fails, the failure propagates; if the outer effect fails,
 // f is never called.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effects
 //   - A: The value type (preserved)
 //   - B: The type produced by the inner effect (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A Kleisli arrow executed for its side effect
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that executes f but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - Tap: Alias for ChainFirst with a name that signals observation intent
 //   - Chain: Like ChainFirst but uses the inner result
 //
@@ -295,22 +255,18 @@ func ChainFirst[C, A, B any](f Kleisli[C, A, B]) Operator[C, A, A] {
 // This is useful for performing side effects (like logging or IO operations) that don't
 // need the effect's context, without changing the value flowing through the computation.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the Thunk (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns Thunk[B] for side effects
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that executes the Thunk but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - ChainThunkK: Chains with a Thunk and uses its result
 //   - TapThunkK: Alias for ChainFirstThunkK
 //   - ChainFirstIOK: Similar but for IO operations
@@ -329,22 +285,18 @@ func ChainFirstThunkK[C, A, B any](f thunk.Kleisli[A, B]) Operator[C, A, A] {
 // but preserves the original value. This is useful for logging, debugging, or
 // performing IO operations that don't need the effect's context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the Thunk (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns Thunk[B] for side effects
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that executes the Thunk but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstThunkK: The underlying implementation
 //   - TapIOK: Similar but for IO operations
 //   - Tap: Similar but for full effects
@@ -358,22 +310,18 @@ func TapThunkK[C, A, B any](f thunk.Kleisli[A, B]) Operator[C, A, A] {
 // This is useful for integrating IO-based computations (synchronous side effects)
 // into effect chains. The IO action is automatically lifted into the Effect context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns IO[B]
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, B]: A function that chains the IO-returning function with the effect
 //
-// # See Also
-//
+// See Also:
 //   - ChainThunkK: Similar but the IO may fail and sees context.Context
 //
 //go:inline
@@ -385,22 +333,18 @@ func ChainIOK[C, A, B any](f io.Kleisli[A, B]) Operator[C, A, B] {
 // but discards the result and returns the original value.
 // This is useful for performing side effects (like logging) without changing the value.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the IO action (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns IO[B] for side effects
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that executes the IO action but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - TapIOK: Alias for ChainFirstIOK
 //   - ChainFirstThunkK: Similar but the IO may fail and sees context.Context
 //
@@ -414,22 +358,18 @@ func ChainFirstIOK[C, A, B any](f io.Kleisli[A, B]) Operator[C, A, A] {
 // but preserves the original value. This is useful for logging, debugging, or
 // performing actions without changing the result.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the IO action (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns IO[B] for side effects
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that executes the IO action but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstIOK: The underlying implementation
 //   - TapThunkK: Similar but the IO may fail and sees context.Context
 //
@@ -441,8 +381,7 @@ func TapIOK[C, A, B any](f io.Kleisli[A, B]) Operator[C, A, A] {
 // MonadChainIOK chains an effect with a function that returns an IO action.
 // This is the monadic version of ChainIOK that takes the effect as the first parameter.
 //
-// # See Also
-//
+// See Also:
 //   - ChainIOK: Curried version
 //
 //go:inline
@@ -453,8 +392,7 @@ func MonadChainIOK[C, A, B any](ma Effect[C, A], f io.Kleisli[A, B]) Effect[C, B
 // MonadChainFirstIOK executes an IO action for its side effect and preserves the original value.
 // This is the monadic version of ChainFirstIOK that takes the effect as the first parameter.
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstIOK: Curried version
 //   - MonadTapIOK: Alias for MonadChainFirstIOK
 //
@@ -465,8 +403,7 @@ func MonadChainFirstIOK[C, A, B any](ma Effect[C, A], f io.Kleisli[A, B]) Effect
 
 // MonadTapIOK is an alias for MonadChainFirstIOK.
 //
-// # See Also
-//
+// See Also:
 //   - TapIOK: Curried version
 //
 //go:inline
@@ -479,22 +416,18 @@ func MonadTapIOK[C, A, B any](ma Effect[C, A], f io.Kleisli[A, B]) Effect[C, A] 
 // file or database access) into effect chains. The IOResult is automatically
 // lifted into the Effect context; if it fails, its error short-circuits the chain.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns IOResult[B]
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, B]: A function that chains the IOResult-returning function with the effect
 //
-// # See Also
-//
+// See Also:
 //   - MonadChainIOResultK: Monadic version
 //   - ChainIOK: Similar but the IO cannot fail
 //   - ChainThunkK: Similar but the IO also sees context.Context
@@ -507,23 +440,19 @@ func ChainIOResultK[C, A, B any](f ioresult.Kleisli[A, B]) Operator[C, A, B] {
 // MonadChainIOResultK chains an effect with a function that returns an IOResult.
 // This is the monadic version of ChainIOResultK that takes the effect as the first parameter.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - ma: The effect to chain from
 //   - f: A function that takes A and returns IOResult[B]
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, B]: The chained effect
 //
-// # See Also
-//
+// See Also:
 //   - ChainIOResultK: Curried version
 //
 //go:inline
@@ -537,22 +466,18 @@ func MonadChainIOResultK[C, A, B any](ma Effect[C, A], f ioresult.Kleisli[A, B])
 // This is useful for side effects that may fail, such as writing an audit record,
 // where the failure must not go unnoticed.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the IOResult (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns IOResult[B] for side effects
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that executes the IOResult but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - TapIOResultK: Alias for ChainFirstIOResultK
 //   - MonadChainFirstIOResultK: Monadic version
 //   - ChainFirstIOK: Similar but the IO cannot fail
@@ -566,23 +491,19 @@ func ChainFirstIOResultK[C, A, B any](f ioresult.Kleisli[A, B]) Operator[C, A, A
 // It executes the IOResult for its side effect and preserves the original value,
 // unless the IOResult fails.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the IOResult (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - ma: The effect to chain from
 //   - f: A function that takes A and returns IOResult[B] for side effects
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that produces the original value
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstIOResultK: Curried version
 //   - MonadTapIOResultK: Alias for MonadChainFirstIOResultK
 //
@@ -595,22 +516,18 @@ func MonadChainFirstIOResultK[C, A, B any](ma Effect[C, A], f ioresult.Kleisli[A
 // It executes an IOResult for its side effect but preserves the original value.
 // If the IOResult fails, its error replaces the original value.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the IOResult (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns IOResult[B] for side effects
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that executes the IOResult but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstIOResultK: The underlying implementation
 //   - TapIOK: Similar but the IO cannot fail
 //
@@ -621,23 +538,19 @@ func TapIOResultK[C, A, B any](f ioresult.Kleisli[A, B]) Operator[C, A, A] {
 
 // MonadTapIOResultK is an alias for MonadChainFirstIOResultK.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the IOResult (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - ma: The effect to chain from
 //   - f: A function that takes A and returns IOResult[B] for side effects
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that produces the original value
 //
-// # See Also
-//
+// See Also:
 //   - TapIOResultK: Curried version
 //   - MonadChainFirstIOResultK: The underlying implementation
 //
@@ -653,22 +566,18 @@ func MonadTapIOResultK[C, A, B any](ma Effect[C, A], f ioresult.Kleisli[A, B]) E
 // B comes first in the type parameter list so it can be given explicitly
 // (e.g. Ap[int](fa)) while C and A are inferred from fa.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - B: The output value type
 //   - C: The context type required by the effects
 //   - A: The input value type
 //
-// # Parameters
-//
+// Parameters:
 //   - fa: The effect containing the value to apply the function to
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, func(A) B, B]: A function that applies the function effect to the value effect
 //
-// # See Also
-//
+// See Also:
 //   - Chain: When the second effect depends on the result of the first
 func Ap[B, C, A any](fa Effect[C, A]) Operator[C, func(A) B, B] {
 	return readerreaderioresult.Ap[B](fa)
@@ -677,21 +586,17 @@ func Ap[B, C, A any](fa Effect[C, A]) Operator[C, func(A) B, B] {
 // Suspend delays the evaluation of an effect until it is run.
 // This is useful for recursive effects or when you need lazy evaluation.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - fa: A lazy computation that produces an effect
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that evaluates the lazy computation when run
 //
-// # See Also
-//
+// See Also:
 //   - Of: Constructs an immediately-resolved Effect
 func Suspend[C, A any](fa Lazy[Effect[C, A]]) Effect[C, A] {
 	return readerreaderioresult.Defer(fa)
@@ -701,22 +606,18 @@ func Suspend[C, A any](fa Lazy[Effect[C, A]]) Effect[C, A] {
 // returns the original value unchanged. If the tapped effect fails, the failure propagates.
 // This is useful for logging, debugging, or auditing without changing the result.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effects
 //   - A: The value type
 //   - ANY: The type produced by the side effect (ignored)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that performs a side effect based on the value
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that executes the side effect but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirst: Alias for Tap
 //   - TapIOK: Similar but for IO-returning functions
 //   - TapThunkK: Similar but for Thunk-returning functions
@@ -736,22 +637,18 @@ func Ternary[C, A, B any](pred Predicate[A], onTrue, onFalse Kleisli[C, A, B]) K
 // ChainResultK chains an effect with a function that returns a Result.
 // This is useful for integrating Result-based computations into effect chains.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns Result[B]
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, B]: A function that chains the Result-returning function with the effect
 //
-// # See Also
-//
+// See Also:
 //   - FromResult: Lifts a single Result without an upstream Effect
 //   - ChainThunkK: Similar but the computation performs IO and sees context.Context
 //
@@ -763,8 +660,7 @@ func ChainResultK[C, A, B any](f result.Kleisli[A, B]) Operator[C, A, B] {
 // MonadChainResultK chains an effect with a function that returns a Result.
 // This is the monadic version of ChainResultK that takes the effect as the first parameter.
 //
-// # See Also
-//
+// See Also:
 //   - ChainResultK: Curried version
 //
 //go:inline
@@ -776,22 +672,18 @@ func MonadChainResultK[C, A, B any](ma Effect[C, A], f result.Kleisli[A, B]) Eff
 // validation) and preserves the original value. If the function fails, its error
 // replaces the original value.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The value type (preserved)
 //   - B: The type produced by the Result (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns Result[B]
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: A function that runs the check but preserves the original value
 //
-// # See Also
-//
+// See Also:
 //   - TapResultK: Alias for ChainFirstResultK
 //   - MonadChainFirstResultK: Monadic version
 //
@@ -825,22 +717,18 @@ func MonadTapResultK[C, A, B any](ma Effect[C, A], f result.Kleisli[A, B]) Effec
 // This is useful for integrating Reader-based computations (pure context-dependent functions)
 // into effect chains. The Reader is automatically lifted into the Effect context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns Reader[C, B]
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, B]: A function that chains the Reader-returning function with the effect
 //
-// # See Also
-//
+// See Also:
 //   - Asks: Read a value from the context without an upstream value
 //   - ChainReaderIOK: Similar but the computation also performs IO
 //
@@ -853,22 +741,18 @@ func ChainReaderK[C, A, B any](f reader.Kleisli[C, A, B]) Operator[C, A, B] {
 // This is useful for integrating Thunk-based computations (context-independent IO with error handling)
 // into effect chains. The Thunk is automatically lifted into the Effect context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns Thunk[B] (readerioresult.Kleisli[A, B])
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, B]: A function that chains the Thunk-returning function with the effect
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstThunkK: Like ChainThunkK but discards the Thunk result
 //   - ChainIOK: Similar but the IO cannot fail and does not see context.Context
 //
@@ -885,22 +769,18 @@ func ChainThunkK[C, A, B any](f thunk.Kleisli[A, B]) Operator[C, A, B] {
 // This is useful for integrating ReaderIO-based computations (context-dependent IO operations)
 // into effect chains. The ReaderIO is automatically lifted into the Effect context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The input value type
 //   - B: The output value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes A and returns ReaderIO[C, B]
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, B]: A function that chains the ReaderIO-returning function with the effect
 //
-// # See Also
-//
+// See Also:
 //   - ChainReaderK: Similar but the computation does not perform IO
 //   - ChainThunkK: Similar but the computation may fail
 //
@@ -912,21 +792,17 @@ func ChainReaderIOK[C, A, B any](f readerio.Kleisli[C, A, B]) Operator[C, A, B] 
 // Read provides a context to an effect, partially applying it.
 // This converts an Effect[C, A] to a Thunk[A] by supplying the required context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The type of the success value
 //   - C: The context type
 //
-// # Parameters
-//
+// Parameters:
 //   - c: The context to provide to the effect
 //
-// # Returns
-//
+// Returns:
 //   - func(Effect[C, A]) Thunk[A]: A function that converts an effect to a thunk
 //
-// # See Also
-//
+// See Also:
 //   - ReadIO: Similar but the context is produced by an IO computation
 //   - Provide: Synonym used in the run pipeline
 //
@@ -940,21 +816,17 @@ func Read[A, C any](c C) func(Effect[C, A]) Thunk[A] {
 // an IO action. This is useful when the context itself needs to be computed or retrieved
 // through side effects.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The type of the success value
 //   - C: The context type
 //
-// # Parameters
-//
+// Parameters:
 //   - c: An IO computation that produces the context
 //
-// # Returns
-//
+// Returns:
 //   - func(Effect[C, A]) Thunk[A]: A function that converts an effect to a thunk
 //
-// # See Also
-//
+// See Also:
 //   - Read: Provides a pure context value instead of an IO computation
 //   - Asks: Projects a value from the context
 //
@@ -967,21 +839,17 @@ func ReadIO[A, C any](c IO[C]) func(Effect[C, A]) Thunk[A] {
 // This is useful for extracting specific fields or computing derived values from the context.
 // It's essentially a lifted version of the Reader pattern into the Effect context.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type
 //   - A: The type of the projected value
 //
-// # Parameters
-//
+// Parameters:
 //   - r: A Reader function that extracts or computes a value from the context
 //
-// # Returns
-//
+// Returns:
 //   - Effect[C, A]: An effect that succeeds with the projected value
 //
-// # See Also
-//
+// See Also:
 //   - Ask: Returns the entire context as the value
 //   - FromReader: Canonical lifting function when you already have a Reader
 //   - Map: Transforms the projected value
@@ -999,22 +867,18 @@ func Asks[C, A any](r Reader[C, A]) Effect[C, A] {
 // value that pair.Map and other functor operations act on, while context.Context
 // sits in the head as auxiliary threading data that passes through unchanged.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - R: The context type required by the effect (outer environment)
 //   - A: The type of the success value
 //
-// # Parameters
-//
+// Parameters:
 //   - f: The effect to convert
 //
-// # Returns
-//
+// Returns:
 //   - func(Pair[context.Context, R]) IOResult[A]: A function that accepts a bundled pair
 //     and runs the effect, equivalent to f(pair.Tail(p))(pair.Head(p))
 //
-// # See Also
-//
+// See Also:
 //   - Read: Provides the context as a plain value instead of a Pair
 func Paired[R, A any](f Effect[R, A]) ioresult.Kleisli[Pair[context.Context, R], A] {
 	return readerreaderioresult.Paired(f)
@@ -1025,22 +889,22 @@ func Paired[R, A any](f Effect[R, A]) ioresult.Kleisli[Pair[context.Context, R],
 // If the effect succeeds, its value is returned unchanged.
 // This is the monadic version that takes the computation as the first parameter.
 //
-// # Type Parameters
+// A cancellation of the context.Context is a failure like any other and also reaches
+// the handler, unlike in effect-ts. See "Errors and Cancellation" in the package
+// documentation.
 //
+// Type Parameters:
 //   - R: The context type required by the effects
 //   - A: The value type
 //
-// # Parameters
-//
+// Parameters:
 //   - fa: The effect that may fail
 //   - f: A function that takes an error and returns a recovery effect
 //
-// # Returns
-//
+// Returns:
 //   - Effect[R, A]: An effect that either succeeds with the original value or recovers from the error
 //
-// # See Also
-//
+// See Also:
 //   - ChainLeft: The curried version that returns an operator
 //   - MonadAlt: Alternative composition without error inspection
 func MonadChainLeft[R, A any](fa Effect[R, A], f Kleisli[R, error, A]) Effect[R, A] {
@@ -1052,21 +916,21 @@ func MonadChainLeft[R, A any](fa Effect[R, A], f Kleisli[R, error, A]) Effect[R,
 // If the effect succeeds, its value is returned unchanged.
 // This is the curried version that returns an operator.
 //
-// # Type Parameters
+// A cancellation of the context.Context is a failure like any other and also reaches
+// the handler, unlike in effect-ts. See "Errors and Cancellation" in the package
+// documentation.
 //
+// Type Parameters:
 //   - R: The context type required by the effects
 //   - A: The value type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A function that takes an error and returns a recovery effect
 //
-// # Returns
-//
+// Returns:
 //   - Operator[R, A, A]: A function that transforms a failing effect into a recovered one
 //
-// # See Also
-//
+// See Also:
 //   - MonadChainLeft: The monadic version that takes the computation first
 //   - Alt: Alternative composition without error inspection
 func ChainLeft[R, A any](f Kleisli[R, error, A]) Operator[R, A, A] {
@@ -1078,23 +942,23 @@ func ChainLeft[R, A any](f Kleisli[R, error, A]) Operator[R, A, A] {
 // If the first effect succeeds, its value is returned and the second effect is never evaluated.
 // This is the monadic version that takes both effects as parameters.
 //
-// # Type Parameters
+// A cancellation of the context.Context is a failure like any other and also reaches
+// the handler, unlike in effect-ts. See "Errors and Cancellation" in the package
+// documentation.
 //
+// Type Parameters:
 //   - R: The context type required by the effects
 //   - A: The value type
 //
-// # Parameters
-//
+// Parameters:
 //   - first: The primary effect to try
 //   - second: A lazy computation that produces the fallback effect (only evaluated if first fails)
 //
-// # Returns
-//
+// Returns:
 //   - Effect[R, A]: An effect that succeeds with the first successful result, or fails with
 //     the fallback's error if both fail
 //
-// # See Also
-//
+// See Also:
 //   - Alt: The curried version that returns an operator
 //   - MonadChainLeft: Similar but allows error inspection
 func MonadAlt[R, A any](first Effect[R, A], second Lazy[Effect[R, A]]) Effect[R, A] {
@@ -1106,21 +970,21 @@ func MonadAlt[R, A any](first Effect[R, A], second Lazy[Effect[R, A]]) Effect[R,
 // If the first effect succeeds, its value is returned and the second effect is never evaluated.
 // This is the curried version that returns an operator.
 //
-// # Type Parameters
+// A cancellation of the context.Context is a failure like any other and also reaches
+// the handler, unlike in effect-ts. See "Errors and Cancellation" in the package
+// documentation.
 //
+// Type Parameters:
 //   - R: The context type required by the effects
 //   - A: The value type
 //
-// # Parameters
-//
+// Parameters:
 //   - second: A lazy computation that produces the fallback effect (only evaluated if first fails)
 //
-// # Returns
-//
+// Returns:
 //   - Operator[R, A, A]: A function that provides fallback behavior for an effect
 //
-// # See Also
-//
+// See Also:
 //   - MonadAlt: The monadic version that takes both effects
 //   - ChainLeft: Similar but allows error inspection
 func Alt[R, A any](second Lazy[Effect[R, A]]) Operator[R, A, A] {
@@ -1137,22 +1001,18 @@ func Alt[R, A any](second Lazy[Effect[R, A]]) Operator[R, A, A] {
 // Because A only appears in the result type, it must be given explicitly,
 // e.g. ChainFirstLeft[int](logError).
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - A: The success type of the effect (must be specified)
 //   - R: The context type required by the effects
 //   - B: The result type of the handler (discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A Kleisli arrow from the error to an effect executed for its side effect
 //
-// # Returns
-//
+// Returns:
 //   - Operator[R, A, A]: An operator that preserves the original value or error
 //
-// # See Also
-//
+// See Also:
 //   - TapLeft: Alias for this function
 //   - MonadChainFirstLeft: Monadic version
 //   - ChainLeft: Recovers from or replaces the error
@@ -1165,8 +1025,7 @@ func ChainFirstLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
 // It is the uncurried form of ChainFirstLeft with the same semantics: f runs only
 // when ma fails, and the original error always propagates, even if f itself fails.
 //
-// # See Also
-//
+// See Also:
 //   - MonadTapLeft: Alias for this function
 //   - ChainFirstLeft: Curried version
 func MonadChainFirstLeft[R, A, B any](ma Effect[R, A], f Kleisli[R, error, B]) Effect[R, A] {
@@ -1176,8 +1035,7 @@ func MonadChainFirstLeft[R, A, B any](ma Effect[R, A], f Kleisli[R, error, B]) E
 // TapLeft is an alias for ChainFirstLeft.
 // Executes a side effect on the error path while preserving the original value or error.
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstLeft: The underlying implementation
 //   - MonadTapLeft: Monadic version
 func TapLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
@@ -1188,8 +1046,7 @@ func TapLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
 // Executes a side effect on the error path while preserving the original value or error.
 // This is the monadic version that takes the effect as the first parameter.
 //
-// # See Also
-//
+// See Also:
 //   - TapLeft: Curried version
 //   - MonadChainFirstLeft: The underlying implementation
 func MonadTapLeft[R, A, B any](ma Effect[R, A], f Kleisli[R, error, B]) Effect[R, A] {
@@ -1203,8 +1060,7 @@ func MonadTapLeft[R, A, B any](ma Effect[R, A], f Kleisli[R, error, B]) Effect[R
 // Neither A nor R can be inferred from f, so both must be given explicitly,
 // e.g. ChainFirstLeftIOK[int, Config](logError).
 //
-// # See Also
-//
+// See Also:
 //   - TapLeftIOK: Alias for this function
 //   - MonadChainFirstLeftIOK: Monadic version
 //   - ChainFirstLeftThunkK: Similar but the IO may fail and sees context.Context
@@ -1216,8 +1072,7 @@ func ChainFirstLeftIOK[A, R, B any](f io.Kleisli[error, B]) Operator[R, A, A] {
 // The IO computation is automatically lifted into Effect.
 // This is the monadic version that takes the effect as the first parameter.
 //
-// # See Also
-//
+// See Also:
 //   - MonadTapLeftIOK: Alias for this function
 //   - ChainFirstLeftIOK: Curried version
 func MonadChainFirstLeftIOK[R, A, B any](ma Effect[R, A], f io.Kleisli[error, B]) Effect[R, A] {
@@ -1227,8 +1082,7 @@ func MonadChainFirstLeftIOK[R, A, B any](ma Effect[R, A], f io.Kleisli[error, B]
 // TapLeftIOK is an alias for ChainFirstLeftIOK.
 // Executes an IO side effect on the error path while preserving the original value or error.
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstLeftIOK: The underlying implementation
 //   - MonadTapLeftIOK: Monadic version
 func TapLeftIOK[A, R, B any](f io.Kleisli[error, B]) Operator[R, A, A] {
@@ -1239,8 +1093,7 @@ func TapLeftIOK[A, R, B any](f io.Kleisli[error, B]) Operator[R, A, A] {
 // Executes an IO side effect on the error path while preserving the original value or error.
 // This is the monadic version that takes the effect as the first parameter.
 //
-// # See Also
-//
+// See Also:
 //   - TapLeftIOK: Curried version
 //   - MonadChainFirstLeftIOK: The underlying implementation
 func MonadTapLeftIOK[R, A, B any](ma Effect[R, A], f io.Kleisli[error, B]) Effect[R, A] {
@@ -1259,22 +1112,18 @@ func MonadTapLeftIOK[R, A, B any](ma Effect[R, A], f io.Kleisli[error, B]) Effec
 // The key difference from ChainFirstLeftIOK is that Thunk computations have access to context.Context,
 // enabling cancellation, timeouts, and context values, while IO computations do not.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The success type of the effect
 //   - B: The result type of the error handler (typically discarded)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A Thunk Kleisli arrow that takes an error and returns a Thunk[B]
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: An operator that preserves the original value or error after executing the handler
 //
-// # See Also
-//
+// See Also:
 //   - TapLeftThunkK: Alias for this function
 //   - ChainFirstLeft: Similar but requires full Effect context
 //   - ChainFirstLeftIOK: Similar but without context.Context access
@@ -1295,22 +1144,18 @@ func ChainFirstLeftThunkK[C, A, B any](f thunk.Kleisli[error, B]) Operator[C, A,
 // The key advantage over TapLeftIOK is access to context.Context, enabling
 // cancellation, timeouts, and request-scoped values (trace IDs, deadlines).
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - C: The context type required by the effect
 //   - A: The success type of the effect
 //   - B: The result type of the error handler (typically F.Void)
 //
-// # Parameters
-//
+// Parameters:
 //   - f: A Thunk Kleisli arrow that takes an error and returns a Thunk[B]
 //
-// # Returns
-//
+// Returns:
 //   - Operator[C, A, A]: An operator that preserves the original value or error after executing the handler
 //
-// # See Also
-//
+// See Also:
 //   - ChainFirstLeftThunkK: The underlying implementation
 //   - TapLeft: For error handlers that need the effect's context type
 //   - TapLeftIOK: For simpler error handlers without context.Context
@@ -1325,21 +1170,17 @@ func TapLeftThunkK[C, A, B any](f thunk.Kleisli[error, B]) Operator[C, A, A] {
 // FromReader is the canonical lifting function used when you already have a Reader
 // and want to treat it as an Effect without additional transformation.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - R: The outer context (environment) type consumed by the Reader
 //   - A: The type of the value produced by the Reader
 //
-// # Parameters
-//
+// Parameters:
 //   - ma: A Reader[R, A] that reads from environment R and returns A
 //
-// # Returns
-//
+// Returns:
 //   - Effect[R, A]: An effect that always succeeds with the value produced by ma
 //
-// # See Also
-//
+// See Also:
 //   - Asks: Alternative constructor that emphasises environment projection
 //   - FromResult: Lifts a pre-computed Result into an Effect
 //   - FromIO: Lifts a context-independent IO computation into an Effect
@@ -1359,22 +1200,18 @@ func FromReader[R, A any](ma Reader[R, A]) Effect[R, A] {
 // computations (e.g. result.Eitherize1 applied to a func(R) (A, error)) into
 // an effect pipeline.
 //
-// # Type Parameters
-//
+// Type Parameters:
 //   - R: The environment type consumed by the ReaderResult
 //   - A: The type of the success value produced on a Right result
 //
-// # Parameters
-//
+// Parameters:
 //   - ma: A ReaderResult[R, A] (i.e. func(R) Result[A]) to lift
 //
-// # Returns
-//
+// Returns:
 //   - Effect[R, A]: An effect that evaluates ma against its environment and
 //     propagates the result as a success or failure
 //
-// # See Also
-//
+// See Also:
 //   - FromReader: Lifts an always-successful Reader into an Effect
 //   - ChainResultK: Chains a result-returning function over an existing Effect
 //   - FromResult: Lifts a pre-computed Result into an Effect

@@ -260,8 +260,7 @@ func LetToL[C, S, T any](
 // The IOResult receives the current state; if it fails, the error short-circuits
 // the remaining pipeline.
 //
-// # See Also
-//
+// See Also:
 //   - ChainIOResultK: Chains an IOResult without updating a state
 //   - BindIOResultKL: Lens-based variant
 //   - ApIOResultS: Applicative variant for an independent IOResult
@@ -309,8 +308,7 @@ func BindResultK[C, S1, S2, T any](
 // BindIOResultKL is the lens-based variant of BindIOResultK. It focuses on a
 // single field of the state, passes its value to f and writes the result back.
 //
-// # See Also
-//
+// See Also:
 //   - BindIOResultK: Setter-based variant
 //
 //go:inline
@@ -348,8 +346,7 @@ func BindReaderIOKL[C, S, T any](
 // ApIOResultS attaches the result of an independent IOResult to the do-notation
 // state. Unlike BindIOResultK, the IOResult does not depend on the current state.
 //
-// # See Also
-//
+// See Also:
 //   - BindIOResultK: Monadic variant that sees the current state
 //   - ApIOResultSL: Lens-based variant
 //
@@ -396,8 +393,7 @@ func ApResultS[C, S1, S2, T any](
 // ApIOResultSL is the lens-based variant of ApIOResultS. It writes the result of
 // an independent IOResult into the field focused by the lens.
 //
-// # See Also
-//
+// See Also:
 //   - ApIOResultS: Setter-based variant
 //
 //go:inline
