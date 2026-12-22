@@ -16,11 +16,14 @@
 package effect
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/IBM/fp-go/v2/context/readerioresult"
+	"github.com/IBM/fp-go/v2/result"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -240,6 +243,89 @@ func TestContramapMemoize_Integration(t *testing.T) {
 			assert.NoError(t, errs[i])
 			assert.Equal(t, 5, results[i])
 		}
+		assert.Equal(t, int32(1), calls.Load())
+	})
+}
+
+// cancellationAwareCounter returns an effect that counts its runs and fails with the
+// cancellation cause of its context, or succeeds with the length of the environment value.
+func cancellationAwareCounter(calls *atomic.Int32) Effect[memoizeTestContext, int] {
+	return func(cfg memoizeTestContext) ReaderIOResult[int] {
+		return func(ctx context.Context) IOResult[int] {
+			return func() Result[int] {
+				calls.Add(1)
+				if ctx.Err() != nil {
+					return result.Left[int](context.Cause(ctx))
+				}
+				return result.Of(len(cfg.Value))
+			}
+		}
+	}
+}
+
+func TestMemoize_Cancellation(t *testing.T) {
+	cfg := memoizeTestContext{Key: "k", Value: "abc"}
+
+	t.Run("caches a cancellation of the first run", func(t *testing.T) {
+		var calls atomic.Int32
+		eff := Memoize(cancellationAwareCounter(&calls))
+
+		cancelled, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		assert.Equal(t, result.Left[int](context.Canceled), eff(cfg)(cancelled)())
+		assert.Equal(t, result.Left[int](context.Canceled), eff(cfg)(t.Context())(), "a live context does not re-run the effect")
+		assert.Equal(t, int32(1), calls.Load())
+	})
+
+	t.Run("caches the cancellation cause", func(t *testing.T) {
+		var calls atomic.Int32
+		eff := Memoize(cancellationAwareCounter(&calls))
+
+		cause := errors.New("shutdown")
+		cancelled, cancel := context.WithCancelCause(t.Context())
+		cancel(cause)
+
+		assert.Equal(t, result.Left[int](cause), eff(cfg)(cancelled)())
+		assert.Equal(t, result.Left[int](cause), eff(cfg)(t.Context())())
+	})
+
+	t.Run("a cancellation after a successful first run does not change the cached value", func(t *testing.T) {
+		var calls atomic.Int32
+		eff := Memoize(cancellationAwareCounter(&calls))
+
+		cancelled, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		assert.Equal(t, result.Of(3), eff(cfg)(t.Context())())
+		assert.Equal(t, result.Of(3), eff(cfg)(cancelled)())
+		assert.Equal(t, int32(1), calls.Load())
+	})
+
+	t.Run("a cancellation is cached per environment", func(t *testing.T) {
+		var calls atomic.Int32
+		eff := Memoize(cancellationAwareCounter(&calls))
+
+		cancelled, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		other := memoizeTestContext{Key: "other", Value: "abcd"}
+		assert.Equal(t, result.Left[int](context.Canceled), eff(cfg)(cancelled)())
+		assert.Equal(t, result.Of(4), eff(other)(t.Context())())
+		assert.Equal(t, int32(2), calls.Load())
+	})
+}
+
+func TestContramapMemoize_Cancellation(t *testing.T) {
+	t.Run("caches a cancellation per derived key", func(t *testing.T) {
+		var calls atomic.Int32
+		eff := ContramapMemoize[int](func(c memoizeTestContext) string { return c.Key })(cancellationAwareCounter(&calls))
+
+		cancelled, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		assert.Equal(t, result.Left[int](context.Canceled), eff(memoizeTestContext{Key: "k", Value: "a"})(cancelled)())
+		assert.Equal(t, result.Left[int](context.Canceled), eff(memoizeTestContext{Key: "k", Value: "abc"})(t.Context())())
 		assert.Equal(t, int32(1), calls.Load())
 	})
 }

@@ -17,41 +17,30 @@ package effect
 
 import "github.com/IBM/fp-go/v2/context/readerreaderioresult"
 
-// TraverseArray applies an effectful function to each element of an array,
-// collecting the results into a new array. If any effect fails, the entire
-// traversal fails and returns the first error encountered.
+// TraverseArray applies an effectful function to each element of an array and
+// collects the results into a new array, in the order of the input.
 //
-// This is useful for performing effectful operations on collections while
-// maintaining the sequential order of results.
+// The effects run in parallel, like Ap and TraverseArrayPar. The order of the results
+// is the order of the input, not the order in which the effects complete. If an effect
+// fails, the effects that are still running are cancelled and the traversal fails with
+// that error.
 //
-// # Type Parameters
+// For an empty input array the resulting array is nil, the canonical empty array.
 //
+// Type Parameters:
 //   - C: The context type required by the effects
 //   - A: The input element type
 //   - B: The output element type
 //
-// # Parameters
-//
+// Parameters:
 //   - f: An effectful function to apply to each element
 //
-// # Returns
-//
+// Returns:
 //   - Kleisli[C, []A, []B]: A function that transforms an array of A to an effect producing an array of B
 //
-// # Example
-//
-//	parseIntEff := func(s string) Effect[MyContext, int] {
-//		val, err := strconv.Atoi(s)
-//		if err != nil {
-//			return effect.Fail[MyContext, int](err)
-//		}
-//		return effect.Of[MyContext](val)
-//	}
-//	input := []string{"1", "2", "3"}
-//	eff := effect.TraverseArray[MyContext](parseIntEff)(input)
-//	// eff produces []int{1, 2, 3}
-//
-// For an empty input array the resulting array is nil, the canonical empty array.
+// See Also:
+//   - TraverseArraySeq: Runs the effects one after the other
+//   - TraverseArrayParN: Bounds the number of effects that run at the same time
 func TraverseArray[C, A, B any](f Kleisli[C, A, B]) Kleisli[C, []A, []B] {
 	return readerreaderioresult.TraverseArray(f)
 }

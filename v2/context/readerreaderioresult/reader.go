@@ -1029,9 +1029,10 @@ func Defer[R, A any](fa Lazy[ReaderReaderIOResult[R, A]]) ReaderReaderIOResult[R
 	return RRIOE.Defer(fa)
 }
 
-// ChainFirstLeft chains a computation on the error path but preserves the original value.
+// ChainFirstLeft chains a computation on the error path but preserves the original outcome.
 // If the computation succeeds, the original value is returned unchanged.
-// If it fails, the error handler f is executed, and its result determines the final outcome.
+// If it fails, the error handler f is executed for its side effect and the original error
+// is returned; the outcome of f, success or failure, is discarded.
 // This is the curried version that returns an operator.
 //
 //go:inline
@@ -1039,9 +1040,10 @@ func ChainFirstLeft[A, R, B any](f Kleisli[R, error, B]) Operator[R, A, A] {
 	return RRIOE.ChainFirstLeft[A](f)
 }
 
-// MonadChainFirstLeft chains a computation on the error path but preserves the original value.
+// MonadChainFirstLeft chains a computation on the error path but preserves the original outcome.
 // If the computation succeeds, the original value is returned unchanged.
-// If it fails, the error handler f is executed, and its result determines the final outcome.
+// If it fails, the error handler f is executed for its side effect and the original error
+// is returned; the outcome of f, success or failure, is discarded.
 // This is the monadic version that takes the computation as the first parameter.
 //
 //go:inline
