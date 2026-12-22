@@ -347,7 +347,7 @@ func TestBracketMultipleResources(t *testing.T) {
 	assert.True(t, resource2.acquired && resource2.released, "Resource 2 should be acquired and released")
 }
 
-func TestBracketReleaseErrorDoesNotAffectResult(t *testing.T) {
+func TestBracketReleaseErrorReplacesSuccess(t *testing.T) {
 	cfg := defaultConfig
 	ctx := t.Context()
 
@@ -375,7 +375,7 @@ func TestBracketReleaseErrorDoesNotAffectResult(t *testing.T) {
 		}
 	}
 
-	// Release fails but shouldn't affect the result
+	// Release fails after a successful use
 	release := func(r *Resource, res Result[string]) ReaderReaderIOResult[AppConfig, any] {
 		return func(c AppConfig) ReaderIOResult[context.Context, any] {
 			return func(ctx context.Context) IOResult[any] {
@@ -389,8 +389,7 @@ func TestBracketReleaseErrorDoesNotAffectResult(t *testing.T) {
 	computation := Bracket(acquire, use, release)
 	outcome := computation(cfg)(ctx)()
 
-	// The use result should be returned, not the release error
-	// (This behavior depends on the Bracket implementation)
-	assert.True(t, result.IsRight(outcome) || result.IsLeft(outcome))
+	// A failure of release replaces the successful outcome of use
+	assert.Equal(t, result.Left[string](releaseErr), outcome)
 	assert.True(t, resource.acquired)
 }
