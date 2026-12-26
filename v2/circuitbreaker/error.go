@@ -278,6 +278,7 @@ func isInfrastructureError(err error) bool {
 // TLS errors include:
 //   - Certificate verification failures (invalid, expired, or malformed certificates)
 //   - Unknown certificate authority errors (untrusted CA)
+//   - Hostname mismatches
 //
 // Parameters:
 //   - err: The error to check
