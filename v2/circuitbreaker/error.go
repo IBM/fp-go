@@ -2,6 +2,7 @@
 package circuitbreaker
 
 import (
+	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"net"
@@ -277,6 +278,7 @@ func isInfrastructureError(err error) bool {
 // TLS errors include:
 //   - Certificate verification failures (invalid, expired, or malformed certificates)
 //   - Unknown certificate authority errors (untrusted CA)
+//   - Hostname mismatches
 //
 // Parameters:
 //   - err: The error to check
@@ -286,6 +288,11 @@ func isInfrastructureError(err error) bool {
 //
 // Thread Safety: This function is pure and safe for concurrent use.
 func isTLSError(err error) bool {
+	// Any certificate that fails verification during a TLS handshake
+	if _, ok := asType[*tls.CertificateVerificationError](err); ok {
+		return true
+	}
+
 	// Certificate verification failed
 	if _, ok := asType[*x509.CertificateInvalidError](err); ok {
 		return true
@@ -293,6 +300,19 @@ func isTLSError(err error) bool {
 
 	// Unknown authority
 	if _, ok := asType[*x509.UnknownAuthorityError](err); ok {
+		return true
+	}
+
+	// crypto/x509 returns its errors as values, for example from Certificate.Verify
+	if _, ok := asType[x509.CertificateInvalidError](err); ok {
+		return true
+	}
+
+	if _, ok := asType[x509.UnknownAuthorityError](err); ok {
+		return true
+	}
+
+	if _, ok := asType[x509.HostnameError](err); ok {
 		return true
 	}
 
